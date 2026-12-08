@@ -11,7 +11,7 @@ name: 部署 ba.llmat.dev
 #   GOOGLE_CLIENT_ID、GOOGLE_CLIENT_SECRET  可选：用 Google 登录（多人标注）。在 Google Cloud 建一个「Web 应用」OAuth 客户端，
 #                          重定向 URI 填 https://ba.llmat.dev/api/v1/auth/google/callback；没有就只能用口令登录
 #   ADMIN_GOOGLE_EMAIL     可选：超级管理员的 Google 邮箱，用它登录就是管理员
-#   GOOGLE_IOS_CLIENT_ID   可选：iPhone App 的 Google 登录。在同一个 Google Cloud 项目里建一个「iOS」OAuth 客户端，
+#   GOOGLE_OAUTH_IOS_CLIENT_ID 可选（旧名 GOOGLE_IOS_CLIENT_ID 也认）：iPhone App 的 Google 登录。在同一个 Google Cloud 项目里建一个「iOS」OAuth 客户端，
 #                          Bundle ID 填 dev.llmat.badmintonanalysis；没有时 App 只能用 Apple 登录（或 App 把网页客户端设成 serverClientID）
 #   APPLE_TEAM_ID、APPLE_KEY_ID、APPLE_PRIVATE_KEY  可选：删除账号时向 Apple 撤销授权（App Store 要求）。
 #                          Apple 开发者后台 › Keys 建一个勾了「Sign in with Apple」的密钥，PRIVATE_KEY 是 .p8 文件的全部内容
@@ -153,7 +153,7 @@ jobs:
 
       - name: 设置 iPhone App 登录（有才设）
         env:
-          GOOGLE_IOS_CLIENT_ID: ${{ secrets.GOOGLE_IOS_CLIENT_ID }}
+          GOOGLE_IOS_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_IOS_CLIENT_ID || secrets.GOOGLE_IOS_CLIENT_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
           APPLE_PRIVATE_KEY: ${{ secrets.APPLE_PRIVATE_KEY }}
