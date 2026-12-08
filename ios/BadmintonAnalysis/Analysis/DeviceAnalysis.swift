@@ -171,8 +171,12 @@ final class DeviceAnalysis {
         if peaks.count != cp.merged { cp.merged = peaks.count }
         // TrackNet merges 8 windows per frame: start 7 frames before the first frame still missing, and
         // keep only the frames after the warm-up (those are exactly what an uncut run gives)
-        let restart = max(0, cp.merged - (ShuttleNet.seqLen - 1))
-        let start = min(restart, cp.decoded)
+        func restartFrame() -> Int { min(max(0, cp.merged - (ShuttleNet.seqLen - 1)), cp.decoded) }
+        let start = restartFrame()
+        // seek only to a frame whose presentation time an earlier run wrote down; otherwise read from
+        // the beginning and count (decoding without the models is quick)
+        let seekPTS = start > 0 && cp.restartFrame == start ? cp.restartPTS : nil
+        let startS = seekPTS.map { max(0, $0 - 2) } ?? 0
         let peopleLog = try LogWriter(url: peopleURL, keep: cp.peopleBytes)
         let shuttleLog = try LogWriter(url: shuttleURL, keep: cp.shuttleBytes)
 
@@ -180,7 +184,7 @@ final class DeviceAnalysis {
         let tracknet = try TrackNetModel()
         let bgData = try Data(contentsOf: backgroundURL)
         let bgPlanes = TrackNetModel.planes(RGBImage(width: ShuttleNet.width, height: ShuttleNet.height, data: [UInt8](bgData)))
-        let reader = try await FrameReader(url: video, startS: start > 0 ? max(0, Double(start) / fps - 2) : 0)
+        let reader = try await FrameReader(url: video, startS: startS)
         defer { reader.cancel() }
         let roi = people.roi, filter = people.boxFilter()
 
@@ -209,10 +213,13 @@ final class DeviceAnalysis {
             pending.removeAll(keepingCapacity: true)
             for w in out { try emit(ensemble.push(w)) }
         }
+        var recentPTS: [Int: Double] = [:]  // frame number → presentation time, the last frames read
         func commit() throws {
             cp.peopleBytes = try peopleLog.commit()
             cp.shuttleBytes = try shuttleLog.commit()
             cp.merged = peaks.count
+            let r = restartFrame()
+            if let p = recentPTS[r] { cp.restartFrame = r; cp.restartPTS = p }
             save()
         }
 
@@ -221,19 +228,27 @@ final class DeviceAnalysis {
         var lastCommit = Date(), lastReport = Date.distantPast
         var detMs = 0.0
         var framesThisRun = 0
+        var firstK: Int?
         do {
             while true {
                 if stopped { throw CancellationError() }
                 guard let (k, sb) = try reader.nextSample() else { break }
                 let pts = CMSampleBufferGetPresentationTimeStamp(sb).seconds
                 let i: Int
-                if start == 0 {
-                    i = k
+                if startS == 0 {
+                    i = k  // read from the beginning: frame number = count
                     if k == 0 { cp.firstPTS = pts }
-                } else {
-                    i = Int(((pts - (cp.firstPTS ?? 0)) * fps).rounded())
                     if i < start { continue }
+                } else {
+                    // seeked: the frame at restartPTS is frame `start`, the ones after it count on
+                    if firstK == nil {
+                        if let s = seekPTS, pts < s - 0.5 / fps { continue }
+                        firstK = k
+                    }
+                    i = start + (k - firstK!)
                 }
+                recentPTS[i] = pts
+                if recentPTS.count > 1024 { recentPTS = recentPTS.filter { $0.key > i - 512 } }
                 let pb = try reader.upright(sb)
                 try withPixels(pb) { img in
                     // TrackNet: every frame

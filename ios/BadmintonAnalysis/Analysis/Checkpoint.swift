@@ -7,7 +7,12 @@ struct Checkpoint: Codable {
     enum Stage: String, Codable { case calibrate, background, frames, finish, done }
     var stage: Stage = .calibrate
     var calibration: String?        // "采用第 1 秒的画面，线条重合度 92%"
-    var firstPTS: Double?           // presentation time of frame 0: frame numbers of a resumed read come from it
+    var firstPTS: Double?           // presentation time of frame 0 (kept for reference)
+    // where the next run starts reading (DeviceAnalysis.restartFrame) and that frame's presentation time:
+    // a resumed read seeks there and counts frames from it. Frame numbers are decoded-frame counts (as
+    // on the Mac), which a time × frame rate does not give for a recording with dropped frames.
+    var restartFrame: Int?
+    var restartPTS: Double?
     var decoded = 0                 // frames [0, decoded) went through detection + pose (every 2nd)
     var peopleBytes: UInt64 = 0     // people.log up to here belongs to them
     var merged = 0                  // shuttle heatmaps of frames [0, merged) are in shuttle.log
