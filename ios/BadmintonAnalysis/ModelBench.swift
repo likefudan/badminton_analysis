@@ -25,10 +25,23 @@ struct BenchModel: Identifiable, Hashable {
         return 1
     }
 
+    /// "m" (balanced, the Mac's default) or "tiny"/"s" (lightweight).
+    var size: String {
+        let n = id.lowercased()
+        if n.hasPrefix("yolox_tiny") { return "tiny" }
+        if n.hasPrefix("yolox_m") || n.hasPrefix("rtmpose-m") { return "m" }
+        if n.hasPrefix("rtmpose-s") { return "s" }
+        if n.hasPrefix("yolox_x") || n.hasPrefix("rtmpose-x") { return "x" }
+        return ""
+    }
+
+    /// The models `badminton analyze` uses by default (--mode balanced).
+    var isDefault: Bool { kind == .trackNet || kind == .inpaint || size == "m" }
+
     var label: String {
         switch kind {
-        case .detector: return "人体检测"
-        case .pose: return "骨架（\(batch) 人一批）"
+        case .detector: return "人体检测 YOLOX-\(size)"
+        case .pose: return "骨架 RTMPose-\(size)（\(batch) 人一批）"
         case .trackNet: return "TrackNet 找球（\(batch) 窗一批）"
         case .inpaint: return "补球轨迹"
         case .other: return id
@@ -53,7 +66,7 @@ enum ModelCatalog {
         }
         return found
             .map { BenchModel(id: $0.deletingPathExtension().lastPathComponent, url: $0) }
-            .sorted { ($0.kind, $0.batch, $0.id) < ($1.kind, $1.batch, $1.id) }
+            .sorted { ($0.kind, $0.isDefault ? 0 : 1, $0.batch, $0.id) < ($1.kind, $1.isDefault ? 0 : 1, $1.batch, $1.id) }
     }
 }
 

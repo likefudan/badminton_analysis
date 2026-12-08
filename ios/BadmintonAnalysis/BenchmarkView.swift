@@ -96,6 +96,7 @@ final class BenchStore: ObservableObject {
         if let d = decode {
             s += "\n解码：\(d.width)x\(d.height) \(d.codec) \(String(format: "%.0f", d.nominalFps)) 帧，"
             s += String(format: "%.0f 秒，%.0f MB；解了 %d 帧 / %.1f 秒 = %.0f 帧/秒\n", d.durationS, d.sizeMB, d.frames, d.seconds, d.fps)
+            if d.scaledFrames > 0 { s += String(format: "  解码并缩到 1920 宽：%d 帧 / %.1f 秒 = %.0f 帧/秒\n", d.scaledFrames, d.scaledSeconds, d.scaledFps) }
             if let e = d.error { s += "错误：\(e)\n" }
         }
         return s
@@ -118,7 +119,7 @@ struct BenchmarkView: View {
                     Section { HStack { ProgressView(); Text(busy) } }
                 }
                 Section {
-                    Button("1. 测每个模型（约 1–3 分钟）") { store.runModels() }
+                    Button("1. 测每个模型（约 3–6 分钟）") { store.runModels() }
                         .disabled(store.busy != nil || store.models.isEmpty)
                     ForEach(store.results) { r in
                         HStack {
@@ -150,6 +151,7 @@ struct BenchmarkView: View {
                         .disabled(store.busy != nil)
                     if let d = store.decode {
                         Text(String(format: "%dx%d %@ · %.0f 帧/秒解码", d.width, d.height, d.codec, d.fps))
+                        if d.scaledFrames > 0 { Text(String(format: "缩到 1920 宽：%.0f 帧/秒", d.scaledFps)) }
                         if let e = d.error { Text(e).foregroundStyle(.red) }
                     }
                 }

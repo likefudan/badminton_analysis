@@ -37,7 +37,8 @@ enum SustainedBench {
                     progress: @escaping (SustainedResult) -> Void) -> SustainedResult {
         var r = SustainedResult()
         func pick(_ k: BenchModel.Kind, batch: Int? = nil) -> BenchModel? {
-            let c = models.filter { $0.kind == k }
+            var c = models.filter { $0.kind == k }
+            if c.contains(where: \.isDefault) { c = c.filter(\.isDefault) }
             if let batch, let m = c.first(where: { $0.batch == batch }) { return m }
             return c.max { $0.batch < $1.batch }
         }
