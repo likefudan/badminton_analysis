@@ -236,10 +236,10 @@ public enum AutoCal {
 
     // MARK: image side
 
-    /// uint8 mask (0/255) of white structures about as thin as a court line.
+    /// uint8 mask (0/255) of white or yellow structures about as thin as a court line.
     public static func lineMask(_ frame: ByteImage, scale: Double? = nil) -> ByteImage {
         let scale = scale ?? Double(frame.width) / refWidth
-        let white = AutoCalImage.minChannel(frame)
+        let white = AutoCalImage.minGR(frame)
         let k = Int((17 * scale).rounded(.toNearestOrEven)) | 1
         let top = AutoCalImage.topHat(white, max(k, 5))
         var mask = ByteImage(width: frame.width, height: frame.height, channels: 1)

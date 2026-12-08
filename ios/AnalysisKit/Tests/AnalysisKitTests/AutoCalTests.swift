@@ -32,8 +32,8 @@ final class AutoCalTests: XCTestCase {
         let W = size[0], H = size[1]
         let img = ByteImage(width: W, height: H, channels: 3, data: lcgBytes(W * H * 3, seed: o["seed"]!.int!))
         same(AutoCalImage.gray(img).data.map(Int.init), o["gray"]!.ints, "BGR2GRAY")
-        let white = AutoCalImage.minChannel(img)
-        XCTAssertEqual(white.data.map(Int.init), o["min"]!.ints, "min channel")
+        let white = AutoCalImage.minGR(img)
+        XCTAssertEqual(white.data.map(Int.init), o["min_gr"]!.ints, "min of G and R")
         same(AutoCalImage.topHat(white, 7).data.map(Int.init), o["tophat7"]!.ints, "top-hat")
         same(AutoCal.lineMask(img, scale: 0.3).data.map(Int.init), o["line_mask"]!.ints, "line mask")
         var mask = AutoCalImage.gray(img)

@@ -404,8 +404,8 @@ def autocal_units() -> dict:
     frames[3] = np.roll(frames[3], 4, axis=1)  # the camera moved in this one
     out["ops"] = {
         "seed": 23, "size": [W, H],
-        "gray": gray.ravel().tolist(), "min": img.min(axis=2).ravel().tolist(),
-        "tophat7": cv2.morphologyEx(img.min(axis=2), cv2.MORPH_TOPHAT, cv2.getStructuringElement(cv2.MORPH_RECT, (7, 7))).ravel().tolist(),
+        "gray": gray.ravel().tolist(), "min_gr": img[..., 1:].min(axis=2).ravel().tolist(),
+        "tophat7": cv2.morphologyEx(img[..., 1:].min(axis=2), cv2.MORPH_TOPHAT, cv2.getStructuringElement(cv2.MORPH_RECT, (7, 7))).ravel().tolist(),
         "line_mask": autocal.line_mask(img, 0.3).ravel().tolist(),
         "dist": cv2.distanceTransform(mask, cv2.DIST_L2, 3).ravel().tolist(),
         "centre": autocal._centre_lines(mask).ravel().tolist(),

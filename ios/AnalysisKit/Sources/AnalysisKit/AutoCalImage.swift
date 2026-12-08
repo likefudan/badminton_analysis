@@ -62,13 +62,13 @@ public struct FloatImage {
 public enum AutoCalImage {
     // MARK: colour and size
 
-    /// frame.min(axis=2): high only where all of B, G, R are high.
-    public static func minChannel(_ img: ByteImage) -> ByteImage {
+    /// frame[..., 1:].min(axis=2): high only where both G and R are high (white and yellow lines).
+    public static func minGR(_ img: ByteImage) -> ByteImage {
         precondition(img.channels == 3)
         var out = ByteImage(width: img.width, height: img.height, channels: 1)
         img.data.withUnsafeBufferPointer { s in
             out.data.withUnsafeMutableBufferPointer { o in
-                for i in 0..<(img.width * img.height) { o[i] = min(s[3 * i], s[3 * i + 1], s[3 * i + 2]) }
+                for i in 0..<(img.width * img.height) { o[i] = min(s[3 * i + 1], s[3 * i + 2]) }
             }
         }
         return out
