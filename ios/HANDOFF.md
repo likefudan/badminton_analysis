@@ -94,6 +94,8 @@
 
 ## T5 上架 App Store（需要用户配合）
 
+进度（2026-12-08，线程「准备 App 上架 App Store」）：隐私政策、条款、支持页（ba.llmat.dev/privacy、/terms、/support）、审核员演示账号（`POST /auth/demo`，网站「设置 › App 审核员账号」，录像「给 App 审核员看」，App 登录页「演示账号登录」）、`PrivacyInfo.xcprivacy`、上架资料和用户要做的步骤都在 **`ios/APPSTORE.md`**。
+
 1. AI 报告：继续走网站后端（`POST /videos/<id>/review`），App 里不放任何密钥。手机分析的结果要先通过 T1 的接口传上去，才能生成报告。
 2. 隐私：`PrivacyInfo.xcprivacy`（用到的 Required Reason API，比如 `UserDefaults`、文件时间戳）；App Store Connect 里的隐私标签（邮箱、名字、上传的视频）；隐私政策链接用 https://ba.llmat.dev/privacy.html（内容要更新，写上 App、Apple 登录和删除账号）。
 3. `ITSAppUsesNonExemptEncryption = NO`（只用 HTTPS）。
