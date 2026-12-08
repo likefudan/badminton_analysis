@@ -22,66 +22,101 @@ struct VideoListView: View {
     }
 
     var body: some View {
+        if Theme.isCourt { court } else { NativeVideoListView() }
+    }
+
+    private var court: some View {
         NavigationStack {
-            List {
-                if !uploads.items.isEmpty {
-                    Section("这台手机在传的") {
-                        ForEach(uploads.items) { UploadRow(item: $0) }
-                        if uploads.items.contains(where: { !$0.active }) {
-                            Button("清掉已完成和失败的") { uploads.clearFinished() }.font(.footnote)
-                        }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    if me?.canUpload == true {
+                        Button { showUpload = true } label: { Label("上传录像", systemImage: "arrow.up.circle.fill") }
+                            .buttonStyle(.primary)
                     }
-                }
-                if store.videos.count > 1 {
-                    Section {
-                        ScrollView(.horizontal, showsIndicators: false) {
+                    if !uploads.items.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
                             HStack {
-                                ForEach(filters, id: \.0) { key, label, test in
-                                    let n = store.videos.filter(test).count
-                                    if key == "all" || n > 0 {
-                                        Button { filter = key } label: { Text("\(label) \(n)") }
-                                            .buttonStyle(.bordered)
-                                            .tint(filter == key ? .accentColor : .secondary)
-                                            .controlSize(.small)
-                                    }
+                                Text("这台手机在传的").font(.headline)
+                                Spacer()
+                                if uploads.items.contains(where: { !$0.active }) {
+                                    Button("清掉完成的") { uploads.clearFinished() }.font(.footnote)
                                 }
                             }
+                            ForEach(uploads.items) { item in
+                                UploadRow(item: item)
+                                if item.id != uploads.items.last?.id { Divider() }
+                            }
                         }
+                        .card()
                     }
-                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                    if store.videos.count > 1 { chips }
+                    list
+                    if let e = store.error {
+                        Label("读取失败：" + e, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.red)
+                    } else if let line = nodeLine {
+                        HStack(spacing: 6) {
+                            Circle().fill(store.nodeOnline ? Color.green : Color.red).frame(width: 7, height: 7)
+                            Text(line)
+                        }
+                        .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
-                Section {
-                    let test = filters.first { $0.0 == filter }?.2 ?? { _ in true }
-                    let shown = store.videos.filter(test)
-                    if !store.loaded && store.error == nil {
-                        HStack { Spacer(); ProgressView(); Spacer() }
-                    } else if store.videos.isEmpty {
-                        Text(me?.canUpload == true ? "还没有录像。点右上角的「上传」，传完后家里的 Mac 会自动分析。" : "还没有录像。")
-                            .foregroundStyle(.secondary)
-                    } else if shown.isEmpty {
-                        Text("这一类里没有录像").foregroundStyle(.secondary)
-                    }
-                    ForEach(shown) { v in
-                        NavigationLink(value: v.id) { VideoRow(video: v, mine: isMine(v)) }
-                    }
-                } footer: {
-                    if let e = store.error { Text("读取失败：" + e).foregroundStyle(.red) }
-                    else if let line = nodeLine { Text(line) }
-                }
+                .padding(.horizontal)
+                .padding(.bottom, 24)
             }
-            .listStyle(.insetGrouped)
+            .background(Theme.page)
             .navigationTitle("我的录像")
             .navigationDestination(for: String.self) { ResultView(videoId: $0) }
             .refreshable { await store.refresh() }
-            .toolbar {
-                if me?.canUpload == true {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { showUpload = true } label: { Label("上传", systemImage: "square.and.arrow.up") }
+            .sheet(isPresented: $showUpload) { UploadSheet().environmentObject(uploads) }
+            .task { await store.refresh() }
+        }
+    }
+
+    private var chips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(filters, id: \.0) { key, label, test in
+                    let n = store.videos.filter(test).count
+                    if key == "all" || n > 0 {
+                        let on = filter == key
+                        Button { withAnimation(.snappy) { filter = key } } label: {
+                            HStack(spacing: 4) {
+                                Text(label)
+                                Text("\(n)").foregroundStyle(on ? Color.white.opacity(0.75) : Color.secondary)
+                            }
+                            .font(.subheadline.weight(.medium))
+                            .padding(.horizontal, 14).padding(.vertical, 8)
+                            .foregroundStyle(on ? Color.white : Color.primary)
+                            .background(on ? Theme.primary : Theme.card, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
             }
-            .sheet(isPresented: $showUpload) { UploadSheet().environmentObject(uploads) }
-            .task { await store.refresh() }
+        }
+    }
+
+    @ViewBuilder
+    private var list: some View {
+        let test = filters.first { $0.0 == filter }?.2 ?? { _ in true }
+        let shown = store.videos.filter(test)
+        if !store.loaded && store.error == nil {
+            HStack { Spacer(); ProgressView(); Spacer() }.padding(.vertical, 40)
+        } else if store.videos.isEmpty {
+            VStack(spacing: 10) {
+                Image(systemName: "video.badge.plus").font(.system(size: 40)).foregroundStyle(Theme.accent)
+                Text("还没有录像").font(.headline)
+                Text(me?.canUpload == true ? "点上面的「上传录像」，传完后家里的 Mac 会自动分析。" : "有人分享录像给你后会出现在这里。")
+                    .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 40)
+        } else if shown.isEmpty {
+            Text("这一类里没有录像").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 30)
+        }
+        ForEach(shown) { v in
+            NavigationLink(value: v.id) { VideoRow(video: v, mine: isMine(v)) }
+                .buttonStyle(.plain)
         }
     }
 
@@ -99,40 +134,75 @@ struct VideoRow: View {
     let mine: Bool
 
     var body: some View {
-        HStack(spacing: 12) {
-            ZStack(alignment: .bottom) {
+        VStack(alignment: .leading, spacing: 0) {
+            cover
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(video.displayTitle).font(.headline).lineLimit(1)
+                    Spacer(minLength: 8)
+                    let badge = store.badge(video, uploading: uploading)
+                    Pill(text: badge.1, color: color(badge.0))
+                }
+                Text(sub).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .padding(14)
+        }
+        .background(Theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: Theme.radius))
+    }
+
+    private var cover: some View {
+        Color.clear
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .overlay {
                 if let cover = video.coverName {
                     RemoteImage(videoId: video.id, name: cover, size: video.result(cover)?.size, contentMode: .fill)
                 } else {
-                    Color.secondary.opacity(0.15).overlay(
-                        Text(!video.isUploaded ? "上传中" : video.isBusy ? "等待处理" : "没有封面").font(.caption2).foregroundStyle(.secondary))
-                }
-                if let p = video.overallProgress {
-                    ProgressView(value: p).progressViewStyle(.linear).tint(.green)
+                    ZStack {
+                        Theme.heroGradient
+                        VStack(spacing: 6) {
+                            Image(systemName: !video.isUploaded ? "icloud.and.arrow.up" : video.isBusy ? "hourglass" : "photo")
+                                .font(.system(size: 28))
+                            Text(!video.isUploaded ? "上传中" : video.isBusy ? "等待处理" : "没有封面").font(.subheadline)
+                        }
+                        .foregroundStyle(.white.opacity(0.85))
+                    }
                 }
             }
-            .frame(width: 96, height: 54)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .overlay(alignment: .topTrailing) {
+            .clipped()
+            .overlay(alignment: .topLeading) {
+                Text(video.isDoubles ? "双打" : "单打")
+                    .font(.caption.weight(.bold))
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(Theme.yellow, in: Capsule())
+                    .foregroundStyle(.black.opacity(0.8))
+                    .padding(10)
+            }
+            .overlay(alignment: .bottomTrailing) {
                 if let d = video.meta?["duration"].double {
-                    Text(Fmt.clock(d)).font(.caption2.monospacedDigit()).padding(.horizontal, 3)
-                        .background(.black.opacity(0.6)).foregroundStyle(.white).clipShape(RoundedRectangle(cornerRadius: 3)).padding(2)
+                    Text(Fmt.clock(d)).font(.caption.monospacedDigit().weight(.semibold))
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(.black.opacity(0.6), in: Capsule()).foregroundStyle(.white).padding(10)
                 }
             }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(video.displayTitle).font(.body.weight(.medium)).lineLimit(1)
-                Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                let badge = store.badge(video, uploading: uploading)
-                Text(badge.1).font(.caption2.weight(.medium)).padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(color(badge.0).opacity(0.15)).foregroundStyle(color(badge.0)).clipShape(Capsule())
+            .overlay(alignment: .bottom) {
+                if let p = video.overallProgress {
+                    GeometryReader { g in
+                        ZStack(alignment: .leading) {
+                            Rectangle().fill(.black.opacity(0.35))
+                            Rectangle().fill(Theme.yellow).frame(width: g.size.width * p)
+                        }
+                    }
+                    .frame(height: 4)
+                }
             }
-        }
     }
 
     private var uploading: Bool { uploads.items.contains { $0.videoId == video.id && $0.active } }
 
     private var sub: String {
-        var parts = [Fmt.short(video.shotAt), video.isDoubles ? "双打" : "单打", Fmt.bytes(video.size)]
+        var parts = [Fmt.short(video.shotAt), Fmt.bytes(video.size)]
         if let u = video.uploader, !u.isEmpty { parts.append(mine ? "我传的" : String(u.split(separator: "@").first ?? "") + " 传的") }
         return parts.joined(separator: " · ")
     }
@@ -140,7 +210,7 @@ struct VideoRow: View {
     private func color(_ t: VideoStore.Tone) -> Color {
         switch t {
         case .busy: return .blue
-        case .done: return .green
+        case .done: return Theme.accent
         case .failed: return .red
         case .warn: return .orange
         case .plain: return .secondary
@@ -163,7 +233,7 @@ struct UploadRow: View {
             case .preparing:
                 Text(item.note.isEmpty ? "准备中…" : item.note).font(.caption).foregroundStyle(.secondary)
             case .uploading, .completing:
-                ProgressView(value: uploads.progress(item))
+                ProgressView(value: uploads.progress(item)).tint(Theme.accent)
                 Text(item.state == .completing ? "合并文件…" : "已传 \(Int(uploads.progress(item) * 100))% · 锁屏或切到别的 App 也会继续")
                     .font(.caption).foregroundStyle(.secondary)
             case .done:
@@ -172,13 +242,16 @@ struct UploadRow: View {
                 Text(item.error ?? "失败").font(.caption).foregroundStyle(.red)
             }
         }
-        .swipeActions {
-            if item.active || item.state == .failed {
-                Button("取消", role: .destructive) { Task { await uploads.cancel(item.id) } }
+        .overlay(alignment: .bottomTrailing) {
+            HStack(spacing: 8) {
+                if item.state == .failed && item.videoId != nil {
+                    Button("重试") { uploads.retry(item.id) }.buttonStyle(.soft)
+                }
+                if item.active || item.state == .failed {
+                    Button("取消") { Task { await uploads.cancel(item.id) } }.buttonStyle(.soft(.red))
+                }
             }
-            if item.state == .failed && item.videoId != nil {
-                Button("重试") { uploads.retry(item.id) }.tint(.blue)
-            }
+            .controlSize(.small)
         }
     }
 }

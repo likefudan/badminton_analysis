@@ -20,11 +20,14 @@ struct VideosTab: View {
         } else {
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(list, id: \.0.name) { r, title in
-                    SectionTitle(title)
-                    VideoPlayer(player: model.player(video, r.name))
-                        .aspectRatio(16 / 9, contentMode: .fit)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                    SaveVideoButton(video: video, file: r)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(title).font(.headline)
+                        VideoPlayer(player: model.player(video, r.name))
+                            .aspectRatio(16 / 9, contentMode: .fit)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                        SaveVideoButton(video: video, file: r)
+                    }
+                    .card(padding: 12)
                 }
             }
         }
@@ -40,7 +43,7 @@ struct SaveVideoButton: View {
     var body: some View {
         HStack {
             Button(busy ? "正在取视频…" : "存到相册" + (file.size.map { "（\(Fmt.bytes($0))）" } ?? "")) { Task { await save() } }
-                .buttonStyle(.bordered).controlSize(.small).disabled(busy)
+                .buttonStyle(.soft).controlSize(.small).disabled(busy)
             if let state { Text(state).font(.caption).foregroundStyle(.secondary) }
         }
     }

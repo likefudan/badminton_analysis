@@ -16,6 +16,8 @@ struct ReviewTab: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let r = model.report, !r.isEmpty {
+                Label("AI 报告只根据程序算出的统计数字写，不看视频", systemImage: "sparkles")
+                    .font(.caption).foregroundStyle(.secondary)
                 SectionTitle("AI 报告")
                 MarkdownView(text: NameSwap.apply(r, video))
                 if let u = lastReport { Text(usageLine(u)).font(.caption).foregroundStyle(.secondary) }
@@ -39,6 +41,7 @@ struct ReviewTab: View {
             }
             if edit && canMake && !busy && model.ai?.available != false { controls }
         }
+        .card()
     }
 
     /// The Mac leaves review.request.json when a report can be written.
@@ -74,10 +77,10 @@ struct ReviewTab: View {
                     question = ""
                     Task { await run("/review/ask", ["question": q]) }
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.soft)
             }
             Button(model.report != nil ? "重新生成报告" : "生成 AI 报告") { Task { await run("/review", [:]) } }
-                .buttonStyle(.bordered)
+                .buttonStyle(.soft)
         }
     }
 

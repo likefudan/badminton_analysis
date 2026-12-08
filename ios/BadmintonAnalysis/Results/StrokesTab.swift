@@ -17,7 +17,7 @@ struct StrokesTab: View {
         let strokes = doc["strokes"].array.filter { $0["ok"].truthy }
         if strokes.isEmpty {
             if video.has("movement.json") {
-                Text("这段录像没有逐拍分析：要找到击球、认出类型有把握的拍才有。").font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 24)
+                Text("这段录像没有逐拍分析：要找到击球、认出类型有把握的拍才有。").font(.subheadline).foregroundStyle(.secondary).card()
             } else { WaitingNote(video: video) }
         } else {
             content(doc, strokes)
@@ -37,12 +37,13 @@ struct StrokesTab: View {
             byPlayer[pid, default: []].append(r)
         }
         let skipped = doc["strokes"].array.count - strokes.count
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 14) {
             SectionTitle("击球动作（和职业比）")
             ForEach(order, id: \.self) { pid in
                 let rs = byPlayer[pid] ?? []
                 let who = names[pid] ?? rs.first?["player_name"].string ?? "\(pid) 号"
-                Text("\(who) · \(rs.count) 拍").font(.subheadline.bold())
+                VStack(alignment: .leading, spacing: 12) {
+                Text("\(who) · \(rs.count) 拍").font(.headline)
                 let rows = tableRows(rs, keys: keys, ref: ref)
                 if !rows.isEmpty {
                     GridTable(header: ["类型", "指标", "你", "职业", "偏离"], rows: rows) { r, c in c == 4 && !rows[r][4].isEmpty }
@@ -50,8 +51,13 @@ struct StrokesTab: View {
                 let notedStrokes = rs.filter { !$0["notes"].array.isEmpty }
                 if !notedStrokes.isEmpty {
                     Text("有提示的 \(notedStrokes.count) 拍（点时间跳到视频，点图片慢放）").font(.footnote).foregroundStyle(.secondary)
-                    ForEach(notedStrokes.indices, id: \.self) { i in StrokeNote(video: video, stroke: notedStrokes[i]) }
+                    ForEach(notedStrokes.indices, id: \.self) { i in
+                        Divider()
+                        StrokeNote(video: video, stroke: notedStrokes[i])
+                    }
                 }
+                }
+                .card()
             }
             Text("只看近端球员，比的是中位数。击球点 = 手腕高出肩多少，步幅 = 两脚间距，都以躯干长（肩到髋）为单位；像杀球 = 吊球的引拍和自己杀球的差别，1 左右说明看不出来。「偏离」= 低于职业第 10 或高于第 90 百分位的拍数。职业参考：14 场职业单打转播的近端球员。击球类型是模型认的，可能有错"
                  + (skipped > 0 ? "；另有 \(skipped) 拍关节看不清或类型可能判错，没有算" : "") + "。手腕速度、转体、起跳、发力顺序受机位影响大，算了但没列出。")

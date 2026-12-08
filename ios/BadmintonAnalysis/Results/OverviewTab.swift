@@ -7,7 +7,7 @@ struct OverviewTab: View {
     @EnvironmentObject var model: ResultModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             PlayersBox(video: video, edit: edit)
             if let mv = model.movement {
                 StatsBox(mv: mv, names: model.names(video))
@@ -42,6 +42,7 @@ struct PlayersBox: View {
                 if let pic { ZoomableResultImage(videoId: video.id, name: pic.name, size: pic.size) }
                 if edit && !list.isEmpty { editor } else { readOnly }
             }
+            .card()
             .onAppear { inputs = video.playerNames ?? [:] }
         }
     }
@@ -72,7 +73,7 @@ struct PlayersBox: View {
                 }
             }
             Button(saving ? "保存中…" : "保存名字") { Task { await save() } }
-                .buttonStyle(.bordered).disabled(saving)
+                .buttonStyle(.soft).disabled(saving)
             if let note { Text(note).font(.footnote).foregroundStyle(.secondary) }
         }
     }
@@ -103,31 +104,37 @@ struct StatsBox: View {
     let names: [String: String]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
-                kpi(Fmt.dur(mv["duration_s"].double ?? 0), "录像时长")
-                kpi(String(mv["rallies"].array.count), "回合")
-                kpi(Fmt.dur(mv["in_play_s"].double ?? 0), "回合内时间")
+                kpi(Fmt.clock(mv["duration_s"].double ?? 0), "录像时长", "timer")
+                kpi(String(mv["rallies"].array.count), "回合", "arrow.triangle.2.circlepath")
+                kpi(Fmt.clock(mv["in_play_s"].double ?? 0), "回合内时间", "figure.badminton")
             }
-            GridTable(header: ["球员", "跑动", "平均速度", "最快"], rows: mv["players"].array.map { p in
-                let id = p["id"].string ?? "?"
-                return [
-                    names[id] ?? p["name"].string ?? "\(id) 号",
-                    p["distance_m"].double.map { "\(Int($0.rounded())) 米" } ?? "—",
-                    p["mean_speed_mps"].double.map { String(format: "%.1f 米/秒", $0) } ?? "—",
-                    p["max_speed_mps"].double.map { String(format: "%.1f 米/秒", $0) } ?? "—",
-                ]
-            })
+            VStack(alignment: .leading, spacing: 12) {
+                SectionTitle("跑动")
+                GridTable(header: ["球员", "跑动", "平均速度", "最快"], rows: mv["players"].array.map { p in
+                    let id = p["id"].string ?? "?"
+                    return [
+                        names[id] ?? p["name"].string ?? "\(id) 号",
+                        p["distance_m"].double.map { "\(Int($0.rounded())) 米" } ?? "—",
+                        p["mean_speed_mps"].double.map { String(format: "%.1f 米/秒", $0) } ?? "—",
+                        p["max_speed_mps"].double.map { String(format: "%.1f 米/秒", $0) } ?? "—",
+                    ]
+                })
+            }
+            .card()
         }
     }
 
-    private func kpi(_ value: String, _ label: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value).font(.headline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6)
+    private func kpi(_ value: String, _ label: String, _ icon: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Image(systemName: icon).font(.subheadline).foregroundStyle(Theme.accent)
+            Text(value).font(.system(size: 24, weight: .bold, design: .rounded).monospacedDigit())
+                .lineLimit(1).minimumScaleFactor(0.6)
             Text(label).font(.caption).foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 10)
-        .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
     }
 }

@@ -16,7 +16,7 @@ struct ProcessTab: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let e = video.job?.error, !e.isEmpty { Text(e).font(.subheadline).foregroundStyle(.red) }
-            StepsView(video: video)
+            StepsView(video: video).card()
             if video.isUploaded && !device {
                 HStack {
                     if ["failed", "done", "archived"].contains(video.jobStatus ?? "") {
@@ -31,7 +31,7 @@ struct ProcessTab: View {
                         }
                     }
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.soft)
                 .controlSize(.small)
             }
             if device { Text("这段录像是在手机上分析的，云端和 Mac 上都没有原片，要重跑请在手机上重新分析。").font(.footnote).foregroundStyle(.secondary) }
@@ -40,19 +40,22 @@ struct ProcessTab: View {
             if renaming {
                 HStack {
                     TextField(video.filename, text: $newTitle).textFieldStyle(.roundedBorder)
-                    Button("保存") { Task { await rename() } }.buttonStyle(.bordered)
+                    Button("保存") { Task { await rename() } }.buttonStyle(.soft)
                 }
             } else {
                 Button("改标题") { newTitle = video.title ?? ""; renaming = true }.font(.subheadline)
             }
 
             ForEach(courtPictures, id: \.0.name) { r, title in
-                SectionTitle(title)
-                ZoomableResultImage(videoId: video.id, name: r.name, size: r.size)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(title).font(.headline)
+                    ZoomableResultImage(videoId: video.id, name: r.name, size: r.size)
+                }
+                .card(padding: 12)
             }
 
             Button(role: .destructive) { confirmDelete = true } label: { Text("删除这段录像") }
-                .buttonStyle(.bordered)
+                .buttonStyle(.soft(.red))
                 .padding(.top, 12)
                 .confirmationDialog("从云端删除这段录像和它的结果？", isPresented: $confirmDelete, titleVisibility: .visible) {
                     Button("删除", role: .destructive) { Task { await delete() } }

@@ -24,8 +24,11 @@ struct CardsTab: View {
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(sorted, id: \.0.name) { r, title in
-                    SectionTitle(title)
-                    ZoomableResultImage(videoId: video.id, name: r.name, size: r.size)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(title).font(.headline)
+                        ZoomableResultImage(videoId: video.id, name: r.name, size: r.size)
+                    }
+                    .card(padding: 12)
                 }
                 Text("点图片可以放大").font(.caption).foregroundStyle(.secondary)
             }

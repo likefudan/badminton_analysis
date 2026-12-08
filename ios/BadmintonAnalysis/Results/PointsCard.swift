@@ -124,6 +124,7 @@ struct PointsCard: View {
                 .onAppear { open = edit && d.judged < d.total }
                 if let error { Text(error).font(.footnote).foregroundStyle(.red) }
             }
+            .card()
         }
     }
 
@@ -180,7 +181,7 @@ struct PointsCard: View {
                     ForEach([("near", "近端赢"), ("far", "远端赢"), ("none", "不算")], id: \.0) { w, t in
                         let on = r.labelWinner == w
                         Button(t) { Task { await label(r.labelFrame ?? r.lastFrame, on ? nil : w) } }
-                            .buttonStyle(.bordered).controlSize(.mini).tint(on ? .accentColor : .secondary)
+                            .buttonStyle(.soft(on ? Theme.accent : .secondary)).controlSize(.mini)
                     }
                 }
             }

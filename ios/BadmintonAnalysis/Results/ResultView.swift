@@ -41,7 +41,7 @@ struct ResultView: View {
         let tabs = ResultModel.Tab.allCases.filter { $0 != .process || edit }
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                header(v).padding(.horizontal).padding(.top, 8).padding(.bottom, 4)
+                header(v)
                 Section {
                     Group {
                         switch model.tab {
@@ -54,12 +54,14 @@ struct ResultView: View {
                         }
                     }
                     .environmentObject(model)
-                    .padding()
+                    .padding(.horizontal)
+                    .padding(.vertical, 14)
                 } header: {
                     TabStrip(tabs: tabs, selection: $model.tab)
                 }
             }
         }
+        .background(Theme.page)
         .refreshable { await store.refresh(); await model.load(v, canEdit: edit) }
         .navigationTitle(v.displayTitle)
         .task(id: v.results.map { "\($0.name):\($0.size ?? 0)" }.joined()) {
@@ -73,14 +75,56 @@ struct ResultView: View {
         .onChange(of: model.tab) { _, t in if t != .videos { model.pauseAll() } }
     }
 
+    @ViewBuilder
     private func header(_ v: Video) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(v.displayTitle).font(.title3.bold())
-            Text(metaLine(v)).font(.caption).foregroundStyle(.secondary)
-            if !v.isDone {
-                Text(store.statusText(v)).font(.footnote).foregroundStyle(v.isFailed ? .red : .secondary)
+        if Theme.isCourt { courtHeader(v) } else {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(v.displayTitle).font(.title2.bold())
+                Text(metaLine(v) + " · " + (v.isDoubles ? "双打" : "单打")).font(.caption).foregroundStyle(.secondary)
+                if !v.isDone {
+                    Text(store.statusText(v)).font(.footnote).foregroundStyle(v.isFailed ? .red : .secondary)
+                }
             }
+            .padding(.horizontal).padding(.top, 8).padding(.bottom, 4)
         }
+    }
+
+    /// Cover picture with the title over a dark gradient, like a sports app's match card.
+    private func courtHeader(_ v: Video) -> some View {
+        Color.clear
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .overlay {
+                if let cover = v.coverName {
+                    RemoteImage(videoId: v.id, name: cover, size: v.result(cover)?.size, contentMode: .fill)
+                } else {
+                    Theme.heroGradient
+                }
+            }
+            .clipped()
+            .overlay {
+                LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom)
+            }
+            .overlay(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Text(v.isDoubles ? "双打" : "单打")
+                            .font(.caption.weight(.bold))
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(Theme.yellow, in: Capsule())
+                            .foregroundStyle(.black.opacity(0.8))
+                        if !v.isDone {
+                            Text(store.statusText(v)).font(.caption.weight(.semibold))
+                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .background((v.isFailed ? Color.red : Color.white).opacity(0.25), in: Capsule())
+                                .lineLimit(1)
+                        }
+                    }
+                    Text(v.displayTitle).font(.title2.bold()).lineLimit(2)
+                    Text(metaLine(v)).font(.caption).opacity(0.85).lineLimit(2)
+                }
+                .foregroundStyle(.white)
+                .padding(16)
+            }
     }
 
     private func metaLine(_ v: Video) -> String {
@@ -93,7 +137,6 @@ struct ResultView: View {
             parts.append("\(w)×\(h)" + (m["fps"].double.map { " \(Int($0.rounded())) 帧" } ?? ""))
         }
         parts.append(Fmt.bytes(v.size))
-        parts.append(v.isDoubles ? "双打" : "单打")
         if v.options?["region"].truthy == true { parts.append("有分析区域") }
         return parts.joined(separator: " · ")
     }
@@ -107,14 +150,15 @@ struct WaitingNote: View {
              ? "云端只保留最近约 10 GB 的结果，这一段的结果已经清理，Mac 上还有。点「处理」里的「全部重跑」可以重新生成。"
              : "处理完成后，结果会出现在这里。进度在「处理」里。")
             .font(.subheadline).foregroundStyle(.secondary)
-            .padding(.vertical, 24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .card()
     }
 }
 
 struct SectionTitle: View {
     let text: String
     init(_ text: String) { self.text = text }
-    var body: some View { Text(text).font(.headline).padding(.top, 8) }
+    var body: some View { Text(text).font(.title3.bold()) }
 }
 
 /// A small grid table (header row + rows), like the website's tables.
@@ -183,7 +227,7 @@ struct TabStrip: View {
             }
             .onChange(of: selection) { _, t in withAnimation { proxy.scrollTo(t, anchor: .center) } }
         }
-        .background(Color(.systemBackground))
+        .background(Theme.page)
         .overlay(alignment: .bottom) { Divider() }
     }
 }

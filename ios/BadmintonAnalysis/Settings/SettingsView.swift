@@ -5,11 +5,19 @@ struct SettingsView: View {
     @EnvironmentObject var uploads: UploadManager
     @AppStorage("uploadOnCellular") private var cellular = true
     @State private var showBench = false
+    @AppStorage("uiStyle") private var style = "court"
 
     var body: some View {
         NavigationStack {
             List {
                 AccountSection()
+                Section {
+                    Picker("界面风格", selection: $style) {
+                        Text("球场绿").tag("court")
+                        Text("苹果原生").tag("native")
+                    }
+                    .pickerStyle(.segmented)
+                } header: { Text("界面风格") } footer: { Text("试用：两种都看看，选定后会只留一种。") }
                 if app.me?.canUpload == true {
                     Section {
                         Toggle("用蜂窝数据上传", isOn: $cellular)

@@ -9,10 +9,13 @@ struct BadmintonAnalysisApp: App {
     @StateObject private var app = AppState()
     @StateObject private var store = VideoStore()
     @StateObject private var uploads = UploadManager.shared
+    @AppStorage("uiStyle") private var style = "court"
 
     var body: some Scene {
         WindowGroup {
             RootView()
+                .id(style) // rebuild every screen when the style is switched
+                .tint(style == "native" ? Color.blue : Color.accentColor)
                 .environmentObject(app)
                 .environmentObject(store)
                 .environmentObject(uploads)
