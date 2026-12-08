@@ -1,6 +1,6 @@
 # iPhone 分析代码（ios/AnalysisKit）的测试：Swift 结果必须和 Python 一样。
 # 先用当前的 Python 代码重新生成金标准，再在 Linux 上跑 swift test，
-# 所以改了 Python 的跟踪、跑动、站位规则而没改 Swift，这里会失败。
+# 所以改了 Python 的跟踪、跑动、站位、羽毛球轨迹、击球、球路、回合规则而没改 Swift，这里会失败。
 name: iOS AnalysisKit
 on:
   pull_request:
@@ -17,6 +17,14 @@ on:
       - "src/badminton/tracking.py"
       - "src/badminton/movement.py"
       - "src/badminton/positioning.py"
+      - "scripts/export_golden_shuttle.py"
+      - "src/badminton/camera.py"
+      - "src/badminton/shuttle.py"
+      - "src/badminton/shuttle_path.py"
+      - "src/badminton/shuttle_tracks.py"
+      - "src/badminton/hits.py"
+      - "src/badminton/strokes.py"
+      - "src/badminton/points.py"
       - ".github/workflows/ios-analysiskit.yml"
   workflow_dispatch:
 
@@ -34,7 +42,7 @@ jobs:
           python-version: "3.12"
       - name: Python 金标准
         run: |
-          pip install numpy opencv-python-headless matplotlib tqdm
+          pip install numpy opencv-python-headless matplotlib tqdm "pillow>=13"
           pip install --no-deps rtmlib
           pip install --no-deps -e .
           F=ios/AnalysisKit/Tests/AnalysisKitTests/Fixtures
@@ -42,6 +50,9 @@ jobs:
           python scripts/export_golden.py synthetic $F/synthetic.json
           python scripts/export_golden.py singles $F/singles.json
           python scripts/export_golden.py autocal $F/autocal.json
+          python scripts/export_golden_shuttle.py units $F/shuttle_units.json
+          python scripts/export_golden_shuttle.py scene $F/shuttle_scene.json
+          python scripts/export_golden_shuttle.py match $F/shuttle_match.json
           git status --short $F
       - name: swift test
         run: docker run --rm -v "$PWD/ios/AnalysisKit:/pkg" -w /pkg swift:6.2-noble swift test
