@@ -11,7 +11,7 @@ struct NativeVideoListView: View {
 
     private var me: Me? { app.me }
 
-    private func isMine(_ v: Video) -> Bool { me?.isAnalyst == true && v.uploader?.isEmpty == false && v.uploader == me?.email }
+    private func isMine(_ v: Video) -> Bool { me?.owns(v) == true }
 
     private var filters: [(String, String, (Video) -> Bool)] {
         [
@@ -59,7 +59,7 @@ struct NativeVideoListView: View {
                     if !store.loaded && store.error == nil {
                         HStack { Spacer(); ProgressView(); Spacer() }
                     } else if store.videos.isEmpty {
-                        Text(me?.canUpload == true ? "还没有录像。点右上角的「分析」，在这台手机上分析，或者上传给家里的 Mac。" : "还没有录像。")
+                        Text(me?.canStartAnalysis == true ? "还没有录像。点右上角的「分析」，在这台手机上分析，或者上传给家里的 Mac。" : "还没有录像。")
                             .foregroundStyle(.secondary)
                     } else if shown.isEmpty {
                         Text("这一类里没有录像").foregroundStyle(.secondary)
@@ -77,13 +77,13 @@ struct NativeVideoListView: View {
             .navigationDestination(for: String.self) { ResultView(videoId: $0) }
             .refreshable { await store.refresh() }
             .toolbar {
-                if me?.canUpload == true {
+                if me?.canStartAnalysis == true {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { showUpload = true } label: { Label("分析", systemImage: "plus") }
                     }
                 }
             }
-            .sheet(isPresented: $showUpload) { UploadSheet().environmentObject(uploads).environmentObject(DeviceJobs.shared) }
+            .sheet(isPresented: $showUpload) { UploadSheet(macAllowed: me?.canUpload == true).environmentObject(uploads).environmentObject(DeviceJobs.shared) }
             .task { await store.refresh() }
         }
     }

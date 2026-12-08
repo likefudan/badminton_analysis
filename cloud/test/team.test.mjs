@@ -205,7 +205,9 @@ test("Google 登录、白名单、领任务、标注归属、超时放回、重�
   assert.match(saved.headers.get("content-disposition"), /^attachment/);
   assert.equal((await saved.arrayBuffer()).byteLength, 300);
   assert.equal((await dave.get(`/videos/${vid}/rally-labels`)).status, 200);
-  for (const path of ["/ai", "/status", "/tasks", "/admin/users", "/labeling/videos", `/videos/${vid}/file`, `/videos/${vid}/labels`, `/videos/${vid}/stroke-labels`,
+  // /ai 是每月次数（大家都能在手机上分析、出自己录像的 AI 报告），其余都不行
+  assert.equal((await dave.get("/ai")).status, 200);
+  for (const path of ["/status", "/tasks", "/admin/users", "/labeling/videos", `/videos/${vid}/file`, `/videos/${vid}/labels`, `/videos/${vid}/stroke-labels`,
     `/videos/${vid}/annot/files/state.json`, `/videos/${vid}/strokes/files/strokes.state.json`]) assert.equal((await dave.get(path)).status, 403, path);
   for (const [path, body] of [
     ["/videos", { filename: "x.mp4", size: 10, contentType: "video/mp4" }],   // 上传
@@ -231,7 +233,7 @@ test("Google 登录、白名单、领任务、标注归属、超时放回、重�
 
   // 标注员：分析结果和普通用户一样只能看；看不到设置、成员，不能改标注材料；没领任务读不了材料
   for (const path of ["/videos", `/videos/${vid}`, `/videos/${vid}/results/points.json`]) assert.equal((await bob.get(path)).status, 200, path);
-  for (const path of ["/ai", "/status", "/admin/users", "/labeling/videos"]) assert.equal((await bob.get(path)).status, 403, path);
+  for (const path of ["/status", "/admin/users", "/labeling/videos"]) assert.equal((await bob.get(path)).status, 403, path);
   assert.equal((await bob.post(`/videos/${vid}/job/retry`)).status, 403);
   assert.equal((await bob.post(`/videos/${vid}/review/ask`, { question: "hi" })).status, 403);
   assert.equal((await bob.send("DELETE", `/videos/${vid}`)).status, 403);
@@ -379,7 +381,7 @@ test("超级管理员：用 ADMIN_GOOGLE_EMAIL 登录直接是管理员，不能
     assert.deepEqual((await (await dave.get("/labeling/videos")).json()).videos, []);
     assert.equal((await dave.get("/tasks")).status, 200);
     assert.deepEqual((await (await dave.get("/videos")).json()).videos, []);
-    for (const path of ["/ai", "/status"]) assert.equal((await dave.get(path)).status, 403, path);
+    assert.equal((await dave.get("/status")).status, 403);
     assert.equal((await dave.post("/videos", { filename: "a.mp4", size: 10 })).status, 403);
     assert.equal((await dave.post("/videos/00000000-0000-0000-0000-000000000000/annot")).status, 403);
     assert.equal((await dave.get("/videos/00000000-0000-0000-0000-000000000000/labels")).status, 404); // 过了权限，只是没有这段录像

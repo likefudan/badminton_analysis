@@ -19,7 +19,7 @@ struct ResultView: View {
     private func canEdit(_ v: Video) -> Bool {
         guard let me = app.me else { return false }
         if me.isOwner { return true }
-        return me.isAnalyst && v.uploader?.isEmpty == false && v.uploader == me.email
+        return me.owns(v)
     }
 
     var body: some View {

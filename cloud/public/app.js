@@ -19,7 +19,8 @@ const isOwner = () => Boolean(isAdmin() && me.owner);
 const isViewer = () => Boolean(me && me.role === "viewer" && me.status === "active");
 // 超级管理员给的「能用 Mac 分析」：能上传自己的录像，管自己传的录像（后端 analystApi）
 const isAnalyst = () => Boolean(me && !isOwner() && me.canAnalyze && me.status === "active");
-const isMine = (v) => Boolean(v && isAnalyst() && v.uploader && v.uploader === me.email);
+// 自己传的：开了「能用 Mac 分析」的人传的全部；别人只有自己在手机上分析的（批准过的人都能在 App 里分析）
+const isMine = (v) => Boolean(v && me && v.uploader && v.uploader === me.email && (isAnalyst() || (v.source === "device" && me.status === "active")));
 const canEditVideo = (v) => isOwner() || isMine(v);
 // 超级管理员以外的人看分析结果都是只读的（我的录像和每段录像的概览、视频、卡片），自己传的录像除外。后端也只放行读接口
 const readOnly = () => !canEditVideo(openId && videos.find((x) => x.id === openId));
@@ -126,7 +127,7 @@ async function tryLogin() {
   Team.setUser();
   route();
   refreshList();
-  if (isOwner() || isAnalyst()) loadAi();
+  if (isOwner() || isAnalyst() || (me && me.deviceAnalysis)) loadAi();
 }
 function showLogin(msg) {
   authed = false;

@@ -94,7 +94,9 @@ export const isViewer = (who: Who) => who.role === "viewer";
 // 超级管理员以外、开了「能用 Mac 分析」的成员
 export const isAnalyst = (who: Who) => !who.owner && who.status === "active" && who.canAnalyze && Boolean(who.email);
 
-export const meJson = (who: Who) => ({ email: who.email, name: who.name, picture: who.picture, role: who.role, status: who.status, via: who.via, owner: who.owner, canAnalyze: who.canAnalyze, ...(who.demo ? { demo: true } : {}) });
+export const meJson = (who: Who) => ({ email: who.email, name: who.name, picture: who.picture, role: who.role, status: who.status, via: who.via, owner: who.owner, canAnalyze: who.canAnalyze,
+  // 能在自己手机上分析（见 index.ts 的 deviceUser）：批准过、有账号的人都能
+  deviceAnalysis: who.status === "active" && (who.owner || Boolean(who.email)), ...(who.demo ? { demo: true } : {}) });
 
 // 标注记在谁名下：用口令登录的算第一个管理员
 async function annotatorOf(env: Env, who: Who): Promise<string> {

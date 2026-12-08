@@ -217,4 +217,16 @@ test("能用 Mac 分析：上传、排队、限额、谁看得到", async () => 
   assert.equal((await ann.get(`/videos/${a1.id}`)).status, 200);
   assert.equal((await ann.send("PATCH", `/videos/${a1.id}`, { title: "y" })).status, 403);
   assert.equal((await ann.post("/videos", { filename: "a.mp4", size: 10 })).status, 403);
+  // 但所有批准过的人都能在自己手机上分析：建手机录像、传结果、改名、删除；看不到别人的
+  assert.equal((await (await ann.get("/me")).json()).deviceAnalysis, true);
+  let r = await ann.post("/videos", { source: "device", filename: "IMG_9.MOV" });
+  assert.equal(r.status, 201);
+  const d1 = await r.json();
+  assert.equal(d1.uploader, "ann@example.com");
+  assert.equal((await ann.send("PUT", `/videos/${d1.id}/results/review.summary.json`, "{}")).status, 200);
+  assert.equal((await ann.post(`/videos/${d1.id}/device-status`, { status: "done" })).status, 200);
+  assert.equal((await ann.send("PATCH", `/videos/${d1.id}`, { title: "周六" })).status, 200);
+  assert.ok((await (await ann.get("/videos")).json()).videos.some((v) => v.id === d1.id));
+  assert.equal((await carl.get(`/videos/${d1.id}`)).status, 404);
+  assert.equal((await ann.send("DELETE", `/videos/${d1.id}`)).status, 200);
 });

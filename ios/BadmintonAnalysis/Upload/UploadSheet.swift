@@ -6,7 +6,10 @@ struct UploadSheet: View {
     @EnvironmentObject var uploads: UploadManager
     @EnvironmentObject var jobs: DeviceJobs
     @Environment(\.dismiss) private var dismiss
-    @State private var place = DeviceJobs.modelsPresent ? (UserDefaults.standard.string(forKey: "analyzePlace") ?? "phone") : "mac"
+    /// 「能用 Mac 分析」 (or the owner): may upload originals to the Mac. Everyone else analyses on this iPhone only.
+    var macAllowed = true
+    @State private var placeChoice = UserDefaults.standard.string(forKey: "analyzePlace") ?? "phone"
+    private var place: String { !DeviceJobs.modelsPresent ? "mac" : (macAllowed ? placeChoice : "phone") }
     @State private var picked: [PhotosPickerItem] = []
     @State private var mode = UserDefaults.standard.string(forKey: "uploadMode") ?? "doubles"
     @State private var busy: String?
@@ -25,8 +28,8 @@ struct UploadSheet: View {
                          ? "可以一次选多段，按选的顺序一段一段分析。原片留在手机上，只上传结果（几 MB）。"
                          : "可以一次选多段，按选的顺序上传和排队。传的是原片（4K60 每分钟约 600 MB），建议连 Wi‑Fi。")
                 }
-                Section {
-                    Picker("在哪里分析", selection: $place) {
+                if macAllowed { Section {
+                    Picker("在哪里分析", selection: $placeChoice) {
                         Text("这台 iPhone").tag("phone")
                         Text("Mac").tag("mac")
                     }
@@ -41,6 +44,11 @@ struct UploadSheet: View {
                         Text("10 分钟的 4K60 录像大约要 30 分钟，手机会发热。离开 App 或锁屏后 iOS 一般会让它继续（锁屏上能看到进度）；被系统停下的话，回到 App 或者充电时会从停下的地方接着分析。")
                     } else {
                         Text("上传原片，Mac 排队处理，结果一样。")
+                    }
+                } } else {
+                    Section("在这台 iPhone 上分析") {
+                        Text("10 分钟的 4K60 录像大约要 30 分钟，手机会发热。离开 App 或锁屏后 iOS 一般会让它继续；被系统停下的话，回到 App 或者充电时会从停下的地方接着分析。结果传到你的账号下，只有你自己和网站管理员看得到。")
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 Section("打法") {

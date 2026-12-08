@@ -339,7 +339,16 @@ test("App Store 审核员的演示账号：密码由超级管理员生成，只�
   assert.equal((await demo.get(`/videos/${hidden}/results/review.summary.json`)).status, 404);
   // 只读
   assert.equal((await demo.send("PUT", `/videos/${shown}/players`, { names: ["a"] })).status, 403);
-  assert.equal((await demo.send("POST", "/videos", { source: "device", filename: "x.mov" })).status, 403);
+  // 但能在手机上分析，自己的结果自己看得到（审核员要能试核心功能）；不能传原片给 Mac
+  assert.equal(login.deviceAnalysis, true);
+  assert.equal((await demo.send("POST", "/videos", { filename: "x.mov", size: 10 })).status, 403);
+  r = await demo.send("POST", "/videos", { source: "device", filename: "x.mov" });
+  assert.equal(r.status, 201);
+  const own = (await r.json()).id;
+  assert.equal((await demo.put(`/videos/${own}/results/review.summary.json`, "{}")).status, 200);
+  assert.equal((await demo.send("POST", `/videos/${own}/device-status`, { status: "done" })).status, 200);
+  assert.deepEqual((await (await demo.get("/videos")).json()).videos.map((v) => v.id).sort(), [own, shown].sort());
+  assert.equal((await demo.send("DELETE", `/videos/${own}`)).status, 200);
   assert.equal((await demo.send("PUT", `/videos/${shown}/demo`, { demo: false })).status, 403);
   // 有人在成员页把它改成管理员、开「能用 Mac 分析」也不行
   await owner.send("POST", "/admin/users", { email: DEMO, role: "admin", canAnalyze: true });
