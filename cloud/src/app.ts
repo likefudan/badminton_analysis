@@ -2,10 +2,13 @@
 //   POST   /api/v1/auth/apple          通过 Apple 登录（App 把 identityToken 交上来，这里验签名）
 //   POST   /api/v1/auth/google/native  用 Google 登录（GoogleSignIn iOS SDK 的 idToken，这里验签名）
 //   DELETE /api/v1/me                  在 App 里删除自己的账号（App Store 5.1.1(v)）
+//   POST   /api/v1/auth/demo           App Store 审核员用的演示账号（邮箱 + 密码，密码由超级管理员在网站设置页生成）
 // 两个登录接口都返回一个 App 用的登录令牌（bas_ 开头），App 存在 Keychain 里，以后用 Authorization: Bearer 带上。
 // 令牌的权限和网页上的 Google 登录完全一样（同一套成员、角色、等批准）。接口说明见 cloud/README.md「iPhone App 接口」。
 
-import { type Env, HttpError, json, sha256, hex, deleteVideo } from "./index";
+import { type Env, HttpError, json, sha256, hex, deleteVideo, sameSecret, getVideo } from "./index";
+
+const USER_ID = "owner"; // 和 index.ts 一样（第一版只有一个用户）。入口模块只能导出函数，所以这里另写一份
 import { type Who, upsertLogin, newSession, sessionUser, meJson, APP_SESSION_MS } from "./team";
 
 export const DEFAULT_BUNDLE_ID = "dev.llmat.badmintonanalysis";
@@ -226,8 +229,112 @@ async function deleteMe(env: Env, who: Who): Promise<Response> {
   return json({ deleted: true, videos: videos.results.length, appleRevoked });
 }
 
+// ---------- App Store 审核员的演示账号 ----------
+// 新账号要管理员批准，审核员等不了，所以 App 登录页下面有「演示账号登录」（邮箱 + 密码）。
+// 密码由超级管理员在网站「设置 › App 审核员账号」里生成（只显示一次，库里只存加盐的 SHA-256；密码是随机的 20 位，
+// 不怕猜），可以随时换或关掉。关掉后登录页不显示这个入口，已经登录的演示令牌也作废。
+// 演示账号是只读的普通用户（users.demo = 1），只看得到超级管理员在「处理」页勾了「给 App 审核员看」的录像（videos.demo = 1），
+// 看不到别的真人录像。它也能在 App 里删除自己（下次用密码登录会重新建）。
+
+export const REVIEW_DEMO_EMAIL = "appreview@ba.llmat.dev";
+const DEMO_KEY = "review_demo";
+const DEMO_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 去掉了容易看错的 0 O 1 l I
+
+type DemoSettings = { salt: string; hash: string; createdAt: string };
+
+async function demoSettings(env: Env): Promise<DemoSettings | null> {
+  const row = await env.DB.prepare("SELECT value FROM settings WHERE user_id = ? AND key = ?").bind(USER_ID, DEMO_KEY).first<{ value: string }>();
+  try {
+    const v = row ? (JSON.parse(row.value) as DemoSettings) : null;
+    return v?.salt && v?.hash ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export const reviewDemoReady = async (env: Env) => Boolean(await demoSettings(env));
+
+async function demoLogin(req: Request, env: Env): Promise<Response> {
+  const settings = await demoSettings(env);
+  if (!settings) throw new HttpError(404, "没有开放演示账号");
+  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+  const password = typeof body?.password === "string" ? body.password.trim() : "";
+  const okPass = await sameSecret(hex(await sha256(settings.salt + password)), settings.hash);
+  if (email !== REVIEW_DEMO_EMAIL || !password || !okPass) throw new HttpError(401, "邮箱或密码不对");
+  const now = new Date().toISOString();
+  await env.DB.prepare(
+    `INSERT INTO users (email, name, picture, role, status, created_at, last_login_at, demo) VALUES (?, 'App Review', '', 'viewer', 'active', ?, ?, 1)
+     ON CONFLICT (email) DO UPDATE SET role = 'viewer', status = 'active', demo = 1, can_analyze = 0, last_login_at = excluded.last_login_at`,
+  )
+    .bind(REVIEW_DEMO_EMAIL, now, now)
+    .run();
+  const token = await newSession(env, REVIEW_DEMO_EMAIL, "app", "demo");
+  const who = (await sessionUser(env, token, "app")) as Who;
+  return json({ token, expiresAt: new Date(Date.now() + APP_SESSION_MS).toISOString(), ...meJson(who) });
+}
+
+const demoPassword = () => {
+  const bytes = crypto.getRandomValues(new Uint8Array(20));
+  return [...bytes].map((b) => DEMO_ALPHABET[b % DEMO_ALPHABET.length]).join("");
+};
+
+async function demoInfo(env: Env): Promise<Response> {
+  const settings = await demoSettings(env);
+  const videos = await env.DB.prepare("SELECT id, title, filename FROM videos WHERE user_id = ? AND demo = 1 ORDER BY created_at DESC")
+    .bind(USER_ID)
+    .all<{ id: string; title: string | null; filename: string }>();
+  return json({
+    enabled: Boolean(settings),
+    email: REVIEW_DEMO_EMAIL,
+    createdAt: settings?.createdAt ?? null,
+    videos: videos.results.map((v) => ({ id: v.id, title: v.title || v.filename })),
+  });
+}
+
+// body: { enabled: true } 生成新密码（旧密码和已登录的演示令牌作废），返回明文一次；{ enabled: false } 关掉
+async function saveDemo(req: Request, env: Env): Promise<Response> {
+  const body = (await req.json().catch(() => null)) as { enabled?: unknown } | null;
+  if (typeof body?.enabled !== "boolean") throw new HttpError(400, "要给 enabled: true 或 false");
+  const dropSessions = env.DB.prepare("DELETE FROM sessions WHERE email = ?").bind(REVIEW_DEMO_EMAIL);
+  if (!body.enabled) {
+    await env.DB.batch([env.DB.prepare("DELETE FROM settings WHERE user_id = ? AND key = ?").bind(USER_ID, DEMO_KEY), dropSessions]);
+    return demoInfo(env);
+  }
+  const password = demoPassword();
+  const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+  const value: DemoSettings = { salt, hash: hex(await sha256(salt + password)), createdAt: new Date().toISOString() };
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value")
+      .bind(USER_ID, DEMO_KEY, JSON.stringify(value)),
+    dropSessions,
+  ]);
+  const info = await (await demoInfo(env)).json<Record<string, unknown>>();
+  return json({ ...info, password });
+}
+
+// 一段录像给不给审核员看。body: { demo: true | false }
+async function setVideoDemo(req: Request, env: Env, id: string): Promise<Response> {
+  const body = (await req.json().catch(() => null)) as { demo?: unknown } | null;
+  if (typeof body?.demo !== "boolean") throw new HttpError(400, "要给 demo: true 或 false");
+  const v = await getVideo(env, id);
+  if (v.uploader) throw new HttpError(409, "只能用超级管理员自己传的录像");
+  await env.DB.prepare("UPDATE videos SET demo = ? WHERE id = ?").bind(body.demo ? 1 : 0, id).run();
+  return json({ id, demo: body.demo });
+}
+
+// 只有超级管理员能用（index.ts 在确认是超级管理员之后调用）
+export async function appOwnerApi(req: Request, env: Env, path: string): Promise<Response | null> {
+  if (path === "/admin/review-demo" && req.method === "GET") return demoInfo(env);
+  if (path === "/admin/review-demo" && req.method === "PUT") return saveDemo(req, env);
+  const match = path.match(/^\/videos\/([0-9a-f-]{36})\/demo$/);
+  if (match && req.method === "PUT") return setVideoDemo(req, env, match[1]);
+  return null;
+}
+
 // 不用登录的 App 接口
 export async function appPublicApi(req: Request, env: Env, path: string): Promise<Response | null> {
+  if (path === "/auth/demo" && req.method === "POST") return demoLogin(req, env);
   if (path === "/auth/apple" && req.method === "POST") return appleLogin(req, env);
   if (path === "/auth/google/native" && req.method === "POST") return googleNativeLogin(req, env);
   return null;

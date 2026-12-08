@@ -1,6 +1,6 @@
 // swift-tools-version:6.0
-// Pure-Swift analysis logic of the iPhone app (no Apple frameworks), so that
-// `swift test` also runs on Linux. Every module is a port of the Python file
+// Pure-Swift analysis logic of the iPhone app (no Apple frameworks, apart from numpy's SVD from
+// Accelerate where it exists), so that `swift test` also runs on Linux. Every module is a port of the Python file
 // of the same name under src/badminton/ and is checked against its output
 // (golden files written by scripts/export_golden.py).
 import PackageDescription
@@ -10,7 +10,11 @@ let package = Package(
     platforms: [.iOS(.v18), .macOS(.v14)],
     products: [.library(name: "AnalysisKit", targets: ["AnalysisKit"])],
     targets: [
-        .target(name: "AnalysisKit"),
+        // numpy's SVD on Apple platforms (Accelerate), so fitted lines point the same way as in Python
+        .target(name: "CLapack",
+                cSettings: [.define("ACCELERATE_NEW_LAPACK"), .define("ACCELERATE_LAPACK_ILP64")],
+                linkerSettings: [.linkedFramework("Accelerate", .when(platforms: [.macOS, .iOS]))]),
+        .target(name: "AnalysisKit", dependencies: ["CLapack"]),
         .testTarget(name: "AnalysisKitTests", dependencies: ["AnalysisKit"],
                     resources: [.copy("Fixtures")]),
     ],

@@ -238,6 +238,14 @@ App 把 `token` 存进 Keychain，以后每个请求带 `Authorization: Bearer b
 - 不能删：超级管理员（409「超级管理员不能删除自己的账号」）；最后一个管理员（409）；用口令登录的（400，没有账号）。
 - 删完以后同一个 Apple / Google 账号再登录就是一个新的、等批准的账号。
 
+### App Store 审核员的演示账号
+
+新账号要管理员批准，审核员等不了，所以 App 登录页下面有「演示账号登录」（只在开了的时候显示：`GET /auth/config` 返回 `demoLogin: true`）。
+
+- **开：**超级管理员在网站「设置 › App 审核员账号」点「生成新密码」（`PUT /admin/review-demo {enabled:true}`，返回明文密码，只显示这一次；库里只存加盐 SHA-256，放在 `settings` 表的 `review_demo`）。换密码或「关掉」（`{enabled:false}`）都会让已经登录的演示令牌作废。
+- **给它看哪些录像：**录像「处理」页的「给 App 审核员看」（`PUT /videos/<id>/demo {demo:true}`，只能勾超级管理员自己传的、处理完的录像）。演示账号只看得到勾了的录像，别的真人录像都看不到。
+- **登录：**`POST /api/v1/auth/demo {email:"appreview@ba.llmat.dev", password}` → 和 Apple / Google 登录一样返回 `{ token, expiresAt, …/me 的字段 }`，`via: "demo"`、`demo: true`、`role: "viewer"`、`status: "active"`。演示账号永远是只读的普通用户（`users.demo = 1`），成员页改它的角色或「能用 Mac 分析」都不生效。审核员在 App 里删除它也可以，下次用密码登录会重新建。
+
 ### 手机上分析完，上传结果
 
 谁能用：超级管理员，和开了「能用 Mac 分析」的成员（只能传到自己建的录像里）。

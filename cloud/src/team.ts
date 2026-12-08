@@ -7,7 +7,7 @@
 // 第一个管理员就是用 Google 登录后再输一次口令认领的。
 
 import { type Env, HttpError, json, sha256, hex, sameSecret, annotKey, strokesKey } from "./index";
-import { nativeConfig } from "./app";
+import { nativeConfig, reviewDemoReady } from "./app";
 
 export type Who = {
   email: string;                 // 用口令登录时是空的
@@ -15,11 +15,12 @@ export type Who = {
   picture: string;
   role: "admin" | "annotator" | "viewer";
   status: "active" | "pending" | "disabled";
-  via: "token" | "google" | "apple"; // 口令 / Google（网页或 App）/ Apple（App）
+  via: "token" | "google" | "apple" | "demo"; // 口令 / Google（网页或 App）/ Apple（App）/ App 审核员的演示账号（邮箱 + 密码）
   app?: boolean;                 // 用 App 令牌（Authorization: Bearer bas_…）来的
   canAnalyze: boolean;           // 超级管理员给的「能用 Mac 分析」：能上传自己的录像、管自己传的录像
   owner: boolean;                // 超级管理员：只有它能上传和分析录像、让 Mac 准备标注材料（用口令的也算）
   mediaOnly?: boolean;           // 口令登录留下的只读 cookie：只用来取图片和视频，不算登录
+  demo?: boolean;                // App Store 审核员的演示账号：只读，只看得到勾了「给审核员看」的录像（见 app.ts）
 };
 
 const SID_COOKIE = "ba_sid";
@@ -71,18 +72,21 @@ export async function sessionUser(env: Env, sid: string, kind: "web" | "app"): P
   const now = new Date();
   const idHash = await hashOf(sid);
   const row = await env.DB.prepare(
-    `SELECT u.email, u.name, u.picture, u.role, u.status, u.can_analyze, s.provider, s.expires_at FROM sessions s JOIN users u ON u.email = s.email
+    `SELECT u.email, u.name, u.picture, u.role, u.status, u.can_analyze, u.demo, s.provider, s.expires_at FROM sessions s JOIN users u ON u.email = s.email
      WHERE s.id_hash = ? AND s.kind = ? AND s.expires_at > ?`,
   )
     .bind(idHash, kind, now.toISOString())
-    .first<Omit<Who, "via" | "owner" | "canAnalyze"> & { can_analyze: number; provider: string; expires_at: string }>();
+    .first<Omit<Who, "via" | "owner" | "canAnalyze" | "demo"> & { can_analyze: number; demo: number; provider: string; expires_at: string }>();
   if (!row) return null;
-  const { can_analyze, provider, expires_at, ...rest } = row;
+  const { can_analyze, demo, provider, expires_at, ...rest } = row;
   if (kind === "app" && Date.parse(expires_at) - now.getTime() < APP_SESSION_MS - 30 * 24 * 3600 * 1000)
     await env.DB.prepare("UPDATE sessions SET expires_at = ? WHERE id_hash = ?").bind(new Date(now.getTime() + APP_SESSION_MS).toISOString(), idHash).run();
   // 没有设置 ADMIN_GOOGLE_EMAIL 时，管理员都算超级管理员
+  // 演示账号永远是只读的普通用户（就算有人在成员页改了它的角色）
+  if (demo === 1) return { ...rest, role: "viewer", via: "demo", owner: false, canAnalyze: false, demo: true, ...(kind === "app" ? { app: true } : {}) };
   const owner = row.role === "admin" && row.status === "active" && (!superAdmin(env) || row.email === superAdmin(env));
-  return { ...rest, via: provider === "apple" ? "apple" : "google", owner, canAnalyze: owner || can_analyze === 1, ...(kind === "app" ? { app: true } : {}) };
+  const via = provider === "apple" ? "apple" : "google";
+  return { ...rest, via, owner, canAnalyze: owner || can_analyze === 1, ...(kind === "app" ? { app: true } : {}) };
 }
 
 export const isAdmin = (who: Who) => who.role === "admin" && who.status === "active";
@@ -90,7 +94,9 @@ export const isViewer = (who: Who) => who.role === "viewer";
 // 超级管理员以外、开了「能用 Mac 分析」的成员
 export const isAnalyst = (who: Who) => !who.owner && who.status === "active" && who.canAnalyze && Boolean(who.email);
 
-export const meJson = (who: Who) => ({ email: who.email, name: who.name, picture: who.picture, role: who.role, status: who.status, via: who.via, owner: who.owner, canAnalyze: who.canAnalyze });
+export const meJson = (who: Who) => ({ email: who.email, name: who.name, picture: who.picture, role: who.role, status: who.status, via: who.via, owner: who.owner, canAnalyze: who.canAnalyze,
+  // 能在自己手机上分析（见 index.ts 的 deviceUser）：批准过、有账号的人都能
+  deviceAnalysis: who.status === "active" && (who.owner || Boolean(who.email)), ...(who.demo ? { demo: true } : {}) });
 
 // 标注记在谁名下：用口令登录的算第一个管理员
 async function annotatorOf(env: Env, who: Who): Promise<string> {
@@ -201,7 +207,7 @@ export async function upsertLogin(env: Env, email: string, name: string, picture
 // 新的登录会话：返回随机串（库里只存它的 SHA-256）。web = 浏览器 cookie，app = App 用 Bearer 带的令牌。
 export const APP_TOKEN_PREFIX = "bas_";
 export const APP_SESSION_MS = 90 * 24 * 3600 * 1000;
-export async function newSession(env: Env, email: string, kind: "web" | "app", provider: "google" | "apple"): Promise<string> {
+export async function newSession(env: Env, email: string, kind: "web" | "app", provider: "google" | "apple" | "demo"): Promise<string> {
   const now = new Date();
   const sid = (kind === "app" ? APP_TOKEN_PREFIX : "") + randomHex(32);
   await env.DB.batch([
@@ -240,7 +246,7 @@ async function claimAdmin(req: Request, env: Env, who: Who): Promise<Response> {
 // 不用登录就能访问的接口；不是这些就返回 null
 export async function publicApi(req: Request, env: Env, path: string, url: URL): Promise<Response | null> {
   const m = req.method;
-  if (path === "/auth/config" && m === "GET") return json({ google: googleReady(env), claim: Boolean(env.ACCESS_TOKEN) && !superAdmin(env), ...nativeConfig(env) });
+  if (path === "/auth/config" && m === "GET") return json({ google: googleReady(env), claim: Boolean(env.ACCESS_TOKEN) && !superAdmin(env), ...nativeConfig(env), demoLogin: await reviewDemoReady(env) });
   if (path === "/auth/google/start" && m === "GET") return googleStart(req, env, url);
   if (path === "/auth/google/callback" && m === "GET") return googleCallback(req, env, url);
   if (path === "/auth/logout" && m === "POST") return logout(req, env);

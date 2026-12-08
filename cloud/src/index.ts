@@ -1,4 +1,4 @@
-import { appPublicApi, appAccountApi } from "./app";
+import { appPublicApi, appAccountApi, appOwnerApi } from "./app";
 import { identify, publicApi, teamApi, requireTaskOn, guardLabelWrite, isAdmin, isAnalyst, isViewer, meJson, type Who } from "./team";
 
 // ba.llmat.dev 后端。阶段 0：录像分片上传到 R2，可断点续传。
@@ -98,6 +98,7 @@ type VideoRow = {
   rally_labels_synced_at: string | null;
   uploader: string; // 空 = 超级管理员传的；别人传的是他的邮箱
   source: "mac" | "device"; // device = 在手机上分析完，只传了结果，没有原片
+  demo: number; // 1 = 给 App Store 审核员的演示账号看（只有这些它看得到）
 };
 
 type ResultRow = { video_id: string; name: string; r2_key: string; size: number; content_type: string; created_at: string };
@@ -152,7 +153,7 @@ function expectedPartSize(v: VideoRow, n: number): number {
   return n < partCount(v) ? v.part_size : v.size - v.part_size * (partCount(v) - 1);
 }
 
-async function getVideo(env: Env, id: string): Promise<VideoRow> {
+export async function getVideo(env: Env, id: string): Promise<VideoRow> {
   const row = await env.DB.prepare("SELECT * FROM videos WHERE id = ? AND user_id = ?")
     .bind(id, USER_ID)
     .first<VideoRow>();
@@ -164,6 +165,8 @@ async function getVideo(env: Env, id: string): Promise<VideoRow> {
 async function getVideoFor(env: Env, who: Who, id: string): Promise<VideoRow> {
   const v = await getVideo(env, id);
   if (!who.owner && v.uploader && v.uploader !== who.email) throw new HttpError(404, "没有这个录像");
+  // 审核员的演示账号：只有勾了「给审核员看」的，和它自己在手机上分析的
+  if (who.demo && v.demo !== 1 && !(v.uploader && v.uploader === who.email)) throw new HttpError(404, "没有这个录像");
   return v;
 }
 
@@ -232,6 +235,7 @@ async function describe(env: Env, v: VideoRow) {
     },
     uploader: v.uploader,
     source: v.source,
+    demo: v.demo === 1,
     options: JSON.parse(v.options),
     // 网页上起的球员名字；null = 没起过。was = 改名前显示过的名字（换掉旧 AI 报告里的名字用）
     ...playerNamesOf(v),
@@ -1498,7 +1502,7 @@ const forViewer = <T extends { ai: unknown[] }>(v: T): T => ({ ...v, ai: [] });
 async function listVideos(env: Env, who: Who): Promise<Response> {
   const viewer = !who.owner;
   const rows = await env.DB.prepare(
-    `SELECT * FROM videos WHERE user_id = ? ${viewer ? "AND (uploader = '' OR uploader = ?)" : ""} ORDER BY created_at DESC LIMIT 100`,
+    `SELECT * FROM videos WHERE user_id = ? ${viewer ? "AND (uploader = '' OR uploader = ?)" : ""} ${who.demo ? "AND (demo = 1 OR uploader <> '')" : ""} ORDER BY created_at DESC LIMIT 100`,
   )
     .bind(USER_ID, ...(viewer ? [who.email || "-"] : []))
     .all<VideoRow>();
@@ -1705,10 +1709,23 @@ async function analystAiInfo(env: Env, who: Who): Promise<Response> {
   });
 }
 
+// 所有批准过的成员（包括普通用户和 App 审核员的演示账号）都能在自己手机上分析：建 source = device 的录像、传结果、
+// 管自己的这些录像（和上面一样的权限，AI 报告也按每月次数）。传原片给 Mac 仍然只给开了「能用 Mac 分析」的人。
+// 2026-12-08 为了上架加的（审核员要能用到核心功能）：想收回就让 deviceUser 返回 false。
+const DEVICE_VIDEOS_PER_USER = 30; // 没开「能用 Mac 分析」的人最多保留这么多段手机分析的录像
+const deviceUser = (who: Who) => !who.owner && who.status === "active" && Boolean(who.email);
+
 async function analystApi(req: Request, env: Env, path: string, who: Who): Promise<Response | null> {
-  if (!isAnalyst(who)) return null;
+  if (!isAnalyst(who) && !deviceUser(who)) return null;
   const m = req.method;
   if (path === "/videos" && m === "POST") {
+    if (!isAnalyst(who)) {
+      const body = (await req.clone().json().catch(() => null)) as { source?: unknown } | null;
+      if (body?.source !== "device") throw new HttpError(403, "只能在手机上分析；上传给 Mac 要超级管理员给你开「能用 Mac 分析」");
+      const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM videos WHERE uploader = ?").bind(who.email).first<{ n: number }>();
+      if ((n?.n ?? 0) >= DEVICE_VIDEOS_PER_USER) throw new HttpError(429, `最多保留 ${DEVICE_VIDEOS_PER_USER} 段录像，删掉旧的再分析`);
+      return createVideo(req, env, who.email);
+    }
     await requireActiveSlot(env, who);
     return createVideo(req, env, who.email);
   }
@@ -1716,8 +1733,13 @@ async function analystApi(req: Request, env: Env, path: string, who: Who): Promi
   const match = path.match(/^\/videos\/([0-9a-f-]{36})(\/.*)?$/);
   if (!match) return null;
   const id = match[1], rest = match[2] ?? "";
-  const v = await getVideoFor(env, who, id);
-  if (v.uploader !== who.email) return null;
+  // 没开「能用 Mac 分析」的人：找不到的录像交给后面的只读规矩去回答（和以前一样是 403 / 404）
+  const v = await getVideoFor(env, who, id).catch((e) => {
+    if (isAnalyst(who)) throw e;
+    return null;
+  });
+  if (!v || v.uploader !== who.email) return null;
+  if (!isAnalyst(who) && v.source !== "device") return null; // 没开「能用 Mac 分析」：只管自己在手机上分析的
   if (rest === "" && m === "GET") return json(await describe(env, v));
   if (rest === "" && m === "PATCH") return renameVideo(req, env, id);
   if (rest === "" && m === "DELETE") return deleteVideo(env, id);
@@ -1772,6 +1794,8 @@ async function api(req: Request, env: Env, path: string, url: URL): Promise<Resp
     if (!isAdmin(who)) await requireTaskOn(env, who, allowed[1]);
   }
   if (path === "/labeling/videos" && m === "GET") return listLabelingVideos(env);
+  const ownerApp = await appOwnerApi(req, env, path);
+  if (ownerApp) return ownerApp;
   if (path === "/videos" && m === "POST") return createVideo(req, env);
   if (path === "/videos" && m === "GET") return listVideos(env, who);
   let match = path.match(/^\/videos\/([0-9a-f-]{36})$/);

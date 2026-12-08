@@ -85,7 +85,7 @@ test("首页和脚本能打开", async () => {
   assert.match(await page.text(), /选择录像/);
   assert.equal((await fetch(`http://127.0.0.1:${PORT}/app.js`)).status, 200);
   // 条款、隐私和 logo 不用登录就能看
-  for (const [path, text] of [["/terms", /Terms of Service/], ["/privacy", /Privacy Policy/], ["/terms.html", /Terms of Service/], ["/logo.svg", /<svg/]]) {
+  for (const [path, text] of [["/terms", /Terms of Use/], ["/privacy", /Privacy Policy/], ["/terms.html", /Terms of Use/], ["/support", /Support/], ["/privacy.html", /Sign in with Apple/], ["/logo.svg", /<svg/]]) {
     const res = await fetch(`http://127.0.0.1:${PORT}${path}`);
     assert.equal(res.status, 200, path);
     assert.match(await res.text(), text);

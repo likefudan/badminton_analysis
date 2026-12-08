@@ -65,7 +65,9 @@
 
 ## T3 手机上分析「人」（需要 Mac，最大的一块，可以拆成两三个 PR）
 
-进度（2026-12-08，线程「在 iPhone 上分析球员」）：第 1 步和第 5 步已完成——`scripts/export_golden.py` 和 `ios/AnalysisKit`（纯 Swift：球场和镜头、检测和骨架的前后处理、选球员、跟踪、跑动、站位、颜色特征、`PeopleAnalysis` 外层），在 Linux 上和 Python 的金标准逐步对比全部一致（见 `ios/AnalysisKit/README.md`）。检测和骨架隔一帧（和 Mac 一样，用户已确认）。剩下第 2、3、4、6、7、8、9 步要在 Mac 上做。
+进度（2026-12-08，线程「在 iPhone 上分析球员」）：第 1 步和第 5 步已完成——`scripts/export_golden.py` 和 `ios/AnalysisKit`（纯 Swift：球场和镜头、检测和骨架的前后处理、选球员、跟踪、跑动、站位、颜色特征、`PeopleAnalysis` 外层），在 Linux 上和 Python 的金标准逐步对比全部一致（见 `ios/AnalysisKit/README.md`）。检测和骨架隔一帧（和 Mac 一样，用户已确认）。
+
+进度（2026-12-08，第二部分，PR「在手机上分析球员」）：第 2、3、6 步和第 9 步的跑动/站位部分完成。`ios/BadmintonAnalysis/Analysis/`：读帧（AVAssetReader BGRA，HDR 用 AVFoundation 转 BT.709 SDR，倒拍和竖拍按 preferredTransform 翻转）、YOLOX-m + RTMPose-m（CPU+神经引擎，前处理用 `AnalysisKit.ImageOps`，和 cv2 对比过）、`PeopleAnalysis`、Core Graphics 画跑动和站位卡片、开发者页面（测速页最上面）。真机 IMG_1069（1080p，9 分钟）14.7 分钟跑完，和 Mac 的对比见 PR。**还没做**：第 7 步剪辑、第 8 步后台运行。开发版装机用单独的 Bundle ID：`xcodebuild ... PRODUCT_BUNDLE_IDENTIFIER=dev.llmat.badmintonanalysis.dev INFOPLIST_KEY_CFBundleDisplayName="BA Dev"`，court.json 用 `xcrun devicectl device copy to --domain-type appDataContainer --domain-identifier dev.llmat.badmintonanalysis.dev --destination Documents/<名字>.court.json` 放进去，结果在 `Documents/results/<名字>/`，用 `devicectl device copy from` 拷回 Mac，再 `python scripts/compare_device.py <Mac 的 analysis-doubles> <拷回的目录>` 对比。
 
 要搬的 Python 模块（行数）：`video` 234、`lens` 147、`stabilize` 213、`court` 272、`autocal` 1049、`region` 119、`detector` 149 + `pose` 256（只搬推理前后处理，模型已经是 Core ML）、`players` 217、`tracking` 478、`movement` 302、`positioning` 272、`card` 103、`render` 108、`pipeline` 139、`cut` 214、`provenance` 47。
 
@@ -73,6 +75,7 @@
 2. 读帧：AVAssetReader 读 YUV，转换和缩放用 vImage 或 Core Image；HDR 录像转 SDR（Python 用 ffmpeg，这里用 AVFoundation 的色彩转换）；自动旋转（PR #71）。
 3. 检测加骨架：YOLOX（切掉 NMS 的那个版本，NMS 用 Swift 自己写）和 RTMPose（SimCC 解码），按 T0 选好的计算单元跑；多个人一批（1、2、4）。
 4. 球场自动标定 `autocal`：大量用到 OpenCV（形态学、Hough、单应矩阵、`findHomography`）。**建议用 OpenCV 的 iOS xcframework**（Apache-2.0，通过 SPM 或手动加），用 Objective-C++ 包一层薄的接口，不要用 Accelerate 重写 Hough。镜头畸变 `lens` 也一样。
+   **已做（2026-12-08，PR「手机上自动标定球场」）**：没有用 OpenCV xcframework，`autocal.py` 用到的那几个 OpenCV 函数（灰度、形态学、距离变换、`HoughLinesP` 连它的随机数、面积缩放、相位相关、remap）在 `AnalysisKit/AutoCalImage.swift` 里用纯 Swift 逐像素复现，App 不变大，Linux 上也能测。App 里 `CourtAutoCalibration.swift` 照 Mac 节点的做法（1 秒、50%/25%/75%/10%/90% 处，每处 5 帧间隔 0.5 秒取中值，85% 以上就停，否则取最高）。BA Dev 的开发者页面默认先自动标定，也还能用「文稿」里的 court.json。对同一张中值图，Swift 和 Python 每一步（Hough 线段、线、分组、候选、置信度）完全一样（线的法向用和 numpy 同一个 Accelerate `dgesdd`）。找线原来取 B、G、R 最小值，只认白线；蓝底黄线的场地（IMG_0964/0971/0995/0998/0999）黄线大半认不出，Mac 上勉强、手机上解码颜色略不同就过不了。同一个 PR 里 Mac 和手机一起改成取 G、R 的较小值：黄线场地 6 个时刻全过（91–98%），白线场地和职业转播不变（≤0.5 像素），手机和 Mac 的结果差 0.1–0.8 像素（4K）。还剩的风险：相邻球场的线可能拼出错的球场（IMG_8923 第 1 秒，机位在两片场地之间）。
 5. 跟踪、跑动、站位：纯数值逻辑，放进 `AnalysisKit`，用金标准逐帧对比。
 6. 卡片：用 Swift Charts 或 Core Graphics 画，风格照现在的 PNG。数字必须和 Python 一样，图可以不完全一样。
 7. 剪辑回合（`cut`）：用 AVMutableComposition 拼接，AVAssetExportSession 导出，不需要重新编码整段。
@@ -90,6 +93,8 @@
 4. 验收：同一段录像在手机和 Mac 上的击球数、回合数、每类击球次数差别在容差以内。
 
 ## T5 上架 App Store（需要用户配合）
+
+进度（2026-12-08，线程「准备 App 上架 App Store」）：隐私政策、条款、支持页（ba.llmat.dev/privacy、/terms、/support）、审核员演示账号（`POST /auth/demo`，网站「设置 › App 审核员账号」，录像「给 App 审核员看」，App 登录页「演示账号登录」）、`PrivacyInfo.xcprivacy`、上架资料和用户要做的步骤都在 **`ios/APPSTORE.md`**。
 
 1. AI 报告：继续走网站后端（`POST /videos/<id>/review`），App 里不放任何密钥。手机分析的结果要先通过 T1 的接口传上去，才能生成报告。
 2. 隐私：`PrivacyInfo.xcprivacy`（用到的 Required Reason API，比如 `UserDefaults`、文件时间戳）；App Store Connect 里的隐私标签（邮箱、名字、上传的视频）；隐私政策链接用 https://ba.llmat.dev/privacy.html（内容要更新，写上 App、Apple 登录和删除账号）。

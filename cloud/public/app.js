@@ -19,7 +19,8 @@ const isOwner = () => Boolean(isAdmin() && me.owner);
 const isViewer = () => Boolean(me && me.role === "viewer" && me.status === "active");
 // 超级管理员给的「能用 Mac 分析」：能上传自己的录像，管自己传的录像（后端 analystApi）
 const isAnalyst = () => Boolean(me && !isOwner() && me.canAnalyze && me.status === "active");
-const isMine = (v) => Boolean(v && isAnalyst() && v.uploader && v.uploader === me.email);
+// 自己传的：开了「能用 Mac 分析」的人传的全部；别人只有自己在手机上分析的（批准过的人都能在 App 里分析）
+const isMine = (v) => Boolean(v && me && v.uploader && v.uploader === me.email && (isAnalyst() || (v.source === "device" && me.status === "active")));
 const canEditVideo = (v) => isOwner() || isMine(v);
 // 超级管理员以外的人看分析结果都是只读的（我的录像和每段录像的概览、视频、卡片），自己传的录像除外。后端也只放行读接口
 const readOnly = () => !canEditVideo(openId && videos.find((x) => x.id === openId));
@@ -126,7 +127,7 @@ async function tryLogin() {
   Team.setUser();
   route();
   refreshList();
-  if (isOwner() || isAnalyst()) loadAi();
+  if (isOwner() || isAnalyst() || (me && me.deviceAnalysis)) loadAi();
 }
 function showLogin(msg) {
   authed = false;
@@ -955,7 +956,7 @@ function route() {
   if (name === "vTeam") Team.openTeam();
   // 上一批已经传完：回到空白的上传页，方便接着传下一批
   if (name === "vUpload" && !$("upDone").hidden) resetQueue();
-  if (name === "vSettings") loadAi();
+  if (name === "vSettings") { loadAi(); loadDemo(); }
   if (name === "vMac") Mac.open();
   else Mac.close();
   if (name === "vHome") refreshList();
@@ -1032,6 +1033,8 @@ async function renderDetail() {
   // 处理中不能改（Mac 正在跑）；排队中、完成、失败、已清理都可以改
   $("dMode").hidden = !(v.status === "uploaded" && v.job && v.job.status !== "processing");
   $("dMode").textContent = v.options && v.options.mode === "doubles" ? "改成单打重跑" : "改成双打重跑";
+  $("dDemo").checked = Boolean(v.demo);
+  $("dDemoRow").style.display = v.uploader || !(v.job && v.job.status === "done") ? "none" : "flex"; // 只有自己传的、处理完的
 
   renderReview(v);
   const key = v.id + "|" + JSON.stringify(v.playerNames) + "|" + v.results.filter((r) => !r.name.startsWith("review.")).map((r) => r.name + ":" + r.size).join("|");
@@ -1873,6 +1876,42 @@ $("aiSave").onclick = () => {
   $("aiSave").textContent = "已保存";
   setTimeout(() => { $("aiSave").textContent = "保存设置"; }, 1500);
   saveAi({ prices }, "单价已保存");
+};
+
+// ---------- App 审核员账号（演示账号，见 cloud/src/app.ts） ----------
+
+function renderDemo(d) {
+  const n = d.videos.length;
+  $("demoState").textContent = d.enabled
+    ? `已开：邮箱 ${d.email}，密码生成于 ${new Date(d.createdAt).toLocaleString("zh-CN", { hour12: false })}（只在生成时显示一次，忘了就再生成一个）。给审核员看的录像：${n ? d.videos.map((v) => v.title).join("、") : "还没有，去录像的「处理」页勾一段"}。`
+    : `没开。点「生成新密码」开启（邮箱是 ${d.email}）。`;
+  $("demoOff").hidden = !d.enabled;
+  $("demoNew").textContent = d.enabled ? "换一个密码" : "生成新密码";
+}
+async function loadDemo() {
+  if (!isOwner()) return;
+  $("demoPass").hidden = true;
+  try { renderDemo(await api("/admin/review-demo")); } catch (e) { $("demoState").textContent = "读取失败：" + e.message; }
+}
+async function saveDemo(enabled) {
+  try {
+    const d = await api("/admin/review-demo", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled }) });
+    renderDemo(d);
+    $("demoPass").hidden = !d.password;
+    $("demoPass").textContent = d.password ? "密码：" + d.password : "";
+    log(enabled ? "审核员账号的新密码已生成" : "审核员账号已关掉");
+  } catch (e) { $("demoState").textContent = "保存失败：" + e.message; }
+}
+$("demoNew").onclick = () => saveDemo(true);
+$("demoOff").onclick = () => saveDemo(false);
+$("dDemo").onchange = async () => {
+  const box = $("dDemo");
+  try {
+    await api("/videos/" + openId + "/demo", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ demo: box.checked }) });
+    const v = videos.find((x) => x.id === openId);
+    if (v) v.demo = box.checked;
+    log(box.checked ? "这段录像审核员看得到了" : "这段录像审核员看不到了");
+  } catch (e) { box.checked = !box.checked; log("改不了：" + e.message); }
 };
 
 // ---------- 处理：重新处理、改单打双打、删除 ----------

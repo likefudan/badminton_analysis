@@ -1,0 +1,64 @@
+import Foundation
+
+/// Number, size and time formats, same wording as the website.
+enum Fmt {
+    private static let iso: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+    private static let isoPlain = ISO8601DateFormatter()
+
+    static func date(_ s: String?) -> Date? {
+        guard let s else { return nil }
+        return iso.date(from: s) ?? isoPlain.date(from: s)
+    }
+
+    static func bytes(_ n: Int) -> String {
+        let x = Double(n)
+        if x >= 1e9 { return String(format: "%.1f GB", x / 1e9) }
+        if x >= 1e6 { return String(format: "%.0f MB", x / 1e6) }
+        if x >= 1e3 { return String(format: "%.0f KB", x / 1e3) }
+        return "\(n) B"
+    }
+
+    /// 1 小时 2 分 / 3 分 4 秒 / 5 秒
+    static func dur(_ s: Double) -> String {
+        let t = Int(max(0, s).rounded())
+        if t >= 3600 { return "\(t / 3600) 小时 \(t % 3600 / 60) 分" }
+        if t >= 60 { return "\(t / 60) 分 \(t % 60) 秒" }
+        return "\(t) 秒"
+    }
+
+    /// 约 30 秒 / 约 5 分钟
+    static func about(_ s: Double) -> String {
+        if s < 50 { return "约 \(max(5, Int((s / 5).rounded()) * 5)) 秒" }
+        return "约 \(max(1, Int((s / 60).rounded()))) 分钟"
+    }
+
+    /// 1:05
+    static func clock(_ s: Double) -> String {
+        let t = Int(max(0, s))
+        return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, t % 3600 / 60, t % 60) : String(format: "%d:%02d", t / 60, t % 60)
+    }
+
+    private static let shortDate: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "zh_CN")
+        f.setLocalizedDateFormatFromTemplate("MMMd HH:mm")
+        return f
+    }()
+    static func short(_ d: Date) -> String { shortDate.string(from: d) }
+
+    static func num(_ x: Double?, _ digits: Int) -> String {
+        guard let x else { return "—" }
+        return String(format: "%.\(digits)f", x)
+    }
+
+    static func tokens(_ n: Int) -> String { n >= 10000 ? String(format: "%.1fk", Double(n) / 1000) : String(n) }
+
+    static func cost(_ usd: Double?) -> String {
+        guard let usd else { return "价格未知（没有单价）" }
+        return usd < 0.01 ? String(format: "约 $%.4f", usd) : String(format: "约 $%.2f", usd)
+    }
+}

@@ -33,3 +33,33 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+BST (Badminton Stroke-type Transformer)
+---------------------------------------
+
+src/badminton/bst.py holds a copy of the BST-CG-AP network
+(https://github.com/Va6lue/BST-Badminton-Stroke-type-Transformer, MIT licence,
+Copyright the BST authors). The weights (bst_CG_AP_JnB_bone.pt, trained on
+ShuttleSet) are downloaded from the authors' links and are not included here;
+the repository states no terms for them beyond its MIT licence. ShuttleSet is
+published in https://github.com/wywyWang/CoachAI-Projects (MIT licence); no
+separate dataset terms were found (checked 2026-12-08).
+
+Models shipped in the iPhone app (checked 2026-12-08)
+-----------------------------------------------------
+
+The App Store build may contain only models whose terms allow commercial use:
+
+  TrackNet (TrackNetV3 weights, fine-tuned)  MIT, covers the checkpoints   ships
+  BST-CG-AP (ShuttleSet weights)             MIT (repository)              ships
+  InpaintNet (TrackNetV3)                    MIT                           not needed: the
+                                             shuttle path is built from TrackNet's peaks
+  hit_side_model.json, stroke_physics.json,  trained on DShuttleNet labels,
+  stroke_classifier_dshuttlenet.pt           non-commercial (CC BY-NC-SA)  must NOT ship
+  hit_classifier.json                        trained on BFMD, licence not
+                                             stated                        not shipped until
+                                             the authors confirm
+
+ios/AnalysisKit runs without the optional tree models (the steps that use them
+are skipped), so the app gives hits, rallies and stroke types from TrackNet and
+BST alone.

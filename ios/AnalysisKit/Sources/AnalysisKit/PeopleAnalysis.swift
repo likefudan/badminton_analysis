@@ -64,6 +64,24 @@ public final class PeopleAnalysis {
         }
     }
 
+    /// The shirt colours and thumbnail `add` took from the last frame's picture (for a checkpoint:
+    /// `replay` puts them back without the picture).
+    public var lastAppearance: (features: [[Float]?], thumb: [Float])? {
+        guard options.appearance, let f = features.last, let t = thumbs.last else { return nil }
+        return (f, t)
+    }
+
+    /// `add` again from what was recorded the first time (the pose and `lastAppearance`): after the
+    /// app was stopped, the frames already analysed are replayed instead of decoded and run through
+    /// the models again. The selection of players depends only on the poses, so the state is the same.
+    public func replay(frameIndex i: Int, pose: PoseResult, features f: [[Float]?]?, thumb: [Float]?) {
+        let players = selector(pose, timeS: Double(i) / fps)
+        skeleton.record(frameIndex: i, players: players)
+        guard options.appearance else { return }
+        features.append(f ?? Array(repeating: nil, count: skeleton.slots))
+        thumbs.append(thumb ?? [])
+    }
+
     public struct Result {
         public var tracking: Tracking
         public var movement: JSON  // <video>.movement.json

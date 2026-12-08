@@ -284,3 +284,93 @@ test("App 登录：Apple 和 Google 验签、令牌、等批准、删除账号�
   assert.equal(r.status, 200);
   assert.equal((await boss.get("/me")).status, 401);
 });
+
+test("App Store 审核员的演示账号：密码由超级管理员生成，只读，只看得到勾了的录像", async () => {
+  const DEMO = "appreview@ba.llmat.dev";
+  const demoLogin = (email, password) => send("POST", "/auth/demo", { email, password });
+  // 没开：登录页不显示入口，接口 404
+  assert.equal((await (await fetch(BASE + "/auth/config")).json()).demoLogin, false);
+  assert.equal((await demoLogin(DEMO, "x")).status, 404);
+  // 只有超级管理员能开
+  const kim = app((await (await send("POST", "/auth/google/native", { idToken: googleToken("kim2@example.com") })).json()).token);
+  assert.equal((await kim.send("PUT", "/admin/review-demo", { enabled: true })).status, 403);
+  assert.equal((await owner.send("PUT", "/admin/review-demo", {})).status, 400);
+  let r = await owner.send("PUT", "/admin/review-demo", { enabled: true });
+  assert.equal(r.status, 200);
+  const on = await r.json();
+  assert.equal(on.enabled, true);
+  assert.equal(on.email, DEMO);
+  assert.match(on.password, /^[A-Za-z2-9]{20}$/);
+  assert.equal((await (await owner.get("/admin/review-demo")).json()).password, undefined); // 只显示一次
+  assert.equal((await (await fetch(BASE + "/auth/config")).json()).demoLogin, true);
+  // 库里只存加盐哈希
+  assert.ok(!JSON.stringify(sqlJson("SELECT value FROM settings WHERE key = 'review_demo'")).includes(on.password));
+
+  for (const [e, p] of [[DEMO, "wrong"], ["other@ba.llmat.dev", on.password], [DEMO, ""]]) assert.equal((await demoLogin(e, p)).status, 401);
+  r = await demoLogin(" AppReview@ba.llmat.dev ", on.password);
+  assert.equal(r.status, 200);
+  const login = await r.json();
+  assert.match(login.token, /^bas_[0-9a-f]{64}$/);
+  assert.equal(login.status, "active"); // 不用等批准
+  assert.equal(login.role, "viewer");
+  assert.equal(login.via, "demo");
+  assert.equal(login.demo, true);
+  const demo = app(login.token);
+
+  // 两段处理完的录像（手机分析的，结果已传），只勾一段
+  const make = async (name) => {
+    const v = await (await owner.send("POST", "/videos", { source: "device", filename: name })).json();
+    await owner.put(`/videos/${v.id}/results/review.summary.json`, "{}");
+    await owner.send("POST", `/videos/${v.id}/device-status`, { status: "done" });
+    return v.id;
+  };
+  const shown = await make("demo.mov"), hidden = await make("private.mov");
+  assert.equal((await demo.get("/videos")).status, 200);
+  assert.deepEqual((await (await demo.get("/videos")).json()).videos, []);
+  assert.equal((await kim.send("PUT", `/videos/${shown}/demo`, { demo: true })).status, 403);
+  r = await owner.send("PUT", `/videos/${shown}/demo`, { demo: true });
+  assert.equal(r.status, 200);
+  assert.deepEqual((await (await owner.get("/admin/review-demo")).json()).videos.map((v) => v.id), [shown]);
+  const list = (await (await demo.get("/videos")).json()).videos;
+  assert.deepEqual(list.map((v) => v.id), [shown]);
+  assert.equal(list[0].demo, true);
+  assert.equal((await demo.get(`/videos/${shown}/results/review.summary.json`)).status, 200);
+  assert.equal((await demo.get(`/videos/${hidden}`)).status, 404);
+  assert.equal((await demo.get(`/videos/${hidden}/results/review.summary.json`)).status, 404);
+  // 只读
+  assert.equal((await demo.send("PUT", `/videos/${shown}/players`, { names: ["a"] })).status, 403);
+  // 但能在手机上分析，自己的结果自己看得到（审核员要能试核心功能）；不能传原片给 Mac
+  assert.equal(login.deviceAnalysis, true);
+  assert.equal((await demo.send("POST", "/videos", { filename: "x.mov", size: 10 })).status, 403);
+  r = await demo.send("POST", "/videos", { source: "device", filename: "x.mov" });
+  assert.equal(r.status, 201);
+  const own = (await r.json()).id;
+  assert.equal((await demo.put(`/videos/${own}/results/review.summary.json`, "{}")).status, 200);
+  assert.equal((await demo.send("POST", `/videos/${own}/device-status`, { status: "done" })).status, 200);
+  assert.deepEqual((await (await demo.get("/videos")).json()).videos.map((v) => v.id).sort(), [own, shown].sort());
+  assert.equal((await demo.send("DELETE", `/videos/${own}`)).status, 200);
+  assert.equal((await demo.send("PUT", `/videos/${shown}/demo`, { demo: false })).status, 403);
+  // 有人在成员页把它改成管理员、开「能用 Mac 分析」也不行
+  await owner.send("POST", "/admin/users", { email: DEMO, role: "admin", canAnalyze: true });
+  const me = await (await demo.get("/me")).json();
+  assert.equal(me.role, "viewer");
+  assert.equal(me.owner, false);
+  assert.equal(me.canAnalyze, false);
+  assert.equal((await demo.get("/admin/users")).status, 403);
+
+  // 换密码：旧密码和已登录的令牌作废
+  const next = await (await owner.send("PUT", "/admin/review-demo", { enabled: true })).json();
+  assert.notEqual(next.password, on.password);
+  assert.equal((await demo.get("/me")).status, 401);
+  assert.equal((await demoLogin(DEMO, on.password)).status, 401);
+  const demo2 = app((await (await demoLogin(DEMO, next.password)).json()).token);
+  // 审核员试删除账号：能删，下次登录重新建，还是只看得到勾了的录像
+  assert.equal((await demo2.send("DELETE", "/me")).status, 200);
+  const demo3 = app((await (await demoLogin(DEMO, next.password)).json()).token);
+  assert.deepEqual((await (await demo3.get("/videos")).json()).videos.map((v) => v.id), [shown]);
+  // 关掉
+  assert.equal((await (await owner.send("PUT", "/admin/review-demo", { enabled: false })).json()).enabled, false);
+  assert.equal((await demo3.get("/me")).status, 401);
+  assert.equal((await demoLogin(DEMO, next.password)).status, 404);
+  assert.equal((await (await fetch(BASE + "/auth/config")).json()).demoLogin, false);
+});
