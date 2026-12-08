@@ -1,3 +1,4 @@
+import { appPublicApi, appAccountApi } from "./app";
 import { identify, publicApi, teamApi, requireTaskOn, guardLabelWrite, isAdmin, isAnalyst, isViewer, meJson, type Who } from "./team";
 
 // ba.llmat.dev 后端。阶段 0：录像分片上传到 R2，可断点续传。
@@ -22,6 +23,16 @@ export interface Env {
   ADMIN_GOOGLE_EMAIL?: string; // 超级管理员：用这个 Google 邮箱登录就是管理员，别人不能停用或降级它
   GOOGLE_AUTH_URL?: string;  // 只在测试里改：假的 Google
   GOOGLE_TOKEN_URL?: string;
+  // iPhone App 的登录（见 src/app.ts）。APPLE_BUNDLE_ID 默认 dev.llmat.badmintonanalysis。
+  GOOGLE_IOS_CLIENT_ID?: string; // Google Cloud 里建的 iOS OAuth 客户端 ID（可以逗号分隔多个）；网页客户端 ID 也认
+  APPLE_BUNDLE_ID?: string;
+  APPLE_TEAM_ID?: string;      // 下面三个可选：删除账号时向 Apple 撤销授权用
+  APPLE_KEY_ID?: string;
+  APPLE_PRIVATE_KEY?: string;  // Sign in with Apple 密钥（.p8 文件的内容）
+  APPLE_JWKS_URL?: string;     // 只在测试里改：假的 Apple / Google
+  APPLE_TOKEN_URL?: string;
+  APPLE_REVOKE_URL?: string;
+  GOOGLE_JWKS_URL?: string;
 }
 
 // 片越小，网络中断时白传的越少。R2 要求除最后一片外每片一样大、每片至少 5 MiB、最多 10000 片，
@@ -86,6 +97,7 @@ type VideoRow = {
   rally_labels_changed_at: string | null;
   rally_labels_synced_at: string | null;
   uploader: string; // 空 = 超级管理员传的；别人传的是他的邮箱
+  source: "mac" | "device"; // device = 在手机上分析完，只传了结果，没有原片
 };
 
 type ResultRow = { video_id: string; name: string; r2_key: string; size: number; content_type: string; created_at: string };
@@ -219,6 +231,7 @@ async function describe(env: Env, v: VideoRow) {
       ...(v.status === "uploaded" && v.job_status === "queued" ? { ahead: await queueAhead(env, v) } : {}),
     },
     uploader: v.uploader,
+    source: v.source,
     options: JSON.parse(v.options),
     // 网页上起的球员名字；null = 没起过。was = 改名前显示过的名字（换掉旧 AI 报告里的名字用）
     ...playerNamesOf(v),
@@ -242,6 +255,7 @@ async function describe(env: Env, v: VideoRow) {
 
 async function createVideo(req: Request, env: Env, uploader = ""): Promise<Response> {
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  if (body?.source === "device") return createDeviceVideo(env, body, uploader);
   const filename = typeof body?.filename === "string" ? body.filename.slice(0, 200) : "";
   const size = typeof body?.size === "number" ? body.size : NaN;
   const contentType =
@@ -264,6 +278,59 @@ async function createVideo(req: Request, env: Env, uploader = ""): Promise<Respo
     .bind(id, USER_ID, filename, size, contentType, partSizeFor(size), key, upload.uploadId, meta, options, title, uploader, new Date().toISOString())
     .run();
   return json(await describe(env, await getVideo(env, id)), 201);
+}
+
+// ---------- 手机上分析完的录像 ----------
+// App 在手机上分析完，不传原片：POST /videos 带 {source: "device"} 建一条录像（直接算传完、处理中），
+// 再用 PUT /videos/{id}/results/<name>（大文件用 .../multipart）传结果文件，最后 POST /videos/{id}/device-status
+// {status: "done"} 变成完成。网页和球友看到的和 Mac 分析的一样。Mac 不会领这种录像，也不能重跑（没有原片）。
+
+const DEVICE_NO_ORIGINAL = "这段录像是在手机上分析的，云端和 Mac 上都没有原片：请在手机上重新分析";
+
+async function createDeviceVideo(env: Env, body: Record<string, unknown>, uploader: string): Promise<Response> {
+  const filename = typeof body.filename === "string" ? body.filename.slice(0, 200) : "";
+  if (!filename) throw new HttpError(400, "缺少文件名");
+  const size = body.size === undefined ? 0 : body.size; // 原片多大，只用来显示
+  if (typeof size !== "number" || !Number.isInteger(size) || size < 0 || size > MAX_SIZE) throw new HttpError(400, "文件大小不对");
+  const contentType = typeof body.contentType === "string" && body.contentType ? body.contentType.slice(0, 100) : "video/quicktime";
+  const meta = JSON.stringify(body.meta && typeof body.meta === "object" ? body.meta : {});
+  if (meta.length > 4000) throw new HttpError(400, "meta 太长");
+  const options = JSON.stringify(cleanOptions(body.options));
+  const title = typeof body.title === "string" ? body.title.trim().slice(0, 80) : "";
+  const node = typeof body.device === "string" && body.device.trim() ? body.device.trim().slice(0, 80) : "iPhone";
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  await env.DB.prepare(
+    `INSERT INTO videos (id, user_id, filename, size, content_type, part_size, r2_key, upload_id, status, meta, options, title, uploader, created_at,
+       completed_at, original_deleted_at, source, job_status, job_stage, job_node, job_started_at, job_updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, '', '', 'uploaded', ?, ?, ?, ?, ?, ?, ?, 'device', 'processing', '上传结果', ?, ?, ?)`,
+  )
+    .bind(id, USER_ID, filename, size, contentType, PART_SIZE, meta, options, title, uploader, now, now, now, node, now, now)
+    .run();
+  return json(await describe(env, await getVideo(env, id)), 201);
+}
+
+// 手机分析的录像的状态：processing（在传结果 / 重新分析中）、done（结果传完）、failed（带 error）。
+// 可选 stage、progress（和 Mac 节点的一样，网页显示）。
+async function deviceStatus(req: Request, env: Env, id: string): Promise<Response> {
+  const v = await getVideo(env, id);
+  if (v.source !== "device") throw new HttpError(409, "这段录像不是在手机上分析的");
+  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  const status = body?.status;
+  if (status !== "processing" && status !== "done" && status !== "failed") throw new HttpError(400, "status 只能是 processing、done 或 failed");
+  const stage = typeof body?.stage === "string" ? body.stage.slice(0, 200) : status === "done" ? "" : v.job_stage;
+  const error = status === "failed" && typeof body?.error === "string" ? body.error.slice(0, 4000) : "";
+  let progress = status === "processing" ? v.job_progress : "";
+  if (body?.progress && typeof body.progress === "object") {
+    const text = JSON.stringify(body.progress);
+    if (text.length <= 16000) progress = text;
+  }
+  const now = new Date().toISOString();
+  await env.DB.prepare("UPDATE videos SET job_status = ?, job_stage = ?, job_error = ?, job_progress = ?, job_updated_at = ? WHERE id = ?")
+    .bind(status, stage, error, progress, now, id)
+    .run();
+  if (status === "done") await enforceRetention(env);
+  return json(await describe(env, await getVideo(env, id)));
 }
 
 async function uploadPart(req: Request, env: Env, id: string, n: number): Promise<Response> {
@@ -367,13 +434,13 @@ async function savePlayerNames(req: Request, env: Env, id: string): Promise<Resp
   return json(await describe(env, await getVideo(env, id)));
 }
 
-async function deleteVideo(env: Env, id: string): Promise<Response> {
+export async function deleteVideo(env: Env, id: string): Promise<Response> {
   const v = await getVideo(env, id);
   if (v.status === "uploading") {
     await env.BUCKET.resumeMultipartUpload(v.r2_key, v.upload_id)
       .abort()
       .catch(() => {});
-  } else {
+  } else if (v.r2_key) {
     await env.BUCKET.delete(v.r2_key);
   }
   await deleteResults(env, id);
@@ -535,7 +602,7 @@ async function claimJob(req: Request, env: Env): Promise<Response> {
       `UPDATE videos SET job_status = 'processing', job_stage = '已领取', job_error = '', job_progress = '', job_node = ?,
          job_lease_until = ?, job_updated_at = ?, job_started_at = ?
        WHERE id = (
-         SELECT id FROM videos WHERE user_id = ? AND status = 'uploaded'
+         SELECT id FROM videos WHERE user_id = ? AND status = 'uploaded' AND source = 'mac'
            AND (job_status = 'queued' OR (job_status = 'processing' AND job_lease_until < ?))
          ORDER BY uploader <> '', completed_at LIMIT 1)
        RETURNING *`,
@@ -649,6 +716,7 @@ async function updateJob(req: Request, env: Env, id: string): Promise<Response> 
 async function retryJob(req: Request, env: Env, id: string): Promise<Response> {
   const v = await getVideo(env, id);
   if (v.status !== "uploaded") throw new HttpError(409, "还没传完");
+  if (v.source === "device") throw new HttpError(409, DEVICE_NO_ORIGINAL);
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   // only 只管这一次：每次都从干净的选项重新写，不会留到下一次重新处理
   const options: Record<string, unknown> = cleanOptions(body?.options ?? JSON.parse(v.options || "{}"));
@@ -1086,6 +1154,7 @@ const MAX_LABEL_ITEMS = 5000;
 async function requestAnnot(req: Request, env: Env, id: string): Promise<Response> {
   const v = await getVideo(env, id);
   if (v.status !== "uploaded") throw new HttpError(409, "还没传完");
+  if (v.source === "device") throw new HttpError(409, DEVICE_NO_ORIGINAL);
   if (v.annot_status === "preparing") throw new HttpError(409, "Mac 正在准备，稍等");
   const body = (await req.json().catch(() => null)) as { fresh?: unknown } | null;
   const options = JSON.stringify({ fresh: body?.fresh === true });
@@ -1247,6 +1316,7 @@ const STROKE_TAGS = ["劈杀", "劈吊", "收吊", "搓球", "直线", "对角"]
 async function requestStrokes(env: Env, id: string): Promise<Response> {
   const v = await getVideo(env, id);
   if (v.status !== "uploaded") throw new HttpError(409, "还没传完");
+  if (v.source === "device") throw new HttpError(409, DEVICE_NO_ORIGINAL);
   if (v.strokes_status === "preparing") throw new HttpError(409, "Mac 正在准备，稍等");
   await env.DB.prepare(
     "UPDATE videos SET strokes_status = 'queued', strokes_stage = '', strokes_error = '', strokes_lease_until = NULL, strokes_updated_at = ? WHERE id = ?",
@@ -1595,7 +1665,7 @@ const monthStart = () => {
 
 async function activeCount(env: Env, email: string): Promise<number> {
   const row = await env.DB.prepare(
-    "SELECT COUNT(*) AS n FROM videos WHERE uploader = ? AND (status = 'uploading' OR job_status IN ('queued', 'processing'))",
+    "SELECT COUNT(*) AS n FROM videos WHERE uploader = ? AND source = 'mac' AND (status = 'uploading' OR job_status IN ('queued', 'processing'))",
   )
     .bind(email)
     .first<{ n: number }>();
@@ -1662,6 +1732,13 @@ async function analystApi(req: Request, env: Env, path: string, who: Who): Promi
   if (rest === "/review" && m === "POST") return makeReview(req, env, id, who);
   if (rest === "/review/ask" && m === "POST") return askReview(req, env, id, who);
   if (rest === "/rally-labels" && m === "PUT") return putRallyLabels(req, env, id);
+  // 自己在手机上分析的录像：传结果、改状态
+  if (v.source === "device") {
+    if (rest === "/device-status" && m === "POST") return deviceStatus(req, env, id);
+    const result = rest.match(/^\/results\/([A-Za-z0-9][A-Za-z0-9._-]{0,119})(\/multipart)?$/);
+    if (result && m === "PUT" && !result[2]) return putResult(req, env, id, result[1]);
+    if (result && result[2] && (m === "POST" || m === "PUT")) return resultMultipart(req, env, id, result[1], new URL(req.url));
+  }
   return null;
 }
 
@@ -1669,12 +1746,14 @@ async function analystApi(req: Request, env: Env, path: string, who: Who): Promi
 const ANNOTATOR_PATHS = /^\/videos\/([0-9a-f-]{36})\/(annot\/files\/[^/]+|strokes\/files\/[^/]+|labels|stroke-labels)$/;
 
 async function api(req: Request, env: Env, path: string, url: URL): Promise<Response> {
-  const open = await publicApi(req, env, path, url);
+  const open = (await publicApi(req, env, path, url)) ?? (await appPublicApi(req, env, path));
   if (open) return open;
   const who = await identify(req, env);
   if (!who || (who.mediaOnly && path === "/me")) throw new HttpError(401, "没有登录");
   const m = req.method;
   if (path === "/me" && m === "GET") return json({ user: USER_ID, partSize: PART_SIZE, review: Boolean(aiKey(env)), ...meJson(who) });
+  const account = await appAccountApi(req, env, path, who);
+  if (account) return account;
   const team = await teamApi(req, env, path, who);
   if (team) return team;
   if (!who.owner) {
@@ -1723,6 +1802,8 @@ async function api(req: Request, env: Env, path: string, url: URL): Promise<Resp
   if (match && m === "POST") return makeReview(req, env, match[1], who);
   match = path.match(/^\/videos\/([0-9a-f-]{36})\/review\/ask$/);
   if (match && m === "POST") return askReview(req, env, match[1], who);
+  match = path.match(/^\/videos\/([0-9a-f-]{36})\/device-status$/);
+  if (match && m === "POST") return deviceStatus(req, env, match[1]);
   match = path.match(/^\/videos\/([0-9a-f-]{36})\/original\/release$/);
   if (match && m === "POST") return releaseOriginal(env, match[1]);
   match = path.match(/^\/videos\/([0-9a-f-]{36})\/results\/([A-Za-z0-9][A-Za-z0-9._-]{0,119})$/);

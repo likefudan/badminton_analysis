@@ -199,3 +199,56 @@ Mac 上不放 API key。处理节点只上传 `review.request.json`（`badminton
   「Web 应用」客户端，已获授权的重定向 URI 填 `https://ba.llmat.dev/api/v1/auth/google/callback`，
   隐私权政策和服务条款填 `https://ba.llmat.dev/privacy`、`https://ba.llmat.dev/terms`。
 - **测试**：`test/team.test.mjs` 用一个假的 Google 把整个流程走一遍。
+
+## iPhone App 接口
+
+代码在 `src/app.ts`（登录、删除账号）和 `src/index.ts`（手机分析的录像）。迁移 `0015_app_login.sql`。测试 `test/app.test.mjs`（自己签 token，假的 Apple / Google 公钥服务）。
+
+### 登录
+
+两个接口都不用先登录，成功后返回 App 用的令牌，和 `GET /me` 一样的字段：
+
+```json
+{ "token": "bas_…64 位十六进制", "expiresAt": "2027-03-08T…Z",
+  "email": "…", "name": "…", "picture": "…", "role": "viewer", "status": "pending", "via": "apple", "owner": false, "canAnalyze": false }
+```
+
+App 把 `token` 存进 Keychain，以后每个请求带 `Authorization: Bearer bas_…`（不需要 cookie，也不需要 `x-ba` 头；图片和视频也一样，AVPlayer 用 `AVURLAssetHTTPHeaderFieldsKey` 带头）。令牌 90 天有效，用着就自动续期（剩不到 60 天时延长回 90 天）。权限和网页上的 Google 登录完全一样：新账号是 `status: "pending"`，要管理员在「成员」里批准；等批准时除了 `GET /me`、`DELETE /me` 和退出，别的接口都是 403「需要管理员批准…」。
+
+- **`POST /api/v1/auth/apple`** `{ identityToken, nonce, authorizationCode?, name? }`
+  - `nonce`：App 生成的随机串**原文**。发给 Apple 的 `ASAuthorizationAppleIDRequest.nonce` 要设成它的 SHA-256（小写十六进制）；服务器核对 token 里的 `nonce` 等于 `sha256(原文)`。
+  - 服务器用 Apple 的公钥（`https://appleid.apple.com/auth/keys`）验签名，检查 `iss = https://appleid.apple.com`、`aud = dev.llmat.badmintonanalysis`（wrangler.toml 的 `APPLE_BUNDLE_ID`）、`exp`。
+  - 按 Apple 的 `sub` 认人（存在 `users.apple_sub`）。第一次登录用 token 里的邮箱（可能是 `…@privaterelay.appleid.com` 中继邮箱）建成员；邮箱和已有成员（比如用 Google 登录过的同一个 Gmail）一样就接上那个成员。
+  - `name`：Apple 只在第一次登录时给名字（`credential.fullName`），App 拿到就带上；以后不带也不会清掉。
+  - `authorizationCode`：带上的话，服务器换一个 refresh token 存起来，删除账号时向 Apple 撤销授权（需要配置 `APPLE_TEAM_ID`、`APPLE_KEY_ID`、`APPLE_PRIVATE_KEY`，没配置就跳过）。
+- **`POST /api/v1/auth/google/native`** `{ idToken, nonce? }`
+  - GoogleSignIn iOS SDK 拿到的 `user.idToken.tokenString`。服务器用 Google 的公钥验签名，`aud` 必须是 `GOOGLE_IOS_CLIENT_ID`（iOS 客户端）或者网页的 `GOOGLE_CLIENT_ID`（App 把 `serverClientID` 设成网页客户端时）；邮箱必须验证过。
+  - token 里有 `nonce` 时，请求里的 `nonce` 必须和它一样。
+- 错误：400 缺参数；401 验证没通过（签名、`aud`、`iss`、过期、nonce）；403 等批准的人太多；409 这个邮箱已经绑定了另一个 Apple 账号；503 服务器没有配置 App 的 Google 登录。错误都是 `{ "error": "中文说明" }`。
+- **退出**：`POST /api/v1/auth/logout`，带 `Authorization: Bearer bas_…`，作废这个令牌。
+- `GET /api/v1/auth/config` 多了 `apple: true`、`googleNative: true/false`。
+
+### 删除账号（App Store 5.1.1(v)）
+
+**`DELETE /api/v1/me`**（Bearer 或网页 cookie）。等批准和停用的账号也能删。返回 `{ deleted: true, videos: <删掉几段录像>, appleRevoked: true/false }`。
+
+- 删掉：成员记录、这个人所有的登录会话（网页和 App）、他自己传的录像和结果（R2 里的文件一起删）。
+- 改成匿名：他标过的球和击球、交过的标注任务、AI 用量记录，署名改成 `(deleted)`；手上没交的任务放回大厅。
+- 用 Apple 登录过而且服务器有 refresh token 时，向 Apple 撤销授权。
+- 不能删：超级管理员（409「超级管理员不能删除自己的账号」）；最后一个管理员（409）；用口令登录的（400，没有账号）。
+- 删完以后同一个 Apple / Google 账号再登录就是一个新的、等批准的账号。
+
+### 手机上分析完，上传结果
+
+谁能用：超级管理员，和开了「能用 Mac 分析」的成员（只能传到自己建的录像里）。
+
+1. `POST /api/v1/videos` `{ source: "device", filename, size?, contentType?, title?, options: { mode: "singles"|"doubles" }, meta?, device? }` → 201，返回录像（`source: "device"`、`status: "uploaded"`、`job.status: "processing"`、`job.node` = `device`，默认 `iPhone`）。不传原片，`size` 只用来显示。手机分析的录像不占「同时最多 2 段」的名额。
+2. 传结果文件，和 Mac 节点一样：小文件 `PUT /api/v1/videos/{id}/results/<name>`（body 就是文件内容）；大文件 `POST …/results/<name>/multipart` 拿 `uploadId`，`PUT …/multipart?uploadId=…&part=N`（除最后一片外每片至少 5 MiB，大小一样）记下返回的 `{partNumber, etag}`，最后 `POST …/multipart?uploadId=…` `{ parts: [...] }`。文件名和 Mac 的一样（`review.summary.json`、卡片 PNG、`combined.mp4` …），网页和 App 的结果页不用区分来源。
+3. `POST /api/v1/videos/{id}/device-status` `{ status: "done" }` → 完成，网页和球友就能看到。也可以是 `{ status: "processing", stage?, progress? }`（在手机上重新分析时）或 `{ status: "failed", error }`。
+
+这种录像 Mac 不会领；「重新处理」、准备标注材料返回 409（没有原片，要在手机上重新分析）；下载原片返回 410。
+
+### 需要用户在外面配的
+
+- **Google**：在网页登录用的同一个 Google Cloud 项目里建一个「iOS」类型的 OAuth 客户端，Bundle ID 填 `dev.llmat.badmintonanalysis`，把客户端 ID 加成仓库 secret `GOOGLE_IOS_CLIENT_ID`（不是秘密，但放 secret 方便部署流程统一处理）。
+- **Apple**：Apple 开发者后台给 App ID `dev.llmat.badmintonanalysis` 打开「Sign in with Apple」能力（Xcode 里加 capability 也会打开）。可选（删除账号时撤销授权，Apple 要求）：Keys 里建一个勾了「Sign in with Apple」的密钥，下载 .p8，把 Team ID、Key ID、.p8 全文加成仓库 secret `APPLE_TEAM_ID`、`APPLE_KEY_ID`、`APPLE_PRIVATE_KEY`，再跑一次部署。
