@@ -13,6 +13,14 @@ tests read and compare step by step (with tolerances).
   python scripts/export_golden.py singles OUT.json
       synthetic singles rally clips: edit cuts, a far jump smash, a bystander picked while
       the player is missed
+  python scripts/export_golden.py autocal OUT.json
+      automatic court calibration (autocal.py): its image operations on small pictures, and
+      whole rendered courts (from behind, low and diagonal with neighbours and clutter, through
+      an ultra-wide lens) with the intermediate results on the way to the court
+  python scripts/export_golden.py autocal-real VIDEO OUT_DIR
+      the same for a recording, as the Mac node calibrates it (several moments, a median of 5
+      frames each); the median frames go next to the JSON as raw BGR. Big: keep it out of git
+      (the Swift tests look for <name>.autocal.json in $BADMINTON_GOLDEN_DIR).
   python scripts/export_golden.py real VIDEO ANALYSIS_DIR OUT.json [--singles] [--no-appearance]
       the same steps for a real recording, starting from step 1's <video>.skeleton.npz and
       the court.json in ANALYSIS_DIR (as the Mac node leaves them); with the video available
@@ -246,6 +254,221 @@ def units() -> dict:
     return out
 
 
+# --- automatic court calibration ---------------------------------------------------------
+
+
+def rle(img: np.ndarray) -> str:
+    """8-bit picture as base64 of runs per channel plane: value byte, then the run length as a
+    LEB128 varint (pictures that are mostly floor stay small)."""
+    import base64
+
+    img = img.reshape(img.shape[0], img.shape[1], -1)
+    buf = bytearray()
+    for c in range(img.shape[2]):
+        flat = img[:, :, c].ravel()
+        start = np.r_[0, np.flatnonzero(np.diff(flat)) + 1]
+        end = np.r_[start[1:], len(flat)]
+        for v, n in zip(flat[start].tolist(), (end - start).tolist()):
+            buf.append(v)
+            while True:
+                b = n & 0x7F
+                n >>= 7
+                buf.append(b | (0x80 if n else 0))
+                if not n:
+                    break
+    return base64.b64encode(bytes(buf)).decode()
+
+
+def render_court(cam, courts=(0.0,), clutter: int = 0, seed: int = 0) -> np.ndarray:
+    """A flat green floor with white courts (tests/test_autocal.render without the noise)."""
+    import cv2
+
+    from badminton.autocal import painted_lines
+
+    rng = np.random.default_rng(seed)
+    w, h = cam.size
+    img = np.empty((h, w, 3), np.uint8)
+    img[:] = (70, 140, 60)
+    for dx in courts:
+        for a, b in painted_lines():
+            uv = cam.project(np.linspace(a, b, 40) + (dx, 0)).round().astype(np.int32)
+            cv2.polylines(img, [uv], False, (235, 235, 235), 3, cv2.LINE_AA)
+    for _ in range(clutter):
+        c = (int(rng.integers(0, w)), int(rng.integers(0, h)))
+        if rng.random() < 0.5:
+            cv2.circle(img, c, int(rng.integers(3, 14)), (240, 240, 240), -1)
+        else:
+            d = rng.integers(-40, 40, 2)
+            cv2.line(img, c, (int(c[0] + d[0]), int(c[1] + d[1])), (240, 240, 240), 3)
+    return cv2.GaussianBlur(img, (3, 3), 0)
+
+
+def bend(img: np.ndarray, lens) -> np.ndarray:
+    """What a camera with this lens records (tests/test_lens.bend)."""
+    import cv2
+
+    h, w = img.shape[:2]
+    gx, gy = np.meshgrid(np.arange(w, dtype=np.float64), np.arange(h, dtype=np.float64))
+    src = lens.undistort(np.stack([gx.ravel(), gy.ravel()], 1), (w, h)).astype(np.float32)
+    return cv2.remap(img, src[:, 0].reshape(h, w), src[:, 1].reshape(h, w), cv2.INTER_LINEAR)
+
+
+def autocal_trace(frame: np.ndarray) -> dict:
+    """autocal.auto_calibrate(frame), with what its steps found on the way."""
+    import cv2
+
+    from badminton import autocal
+
+    rec: dict = {"searches": []}
+    orig_hough, orig_detect, orig_fam, orig_search = cv2.HoughLinesP, autocal.detect_lines, autocal._families, autocal._search
+    cur: dict = {}
+
+    def hough(*a, **k):
+        segs = orig_hough(*a, **k)
+        cur.setdefault("hough", (segs.reshape(-1, 4) if segs is not None else np.zeros((0, 4), int)).tolist())
+        return segs
+
+    def detect(mask, *a, **k):
+        lines = orig_detect(mask, *a, **k)
+        cur["mask_pixels"] = int((mask > 0).sum())
+        cur["centre_pixels"] = int((autocal._centre_lines(mask) > 0).sum())
+        cur["lines"] = [{"abc": ln.abc, "support": ln.support, "mid": ln.mid} for ln in lines]
+        return lines
+
+    def fam(lines, *a, **k):
+        f = orig_fam(lines, *a, **k)
+        cur["families"] = [members for _, members in f]
+        return f
+
+    def search(frame, *a, **k):
+        cur.clear()
+        try:
+            H, s, n, mask = orig_search(frame, *a, **k)
+            cur.update({"size": list(frame.shape[1::-1]), "H": H / H[2, 2], "candidates": n, "confidence": s["confidence"],
+                        "found": s["found"], "score": s["score"]})
+            return H, s, n, mask
+        except autocal.AutoCalibrationError as e:
+            cur["error"] = str(e)
+            raise
+        finally:
+            rec["searches"].append(dict(cur))
+
+    cv2.HoughLinesP, autocal.detect_lines, autocal._families, autocal._search = hough, detect, fam, search
+    try:
+        res = autocal.auto_calibrate(frame)
+        rec["error"] = None
+    except autocal.AutoCalibrationError as e:
+        res = getattr(e, "result", None)
+        rec["error"] = str(e)
+    finally:
+        cv2.HoughLinesP, autocal.detect_lines, autocal._families, autocal._search = orig_hough, orig_detect, orig_fam, orig_search
+    if res is not None:
+        rec["result"] = {
+            "image_points": res.calib.image_points, "frame_size": list(res.calib.frame_size),
+            "lens": res.calib.lens.to_json() if res.calib.lens else None,
+            "confidence": res.confidence, "mean_distance_px": res.mean_distance_px,
+            "lines_found": res.lines_found, "lines_visible": res.lines_visible, "candidates": res.candidates,
+        }
+    return rec
+
+
+def autocal_units() -> dict:
+    import platform
+
+    import cv2
+
+    from badminton import autocal
+    from badminton.lens import Lens, rectify
+
+    out: dict = {"platform": f"{platform.system()}-{platform.machine()}", "opencv": cv2.__version__,
+                 "numpy": np.__version__}
+    W, H = 96, 64
+    img = lcg_bytes(W * H * 3, 23).reshape(H, W, 3)
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    mask = ((gray > 120).astype(np.uint8) * 255)
+    big = cv2.resize(img, (2 * W, 2 * H), interpolation=cv2.INTER_NEAREST)  # whole-number INTER_AREA case
+    phase_a = cv2.GaussianBlur(gray, (5, 5), 0).astype(np.float32)
+    phase_a0 = phase_a.copy()
+    window = cv2.createHanningWindow((W, H), cv2.CV_32F)
+    # cv2.phaseCorrelate multiplies its (unpadded) inputs by the window in place, so a second
+    # call with the same first picture (as median_frame makes) windows it twice
+    phase = [cv2.phaseCorrelate(phase_a, np.roll(phase_a0, s, axis=(0, 1)), window) for s in ((2, -3), (-1, 1))]
+    lens = Lens(0.08)
+    flat, A, valid = rectify(img, lens)
+    ties = [float((i * 7) % 5) for i in range(150)] + [1e300, -1e300, float("nan")] * 3  # (inf would become null)
+    ties2 = [round(((i * 13) % 11) * 0.5 - (i % 3) * 0.25, 2) for i in range(60)]
+    small = cv2.GaussianBlur(img, (5, 5), 0)[:32, :48]
+    frames = [small.copy() for _ in range(5)]
+    for k, f in enumerate(frames[1:], 1):  # a "player" in different places
+        f[2 + 5 * k:8 + 5 * k, 20:28] = 250
+    frames[3] = np.roll(frames[3], 4, axis=1)  # the camera moved in this one
+    out["ops"] = {
+        "seed": 23, "size": [W, H],
+        "gray": gray.ravel().tolist(), "min": img.min(axis=2).ravel().tolist(),
+        "tophat7": cv2.morphologyEx(img.min(axis=2), cv2.MORPH_TOPHAT, cv2.getStructuringElement(cv2.MORPH_RECT, (7, 7))).ravel().tolist(),
+        "line_mask": autocal.line_mask(img, 0.3).ravel().tolist(),
+        "dist": cv2.distanceTransform(mask, cv2.DIST_L2, 3).ravel().tolist(),
+        "centre": autocal._centre_lines(mask).ravel().tolist(),
+        "area_half": cv2.resize(big, (W, H), interpolation=cv2.INTER_AREA).ravel().tolist(),
+        "phase": {"a": phase_a0.astype(np.uint8).ravel().tolist(), "rolls": [[2, -3], [-1, 1]],
+                  "results": [{"shift": list(d), "response": r} for d, r in phase]},
+        "rectify": {"k1": 0.08, "size": list(flat.shape[1::-1]), "A": A, "bgr": rle(flat), "valid": rle(valid.astype(np.uint8))},
+        "argsort": [{"v": ties, "order": np.argsort(np.array(ties)).tolist()},
+                    {"v": ties2, "order": np.argsort(-np.array(ties2)).tolist(), "negate": True}],
+        "median": {"size": [48, 32], "frames": [f.ravel().tolist() for f in frames],
+                   "out": autocal.median_frame(frames).ravel().tolist()},
+    }
+    cases = {  # small pictures (640 x 360) keep the file small; the tolerances scale with the width
+        "behind": (Camera(f=350.0, size=(640, 360)), (0.0,), 0, None),
+        "diagonal_neighbours": (Camera(pos=(-1.2, -1.5, 1.5), target=(4.0, 6.0, 0.0), f=310.0, size=(640, 360)),
+                                (-7.7, 0.0, 7.7), 12, None),
+        "barrel": (Camera(f=350.0, size=(640, 360)), (0.0,), 0, Lens(0.15)),
+    }
+    out["courts"] = {}
+    for name, (cam, courts, clutter, lens) in cases.items():
+        frame = render_court(cam, courts, clutter)
+        if lens is not None:
+            frame = bend(frame, lens)
+        out["courts"][name] = {"size": list(cam.size), "bgr": rle(frame), "trace": autocal_trace(frame)}
+    return out
+
+
+CALIBRATION_FRACTIONS = (0.5, 0.25, 0.75, 0.1, 0.9)  # node.auto_calibrate_video
+
+
+def autocal_real(video: str, out_dir: Path) -> dict:
+    """What `badminton calibrate --auto --time T` does at each moment the node tries."""
+    from badminton.autocal import median_frame
+    from badminton.video import probe, read_frame
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    info = probe(video)
+    fps = info.fps or 30
+    duration = info.frames / info.fps if info.fps else 0.0  # node: progress.video_seconds
+    times = [1.0] + [round(duration * f, 1) for f in CALIBRATION_FRACTIONS if duration * f > 2.0]
+    last = info.frames - 1 if info.frames else None
+    res: dict = {"video": Path(video).name, "fps": fps, "frames": info.frames, "times": []}
+    for t in times:
+        idx = int(t * fps)
+        if last is not None:
+            idx = min(idx, last)
+        wanted = [idx + int(round(k * 0.5 * fps)) for k in range(5)]
+        frames = [read_frame(video, i) for i in wanted if last is None or i <= last]
+        med = median_frame(frames)
+        stem = f"{Path(video).stem}.t{t:g}"
+        (out_dir / f"{stem}.median.bgr").write_bytes(med.tobytes())
+        if t == times[0]:
+            for k, f in enumerate(frames):
+                (out_dir / f"{stem}.frame{k}.bgr").write_bytes(f.tobytes())
+        entry = {"time": t, "frame_indices": wanted[:len(frames)], "size": list(med.shape[1::-1]),
+                 "median": f"{stem}.median.bgr", "frames": [f"{stem}.frame{k}.bgr" for k in range(len(frames))] if t == times[0] else []}
+        entry.update(autocal_trace(med))
+        res["times"].append(entry)
+        conf = entry.get("result", {}).get("confidence") if entry["error"] is None else None
+        print(f"  {t:g}s: " + (f"置信度 {conf:.0%}" if conf is not None else entry["error"]))
+    return res
+
+
 # --- a whole synthetic match ---------------------------------------------------------------
 
 
@@ -441,7 +664,7 @@ def real(video: str, analysis_dir: str, singles: bool, appearance: bool) -> dict
 
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    if not argv or argv[0] not in ("units", "synthetic", "singles", "real"):
+    if not argv or argv[0] not in ("units", "synthetic", "singles", "real", "autocal", "autocal-real"):
         print(__doc__)
         return 2
     kind = argv.pop(0)
@@ -451,6 +674,10 @@ def main(argv=None) -> int:
         res, out = synthetic(), argv[0]
     elif kind == "singles":
         res, out = singles_edit(), argv[0]
+    elif kind == "autocal":
+        res, out = autocal_units(), argv[0]
+    elif kind == "autocal-real":
+        res, out = autocal_real(argv[0], Path(argv[1])), str(Path(argv[1]) / (Path(argv[0]).stem + ".autocal.json"))
     else:
         flags = {a for a in argv if a.startswith("--")}
         pos = [a for a in argv if not a.startswith("--")]

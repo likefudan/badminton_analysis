@@ -21,7 +21,8 @@ final class FrameReader {
     private var rotated: CVPixelBuffer?
     private(set) var index = -1
 
-    init(url: URL) async throws {
+    /// `startS`: start decoding at this time (the frames before it are skipped by the decoder).
+    init(url: URL, startS: Double = 0) async throws {
         self.url = url
         let asset = AVURLAsset(url: url)
         guard let track = try await asset.loadTracks(withMediaType: .video).first else {
@@ -54,6 +55,9 @@ final class FrameReader {
         output = AVAssetReaderTrackOutput(track: track, outputSettings: settings)
         output.alwaysCopiesSampleData = false
         reader.add(output)
+        if startS > 0 {
+            reader.timeRange = CMTimeRange(start: CMTime(seconds: startS, preferredTimescale: 600), duration: .positiveInfinity)
+        }
         guard reader.startReading() else { throw reader.error ?? AnalysisError("无法读取录像") }
     }
 

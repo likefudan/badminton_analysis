@@ -1,23 +1,29 @@
 import AVFoundation
+import ImageIO
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Developer screen: analyse the players of a recording on the phone, with the court
-/// calibration the Mac made (<name>.court.json, put into the app's Documents folder from the Mac
-/// with devicectl or picked from Files), and compare the result files with the Mac's.
+/// Developer screen: analyse the players of a recording on the phone and compare the result
+/// files with the Mac's. The court is calibrated on the phone (CourtAutoCalibration, as the Mac
+/// node does it), or taken from a <name>.court.json the Mac made (put into the app's Documents
+/// folder with devicectl or picked from Files).
 @MainActor
 final class AnalysisDevStore: ObservableObject {
     @Published var courts: [URL] = []
     @Published var court: URL?
     @Published var movie: URL?
     @Published var movieName = ""
+    var movieStem = "video"
     @Published var progress = OnDeviceAnalysis.Progress()
     @Published var running = false
     @Published var message: String?
     @Published var output: OnDeviceAnalysis.Output?
     @Published var singles = false
+    @Published var autoCourt = true
+    @Published var autoResult: CourtAutoCalibration.Result?
     private var job: OnDeviceAnalysis?
+    private var calJob: CourtAutoCalibration?
 
     static var documents: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
 
@@ -55,6 +61,7 @@ final class AnalysisDevStore: ObservableObject {
             do {
                 guard let m = try await item.loadTransferable(type: PickedMovie.self) else { message = nil; return }
                 movie = m.url
+                movieStem = (m.originalName as NSString).deletingPathExtension
                 let mb = Double((try? FileManager.default.attributesOfItem(atPath: m.url.path)[.size] as? Int) ?? 0) / 1e6
                 let asset = AVURLAsset(url: m.url)
                 let secs = (try? await asset.load(.duration).seconds) ?? 0
@@ -72,23 +79,61 @@ final class AnalysisDevStore: ObservableObject {
         }
     }
 
-    var stem: String { court.map { String($0.lastPathComponent.dropLast(".court.json".count)) } ?? "video" }
+    var stem: String {
+        if autoCourt { return movieStem }
+        return court.map { String($0.lastPathComponent.dropLast(".court.json".count)) } ?? "video"
+    }
+
+    var canStart: Bool { movie != nil && (autoCourt || court != nil) }
 
     func start() {
-        guard let movie, let court else { return }
+        guard let movie, autoCourt || court != nil else { return }
+        let court = self.court, auto = autoCourt
         output = nil
         message = nil
+        autoResult = nil
         running = true
         UIApplication.shared.isIdleTimerDisabled = true
         let stem = self.stem, singles = self.singles
         let dir = Self.documents.appendingPathComponent("results").appendingPathComponent(stem)
         Task.detached(priority: .userInitiated) {
             do {
-                let json = try Data(contentsOf: court)
+                var json: Data
+                var calNote: [String] = []
+                if auto {
+                    let cal = CourtAutoCalibration(video: movie)
+                    await MainActor.run { self.calJob = cal }
+                    let c0 = Date()
+                    let res = try await cal.run { text, f in
+                        Task { @MainActor in
+                            self.progress = OnDeviceAnalysis.Progress(frame: Int(f * 100), total: 100, stage: "自动标定球场：" + text)
+                        }
+                    }
+                    let secs = Date().timeIntervalSince(c0)
+                    json = res.courtJSON
+                    calNote = ["球场标定（手机）：\(res.summary)，用时 \(String(format: "%.1f", secs)) 秒"]
+                        + res.attempts.map { "  第 \($0.timeS) 秒：\($0.message)（\(String(format: "%.1f", $0.seconds)) 秒）" }
+                    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                    try json.write(to: dir.appendingPathComponent("\(stem).court.json"))
+                    try Data(calNote.joined(separator: "\n").utf8).write(to: dir.appendingPathComponent("\(stem).autocal.txt"))
+                    if let img = res.preview, let png = pngData(img) { try png.write(to: dir.appendingPathComponent("\(stem).court.png")) }
+                    await MainActor.run { self.autoResult = res; self.calJob = nil }
+                } else {
+                    json = try Data(contentsOf: court!)
+                }
                 let a = try OnDeviceAnalysis(video: movie, stem: stem, courtJSON: json, singles: singles)
                 await MainActor.run { self.job = a }
-                let out = try await a.run(into: dir) { p in Task { @MainActor in self.progress = p } }
-                await MainActor.run { self.output = out }
+                var out = try await a.run(into: dir) { p in Task { @MainActor in self.progress = p } }
+                if !calNote.isEmpty {
+                    out.timing = calNote.joined(separator: "\n") + "\n" + out.timing
+                    try? Data(out.timing.utf8).write(to: dir.appendingPathComponent("\(stem).device_timing.txt"))
+                    for name in ["\(stem).court.png", "\(stem).autocal.txt"] {
+                        let u = dir.appendingPathComponent(name)
+                        if FileManager.default.fileExists(atPath: u.path), !out.files.contains(u) { out.files.append(u) }
+                    }
+                }
+                let finished = out
+                await MainActor.run { self.output = finished }
             } catch is CancellationError {
                 await MainActor.run { self.message = "已停止" }
             } catch {
@@ -97,12 +142,13 @@ final class AnalysisDevStore: ObservableObject {
             await MainActor.run {
                 self.running = false
                 self.job = nil
+                self.calJob = nil
                 UIApplication.shared.isIdleTimerDisabled = false
             }
         }
     }
 
-    func stop() { job?.cancel() }
+    func stop() { calJob?.cancel(); job?.cancel() }
 }
 
 struct AnalysisDevView: View {
@@ -117,14 +163,20 @@ struct AnalysisDevView: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Section("1. 球场标定") {
-                if store.courts.isEmpty {
-                    Text("App 的文稿里还没有 court.json").foregroundStyle(.secondary)
+                Toggle("在手机上自动标定", isOn: $store.autoCourt)
+                if store.autoCourt {
+                    Text("和 Mac 一样：先看第 1 秒，不够好再看录像的 50%、25%、75%、10%、90% 处，每处取 5 帧的中值找白线。")
+                        .font(.footnote).foregroundStyle(.secondary)
                 } else {
-                    Picker("court.json", selection: $store.court) {
-                        ForEach(store.courts, id: \.self) { Text($0.lastPathComponent).tag(Optional($0)) }
+                    if store.courts.isEmpty {
+                        Text("App 的文稿里还没有 court.json").foregroundStyle(.secondary)
+                    } else {
+                        Picker("court.json", selection: $store.court) {
+                            ForEach(store.courts, id: \.self) { Text($0.lastPathComponent).tag(Optional($0)) }
+                        }
                     }
+                    Button("从“文件”选 court.json") { importing = true }
                 }
-                Button("从“文件”选 court.json") { importing = true }
                 Toggle("单打", isOn: $store.singles)
             }
             Section("2. 录像") {
@@ -142,9 +194,18 @@ struct AnalysisDevView: View {
                     Button("停止", role: .destructive) { store.stop() }
                 } else {
                     Button("开始分析 \(store.stem)") { store.start() }
-                        .disabled(store.movie == nil || store.court == nil)
+                        .disabled(!store.canStart)
                 }
                 if let m = store.message { Text(m).foregroundStyle(.red) }
+            }
+            if let cal = store.autoResult {
+                Section("球场标定（\(cal.confidencePct)%）") {
+                    Text(cal.summary).font(.caption)
+                    ForEach(Array(cal.attempts.enumerated()), id: \.offset) { _, a in
+                        Text("第 \(String(format: "%g", a.timeS)) 秒：\(a.message)").font(.caption2)
+                    }
+                    if let img = cal.preview { Image(decorative: img, scale: 1).resizable().scaledToFit() }
+                }
             }
             if let out = store.output {
                 Section("结果（\(String(format: "%.1f", out.seconds / 60)) 分钟）") {
@@ -176,4 +237,12 @@ struct AnalysisDevView: View {
         }
         return s
     }
+}
+
+/// PNG bytes of a picture.
+func pngData(_ img: CGImage) -> Data? {
+    let data = NSMutableData()
+    guard let dst = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return nil }
+    CGImageDestinationAddImage(dst, img, nil)
+    return CGImageDestinationFinalize(dst) ? data as Data : nil
 }

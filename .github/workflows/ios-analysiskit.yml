@@ -9,6 +9,7 @@ on:
       - "scripts/export_golden.py"
       - "src/badminton/court.py"
       - "src/badminton/lens.py"
+      - "src/badminton/autocal.py"
       - "src/badminton/region.py"
       - "src/badminton/detector.py"
       - "src/badminton/players.py"
@@ -40,6 +41,7 @@ jobs:
           python scripts/export_golden.py units $F/units.json
           python scripts/export_golden.py synthetic $F/synthetic.json
           python scripts/export_golden.py singles $F/singles.json
+          python scripts/export_golden.py autocal $F/autocal.json
           git status --short $F
       - name: swift test
         run: docker run --rm -v "$PWD/ios/AnalysisKit:/pkg" -w /pkg swift:6.2-noble swift test
