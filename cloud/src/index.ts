@@ -1,4 +1,4 @@
-import { appPublicApi, appAccountApi } from "./app";
+import { appPublicApi, appAccountApi, appOwnerApi } from "./app";
 import { identify, publicApi, teamApi, requireTaskOn, guardLabelWrite, isAdmin, isAnalyst, isViewer, meJson, type Who } from "./team";
 
 // ba.llmat.dev 后端。阶段 0：录像分片上传到 R2，可断点续传。
@@ -98,6 +98,7 @@ type VideoRow = {
   rally_labels_synced_at: string | null;
   uploader: string; // 空 = 超级管理员传的；别人传的是他的邮箱
   source: "mac" | "device"; // device = 在手机上分析完，只传了结果，没有原片
+  demo: number; // 1 = 给 App Store 审核员的演示账号看（只有这些它看得到）
 };
 
 type ResultRow = { video_id: string; name: string; r2_key: string; size: number; content_type: string; created_at: string };
@@ -152,7 +153,7 @@ function expectedPartSize(v: VideoRow, n: number): number {
   return n < partCount(v) ? v.part_size : v.size - v.part_size * (partCount(v) - 1);
 }
 
-async function getVideo(env: Env, id: string): Promise<VideoRow> {
+export async function getVideo(env: Env, id: string): Promise<VideoRow> {
   const row = await env.DB.prepare("SELECT * FROM videos WHERE id = ? AND user_id = ?")
     .bind(id, USER_ID)
     .first<VideoRow>();
@@ -164,6 +165,7 @@ async function getVideo(env: Env, id: string): Promise<VideoRow> {
 async function getVideoFor(env: Env, who: Who, id: string): Promise<VideoRow> {
   const v = await getVideo(env, id);
   if (!who.owner && v.uploader && v.uploader !== who.email) throw new HttpError(404, "没有这个录像");
+  if (who.demo && v.demo !== 1) throw new HttpError(404, "没有这个录像"); // 审核员的演示账号：只有勾了「给审核员看」的
   return v;
 }
 
@@ -232,6 +234,7 @@ async function describe(env: Env, v: VideoRow) {
     },
     uploader: v.uploader,
     source: v.source,
+    demo: v.demo === 1,
     options: JSON.parse(v.options),
     // 网页上起的球员名字；null = 没起过。was = 改名前显示过的名字（换掉旧 AI 报告里的名字用）
     ...playerNamesOf(v),
@@ -1498,7 +1501,7 @@ const forViewer = <T extends { ai: unknown[] }>(v: T): T => ({ ...v, ai: [] });
 async function listVideos(env: Env, who: Who): Promise<Response> {
   const viewer = !who.owner;
   const rows = await env.DB.prepare(
-    `SELECT * FROM videos WHERE user_id = ? ${viewer ? "AND (uploader = '' OR uploader = ?)" : ""} ORDER BY created_at DESC LIMIT 100`,
+    `SELECT * FROM videos WHERE user_id = ? ${viewer ? "AND (uploader = '' OR uploader = ?)" : ""} ${who.demo ? "AND demo = 1" : ""} ORDER BY created_at DESC LIMIT 100`,
   )
     .bind(USER_ID, ...(viewer ? [who.email || "-"] : []))
     .all<VideoRow>();
@@ -1772,6 +1775,8 @@ async function api(req: Request, env: Env, path: string, url: URL): Promise<Resp
     if (!isAdmin(who)) await requireTaskOn(env, who, allowed[1]);
   }
   if (path === "/labeling/videos" && m === "GET") return listLabelingVideos(env);
+  const ownerApp = await appOwnerApi(req, env, path);
+  if (ownerApp) return ownerApp;
   if (path === "/videos" && m === "POST") return createVideo(req, env);
   if (path === "/videos" && m === "GET") return listVideos(env, who);
   let match = path.match(/^\/videos\/([0-9a-f-]{36})$/);

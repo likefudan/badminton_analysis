@@ -358,7 +358,7 @@
       <input type="password" id="token" autocomplete="current-password" placeholder="口令" style="margin-top:8px">
       <button id="loginBtn" class="plain">进入</button>
     </details>
-    <p class="quiet legal">By signing in you agree to the <a href="/terms">Terms of Service</a> and <a href="/privacy">Privacy Policy</a>.</p>
+    <p class="quiet legal">By signing in you agree to the <a href="/terms">Terms of Use</a> and <a href="/privacy">Privacy Policy</a>.</p>
   </section>
 
   <!-- 用 Google 登录了，但还没有被批准 -->
@@ -488,6 +488,7 @@
             </div>
           </div>
           <div id="dCourt"></div>
+          <label class="ownerOnly" id="dDemoRow" style="display:flex;gap:8px;align-items:center;margin:12px 0"><input type="checkbox" id="dDemo" style="width:auto"> 给 App 审核员看（演示账号只看得到勾了的录像）</label>
           <div class="row"><button class="plain danger" id="dDelete">删除这段录像</button></div>
         </div>
       </section>
@@ -625,6 +626,13 @@
         <table id="prices"></table>
         <p class="quiet">价格是估算：token 数是模型接口返回的真实数字，单价默认是查到的公开价，你在 Azure 的实际账单可能不同。可以改成你账单上的单价，改完点保存；之后的调用按新单价算。</p>
         <button class="plain" id="aiSave">保存设置</button>
+      </section>
+      <section class="card">
+        <h2>App 审核员账号</h2>
+        <p class="quiet">App Store 审核员用这个账号在 App 登录页的「演示账号登录」里登录：只读，只看得到你在录像「处理」页勾了「给 App 审核员看」的录像。把邮箱和密码填到 App Store Connect 的「App 审核信息 › 登录信息」里。审核通过后可以关掉。</p>
+        <p id="demoState" class="quiet">读取中</p>
+        <p id="demoPass" hidden style="font:600 18px/1.4 ui-monospace,Menlo,monospace;user-select:all;overflow-wrap:anywhere"></p>
+        <div class="row"><button class="plain" id="demoNew">生成新密码</button><button class="plain" id="demoOff">关掉</button></div>
       </section>
       <section class="card">
         <h2>家里的 Mac</h2>

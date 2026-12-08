@@ -57,6 +57,7 @@ struct LoginView: View {
             .font(.footnote)
             .tint(court ? Color.white.opacity(0.85) : Color.accentColor)
             .padding(.top, 8)
+            DemoLoginButton(tint: court ? Color.white.opacity(0.85) : Color.accentColor)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

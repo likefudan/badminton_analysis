@@ -122,7 +122,7 @@ async function prepared() {
 }
 
 test("Google 登录、白名单、领任务、标注归属、超时放回、重新准备", async () => {
-  assert.deepEqual(await (await fetch(BASE + "/auth/config")).json(), { google: true, claim: true, apple: true, googleNative: true });
+  assert.deepEqual(await (await fetch(BASE + "/auth/config")).json(), { google: true, claim: true, apple: true, googleNative: true, demoLogin: false });
 
   const vid = await prepared();
 
