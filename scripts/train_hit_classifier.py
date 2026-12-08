@@ -13,7 +13,10 @@ when a hit label is within 3 frames, else bounce when a bounce label is, else
 neither. Only candidates inside BFMD's Rally spans count (outside them nothing
 is labelled). Clips made from DShuttleNet (scripts/dshuttlenet_hits.py) work the
 same way; their landings are the rally ends that hit the floor, and candidates
-4-8 frames from a label are left out rather than called "neither".
+4-8 frames from a label are left out rather than called "neither". So do clips made from
+FineBadminton-20K (scripts/finebadminton_physics.py rallies; Apache-2.0, so the weights may ship in
+the app): hits are the shots' contact frames within FB_TOL, and as it labels no landings, the
+candidates after a rally's last shot count as the landing (see LANDING_S).
 
 `train` fits scikit-learn's HistGradientBoostingClassifier and writes its trees
 as plain JSON that hits.HitClassifier evaluates with numpy. With --oof it also
@@ -32,6 +35,15 @@ import numpy as np
 
 SHIFT, TOL = -1, 3
 UNSURE = 8  # DShuttleNet: candidates TOL+1..UNSURE frames from a label are not used
+# FineBadminton (scripts/finebadminton_physics.py rallies): the shots' frames are contact estimates whose
+# label is 0..+8 frames off, so a wider match; it labels no landings: a candidate after a rally's last shot
+# (more than UNSURE frames, at most LANDING_S later) with the shuttle within LANDING_MAX_BH body heights
+# of the nearest player's feet is taken as the landing; the other candidates there are "neither". Calling
+# every candidate after the last shot a landing made the classifier drop real hits as well (5 DShuttleNet
+# matches: 131 more missed, 29 fewer hits on IMG_1069); with the height it misses none more.
+FB_TOL = 4
+LANDING_S = 1.5
+LANDING_MAX_BH = 0.3
 PARAMS = dict(max_iter=200, learning_rate=0.05, max_leaf_nodes=15, min_samples_leaf=40, l2_regularization=1.0)
 
 
@@ -63,8 +75,20 @@ def clip_data(clip: Path, shuttle_suffix: str = ".shuttle.csv"):
     def in_rally(f):
         return any(a <= f <= b for a, b in rallies)
 
-    hits = np.array([to_clip[h] + SHIFT for h in doc["hits"] if h in to_clip and in_rally(h)])
-    bounces = np.array([to_clip[f] + SHIFT for f in doc["events"].get("bounce", []) if f in to_clip])
+    fb = "label_to_contact_frames" in doc
+    tol = FB_TOL if fb else TOL
+    if fb:
+        hits = np.array([to_clip[s["frame"]] for s in doc["shots"] if s["frame"] in to_clip and in_rally(s["frame"])])
+        last = {}
+        for s in doc["shots"]:
+            last[s["rally"]] = max(last.get(s["rally"], -1), s["frame"])
+        windows = [(to_clip[f], f) for f in last.values() if f in to_clip]
+        low = X[:, H.FEATURES.index("height_bh")] < LANDING_MAX_BH
+        bounces = np.array([c["frame"] for r, c in enumerate(cands) for j, f in windows
+                            if low[r] and UNSURE < c["frame"] - j <= LANDING_S * fps and in_rally(f + c["frame"] - j)], int)
+    else:
+        hits = np.array([to_clip[h] + SHIFT for h in doc["hits"] if h in to_clip and in_rally(h)])
+        bounces = np.array([to_clip[f] + SHIFT for f in doc["events"].get("bounce", []) if f in to_clip])
     y = np.full(len(cands), 2)
     # DShuttleNet labels every shot and its landings only approximately (scripts/dshuttlenet_hits.py):
     # a candidate a few frames from a label is left out instead of being called "neither".
@@ -73,11 +97,11 @@ def clip_data(clip: Path, shuttle_suffix: str = ".shuttle.csv"):
     for r, c in enumerate(cands):
         j = c["frame"]
         keep[r] = 0 <= j < len(fmap) and fmap[j] >= 0 and in_rally(fmap[j])
-        if len(hits) and np.abs(hits - j).min() <= TOL:
+        if len(hits) and np.abs(hits - j).min() <= tol:
             y[r] = 0
-        elif len(bounces) and np.abs(bounces - j).min() <= TOL:
+        elif len(bounces) and np.abs(bounces - j).min() <= (0 if fb else TOL):
             y[r] = 1
-        elif complete and any(len(e) and np.abs(e - j).min() <= UNSURE for e in (hits, bounces)):
+        elif complete and any(len(e) and np.abs(e - j).min() <= UNSURE for e in ((hits,) if fb else (hits, bounces))):
             keep[r] = False  # near a label but not within TOL: a hit labelled a few frames off?
     ctx = {"shuttle": shuttle, "players": players, "fps": fps, "frame_h": frame_h, "frame_w": frame_w,
            "cands": cands, "fmap": fmap, "rallies": rallies, "hits": hits, "match": doc["match"]}

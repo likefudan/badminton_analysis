@@ -46,7 +46,7 @@ published in https://github.com/wywyWang/CoachAI-Projects (MIT licence); no
 separate dataset terms were found (checked 2026-12-08).
 
 Models shipped in the iPhone app (checked 2026-12-08)
------------------------------------------------------
+------------------------------------------------------
 
 The App Store build may contain only models whose terms allow commercial use:
 
@@ -54,12 +54,26 @@ The App Store build may contain only models whose terms allow commercial use:
   BST-CG-AP (ShuttleSet weights)             MIT (repository)              ships
   InpaintNet (TrackNetV3)                    MIT                           not needed: the
                                              shuttle path is built from TrackNet's peaks
+  hit_side_model_fb.json (bundled as         trained on FineBadminton-20K  ships
+  hit_side_model.json)                       labels (Apache-2.0, below)
+  hit_classifier_fb.json (bundled as         trained on FineBadminton-20K  ships
+  hit_classifier.json)                       labels (Apache-2.0, below)
   hit_side_model.json, stroke_physics.json,  trained on DShuttleNet labels,
   stroke_classifier_dshuttlenet.pt           non-commercial (CC BY-NC-SA)  must NOT ship
-  hit_classifier.json                        trained on BFMD, licence not
-                                             stated                        not shipped until
-                                             the authors confirm
+  hit_classifier.json (Mac cache default)    trained on BFMD, licence not
+                                             stated                        must NOT ship
+  stroke physics model                       none ships: the one trained on singles data
+                                             (FineBadminton + ShuttleSet) did not help on
+                                             doubles; waits for the user's own labels
 
-ios/AnalysisKit runs without the optional tree models (the steps that use them
-are skipped), so the app gives hits, rallies and stroke types from TrackNet and
-BST alone.
+ios/scripts/copy_models.sh copies only the *_fb.json files. ios/AnalysisKit
+runs without the optional tree models (the steps that use them are skipped).
+
+FineBadminton-20K
+-----------------
+
+hit_side_model_fb.json and hit_classifier_fb.json are trained on the labels of
+FineBadminton-20K (iLearn-Lab, https://huggingface.co/datasets/iLearn-Lab/Finebadminton-20K),
+licensed under the Apache License, Version 2.0. Only the labels and our own
+measurements on the match videos are used; no video, frame or label of the
+dataset is included in this repository or in the app.

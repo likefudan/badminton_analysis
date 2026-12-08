@@ -366,7 +366,10 @@ final class DeviceAnalysis {
         var pointsDoc: JSON? = nil
         let perSide = result.playersPerSide
         progress(Progress(step: .strokes, fraction: 0.1, detail: "找击球"))
-        let (hits, ctx) = Hits.run(rows: rows, measured: measured, data: data, court: calib, playersPerSide: perSide)
+        var hitOpts = Hits.Options()
+        hitOpts.model = Self.bundledTrees("hit_classifier", features: Hits.features)
+        hitOpts.sideModel = Self.bundledTrees("hit_side_model", features: Hits.sideFeatureNames)
+        let (hits, ctx) = Hits.run(rows: rows, measured: measured, data: data, court: calib, playersPerSide: perSide, opts: hitOpts)
         let shuttle = ShuttleCSV.positions(rows, frames: (data.frame.last ?? 0) + 1)
         if let bst = BSTModel() {
             let prep = Strokes.prepare(data, ctx.tracking, hits: hits.map { Strokes.HitIn(frame: $0.frame, playerID: $0.playerID, side: $0.side) },
@@ -530,4 +533,16 @@ func jpeg(_ img: CGImage, width: Int) -> Data? {
     guard let dst = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
     CGImageDestinationAddImage(dst, pic, [kCGImageDestinationLossyCompressionQuality: 0.82] as CFDictionary)
     return CGImageDestinationFinalize(dst) ? data as Data : nil
+}
+
+
+extension DeviceAnalysis {
+    /// A tree model bundled by ios/scripts/copy_models.sh (Models/<name>.json, trained on FineBadminton-20K, Apache-2.0);
+    /// nil when the file is not in the app or does not fit, and then Hits runs without it, as on the Mac.
+    static func bundledTrees(_ name: String, features: [String]) -> TreeModel? {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "json"),
+              let text = try? String(contentsOf: url, encoding: .utf8),
+              let doc = try? JSON.parse(text) else { return nil }
+        return try? TreeModel(json: doc, features: features)
+    }
 }

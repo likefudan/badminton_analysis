@@ -160,7 +160,7 @@ PNG 不能带透明通道（模拟器截图没有）。英文版可以用同一�
    xcodebuild -project ios/BadmintonAnalysis.xcodeproj -scheme BadmintonAnalysis -configuration Release \
      -destination 'generic/platform=iOS' -archivePath /tmp/BA.xcarchive -allowProvisioningUpdates archive
    ```
-   归档前先跑 `ios/scripts/copy_models.sh`，确认 `Models/` 里只有能商用的模型（见仓库根目录 `NOTICE`：**DShuttleNet 训练的模型和 BFMD 的 hit_classifier 不能放进 App**）。
+   归档前先跑 `ios/scripts/copy_models.sh`，确认 `Models/` 里只有能商用的模型（见仓库根目录 `NOTICE`：**DShuttleNet 训练的模型和 BFMD 的 hit_classifier 不能放进 App**）。脚本只拷 FineBadminton 训练的两个树模型 `hit_side_model_fb.json`、`hit_classifier_fb.json`（Apache-2.0），放进 App 时改名为 `hit_side_model.json`、`hit_classifier.json`；Mac 缓存里不带 `_fb` 的同名文件是 DShuttleNet / BFMD 训练的，不会被拷进来。
 2. Organizer › Distribute App › App Store Connect › Upload（自动签名）。
 3. 十几分钟后在 App Store Connect › TestFlight 里出现。**内部测试**（你自己，最多 100 个团队成员）不用审核，马上能装；**外部测试**（球友，用邮箱或公开链接，最多 10000 人）第一个版本要过一次 Beta 审核（一般一天内），要填「测试信息」：反馈邮箱、上面的演示账号和备注。
 4. 球友在 iPhone 上装 TestFlight App，点邀请链接安装。
@@ -185,5 +185,5 @@ PNG 不能带透明通道（模拟器截图没有）。英文版可以用同一�
 - **已处理（2026-12-08，为上架改了权限，验收时可以改回）**：PR #99 之后「分析录像」只给你和「能用 Mac 分析」的人，普通用户和审核员体验不到核心功能，很可能按 2.1 / 4.2 被拒。现在**所有批准过的账号（包括审核员的演示账号）都能在自己手机上分析**，结果传到自己账号下（只有自己和你看得到），每人最多留 30 段，AI 报告按每月次数（10 次报告、30 次追问）；「上传给 Mac」和「交给 Mac」仍然只给你开的人。改回：`cloud/src/index.ts` 里 `deviceUser` 返回 false。
 - **审核规则 5.1.1（不能强制登录）**：如果手机分析（不需要服务器）也要求先登录、先等管理员批准，Apple 可能以「功能不依赖账号却强制注册」拒绝。建议：没登录或等批准时也能在手机上分析、看自己的结果，登录只用来上传、看网页结果和 AI 报告。
 - **审核规则 2.1 / 4.2**：审核员要能体验到核心功能。演示账号只能看示例结果；手机分析要审核员自己有羽毛球录像（大多数审核员没有），备注里已经说明，并建议附一段演示录屏。也可以考虑在 App 里内置一段 10 秒的示例录像（要用自己拍、所有人同意的画面）。
-- **模型许可证**：送审的构建版本里不能有 DShuttleNet 训练的模型（侧别、物理、双打击球类型）和 `hit_classifier.json`（见 `NOTICE`）。
+- **模型许可证**：送审的构建版本里不能有 DShuttleNet 训练的模型（侧别、物理、双打击球类型）和 BFMD 训练的 `hit_classifier.json`（见 `NOTICE`）。App 里的 `hit_side_model.json` 和 `hit_classifier.json` 必须是 FineBadminton 训练的 `_fb` 版本，`copy_models.sh` 只拷这两个。
 - **示例录像里的人**：审核员会看到勾选录像里的球员，选一段球友都同意公开给审核员看的。
