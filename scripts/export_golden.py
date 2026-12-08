@@ -223,6 +223,26 @@ def units() -> dict:
                         "kalman_pos": km[0], "kalman_vel": km[1], "coeffs_15_2_0": savgol_coeffs(15, 2, 0),
                         "coeffs_15_2_1": savgol_coeffs(15, 2, 1),
                         "values": vals, "percentiles": {str(q): float(np.percentile(vals, q)) for q in (0, 10, 33.3, 50, 80, 90, 100)}}
+
+    # the pixels in front of the models: rtmlib's letterbox resize and pose crop (no rng: added last)
+    import base64
+
+    from rtmlib.tools.pose_estimation.pre_processings import bbox_xyxy2cs
+
+    b64 = lambda a: base64.b64encode(np.ascontiguousarray(a, np.uint8).tobytes()).decode()
+    src = lcg_bytes(400 * 230 * 3, 17).reshape(230, 400, 3)
+    resize = []
+    for roi, size in (((0, 0, 400, 230), (160, 92)), ((13, 7, 391, 223), (160, 91)), ((0, 0, 400, 230), (200, 115)),
+                      ((0, 0, 399, 228), (133, 76))):
+        x0, y0, x1, y1 = roi
+        resize.append({"roi": list(roi), "size": list(size),
+                       "bgr": b64(cv2.resize(src[y0:y1, x0:x1], size, interpolation=cv2.INTER_LINEAR))})
+    warps = []
+    for box in ((150.5, 40.25, 230.75, 200.5), (330.0, 120.0, 420.0, 260.0), (-12.0, -5.5, 60.0, 90.0)):
+        center, scale = bbox_xyxy2cs(np.array(box), padding=1.25)
+        crop, scale2 = top_down_affine((96, 128), scale, center, src)
+        warps.append({"box": list(box), "center": center, "scale": scale2, "bgr": b64(crop)})
+    out["image_ops"] = {"seed": 17, "size": [400, 230], "resize": resize, "warp_size": [96, 128], "warp": warps}
     return out
 
 

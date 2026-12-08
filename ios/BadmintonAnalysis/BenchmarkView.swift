@@ -111,6 +111,9 @@ struct BenchmarkView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section("开发者") {
+                    NavigationLink("在手机上分析球员") { AnalysisDevView() }
+                }
                 Section("设备") {
                     Text(store.device)
                     Text("模型 \(store.models.count) 个")

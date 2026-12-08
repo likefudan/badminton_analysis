@@ -102,7 +102,15 @@ final class MatchTests: XCTestCase {
             assertClose(t.rawXY, w["raw_xy"]!.points, posTol, "track \(t.id) raw")
             assertClose(t.xy, w["xy"]!.points, posTol, "track \(t.id) xy")
             if let cov = t.measCov, let wc = w["meas_cov"]?.array {
-                assertClose(cov.flatMap { [$0[0], $0[1], $0[2], $0[3]] }, wc.flatMap { $0.array!.flatMap(\.ds) }, 1e-7, "track \(t.id) cov")
+                // relative to the matrix size (trace): the homography differs from cv2's by up to ~4e-5
+                // relative in its smallest entries on real recordings (same cause as posTol), which moves
+                // the covariance by ~1e-6 of its size
+                let a = cov.flatMap { [$0[0], $0[1], $0[2], $0[3]] }, b = wc.flatMap { $0.array!.flatMap(\.ds) }
+                let rel = a.indices.map { i -> Double in
+                    let m = i / 4 * 4, size = abs(b[m]) + abs(b[m + 3])
+                    return a[i].isNaN && b[i].isNaN ? 0 : abs(a[i] - b[i]) / max(size, 1e-9)
+                }
+                assertClose(rel, Array(repeating: 0, count: rel.count), 1e-5, "track \(t.id) cov (relative)")
             }
         }
         let res = Movement.analyse(tr)
