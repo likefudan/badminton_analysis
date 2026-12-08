@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		BA0000000000000000000012 /* AnalysisKit in Frameworks */ = {isa = PBXBuildFile; productRef = BA0000000000000000000011 /* AnalysisKit */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		BA0000000000000000000001 /* BadmintonAnalysis.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BadmintonAnalysis.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -23,6 +27,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				BA0000000000000000000012 /* AnalysisKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -65,6 +70,7 @@
 			);
 			name = BadmintonAnalysis;
 			packageProductDependencies = (
+				BA0000000000000000000011 /* AnalysisKit */,
 			);
 			productName = BadmintonAnalysis;
 			productReference = BA0000000000000000000001 /* BadmintonAnalysis.app */;
@@ -95,6 +101,9 @@
 			);
 			mainGroup = BA0000000000000000000004;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				BA0000000000000000000010 /* XCLocalSwiftPackageReference "AnalysisKit" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = BA0000000000000000000005 /* Products */;
 			projectDirPath = "";
@@ -185,9 +194,11 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Badminton Analysis";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.sports";
+				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIFileSharingEnabled = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -215,9 +226,11 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Badminton Analysis";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.sports";
+				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIFileSharingEnabled = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -254,6 +267,20 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		BA0000000000000000000010 /* XCLocalSwiftPackageReference "AnalysisKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = AnalysisKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		BA0000000000000000000011 /* AnalysisKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = AnalysisKit;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = BA000000000000000000000A /* Project object */;
 }
