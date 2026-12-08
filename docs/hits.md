@@ -551,6 +551,27 @@ IMG_0964、IMG_0971、IMG_0995、IMG_0999 的机位低，而且偏在场地一�
 - 剩下 285 拍「具体哪一个人」的错里，上下半场错的只有 92 拍，其余约 190 拍是同一边认错搭档，要靠球员追踪。
 - 模型只在转播双打上训练。手机机位上的两个特征（球沿纵向的位移）方向是对的，但数值分布不同。
 
+### 换成可商用的数据训练（2026-12-08）
+
+DShuttleNet 是非商业许可，训练出的权重不能放进收费 App。这次改用 FineBadminton-20K（Apache-2.0，70 场职业单打转播，每拍标了 `hitter` top/bottom）重训了同一个模型，特征、参数和用法都不变。
+
+- 标注转换：`scripts/finebadminton_physics.py rallies` 把每场的 JSON 写成 `scripts/bfmd_hits.py clip` 用的 rallies.json，另加 `shots`：帧号是 `start_frame + 3`（FineBadminton 的 start_frame 约比接触早 3 帧，见 `scripts/finebadminton_strokes.py`），bottom 记成 near、top 记成 far。
+- 球轨迹用原版 TrackNet（`BADMINTON_TRACKNET=released`；微调版 tracknet-ft-v1 在转播上更差），70 场片段在 M5 上约 7 小时。骨架和标定沿用之前处理好的结果（`badminton skeleton --singles --stride 1`、`calibrate --auto`）。
+- 训练：`scripts/train_side_model.py <片段…> --shift 0 --tol 4 --shuttle-suffix .shuttle_orig.csv`。FineBadminton 标注的击球帧比较散（0 到 +8 帧），所以 `--tol` 放宽到 4。新加的 `--folds` 参数用来按比赛分折做留出。
+
+FineBadminton 的 20 场 benchmark 比赛（0001–0010、0041–0051）只用来评测，训练用的是另外 50 场。单看一拍、按比赛留出，判对 94.8%。
+
+| | 不用模型 | 旧模型（DShuttleNet） | 新模型（FineBadminton） |
+| --- | --- | --- | --- |
+| DShuttleNet 5 场双打，上下半场 | 4331/4550（95.2%） | 4450/4540（98.0%，留出） | 4428/4532（97.7%） |
+| DShuttleNet 5 场双打，具体哪一个人 | 4132/4550（90.8%） | 4248/4540（93.6%） | 4237/4532（93.5%） |
+| DShuttleNet 5 场 ±3 帧 F1 | 85.5% | 85.8% | 85.8% |
+| FineBadminton 留出 20 场单打，上下半场（±4 帧） | 3788/3949（95.9%） | 3871/3929（98.5%） | 3863/3924（98.4%） |
+
+这一节的 DShuttleNet 数字用的是 eval 文件夹里的旧骨架，所以和上面表里整条重跑后的数字差一点。手机录像上，IMG_0971 有 18 拍人工标了击球人，三种都是 17/18。其余录像上新旧两个模型有 0–6% 的拍判的边不同，没有标注，分不出谁对。
+
+新权重另存为 `~/.cache/badminton/hit_side_model_fb.json`（70 场全部参加训练），默认的 `hit_side_model.json` 没有换。要换的话，把它拷成 `hit_side_model.json`，再重启节点。
+
 ## PR #59 整条重跑的验证（2026-11-16）
 
 PR #59（起跳的球员、剪接后重新跟上）当时的数字来自离线重新筛选存下来的检测结果。这次用合并后的代码把 `badminton skeleton --stride 1` 整条重跑了一遍（5 场 DShuttleNet、7 场 BFMD、singles.mp4 和 6 段手机录像），旧代码也在 7 段用户录像上整条跑了一遍做对照。没有发现退步。

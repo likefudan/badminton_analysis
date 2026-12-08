@@ -1,8 +1,15 @@
-"""Train the physics model of `badminton strokes` on DShuttleNet's labels (docs/stroke_types.md).
+"""Train the physics model of `badminton strokes` (docs/stroke_types.md).
 
     python scripts/train_stroke_physics.py raw/ -o ~/.cache/badminton/stroke_physics.json [--without 23,29,41,42,53]
+    python scripts/train_stroke_physics.py --table fb_physics.csv shuttleset_physics.csv \
+        -o ~/.cache/badminton/stroke_physics_fb.json [--without 0001,0002 | --without test_matches.txt]
 
-Needs no video: every labelled shot gives the kind of stroke (serves left out) and what
+From DShuttleNet's labels (raw/, non-commercial licence) or from tables (columns match, class and
+strokes.PHYSICS_FEATURES, empty = unknown): rows that scripts/finebadminton_physics.py features
+measured with our own tracking on FineBadminton-20K (Apache-2.0), or that scripts/shuttleset_physics.py
+took from ShuttleSet's labels (MIT). --without also takes a file with one match name per line.
+
+With DShuttleNet: needs no video: every labelled shot gives the kind of stroke (serves left out) and what
 strokes.physics_features measures on our own tracks: how far from the net the hitter stood, how
 far from the net the other side hit the reply, the seconds in between, whether the shuttle was
 hit above the net (DShuttleNet's hit_height) and how far across the court the reply was hit.
@@ -78,6 +85,20 @@ def table(raw: str | Path, classes) -> tuple[np.ndarray, np.ndarray, np.ndarray]
     return np.array(X, float), np.array(y, int), np.array(g, int)
 
 
+def table_csv(path: str | Path, classes, features) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[str]]:
+    """(X, y, match index, match names) from a features table; rows whose class is not in `classes` are left out."""
+    X, y, g, names = [], [], [], []
+    with open(path, newline="") as f:
+        for r in csv.DictReader(f):
+            if r["class"] not in classes:
+                continue
+            if r["match"] not in names:
+                names.append(r["match"])
+            X.append([_num(r[k]) if r[k] != "" else np.nan for k in features])
+            y.append(classes.index(r["class"])), g.append(names.index(r["match"]))
+    return np.array(X, float).reshape(-1, len(features)), np.array(y, int), np.array(g, int), names
+
+
 def export(model, features, classes) -> dict:
     """HistGradientBoostingClassifier -> the JSON hits.HitClassifier reads (one tree per class and round)."""
     trees = []
@@ -95,9 +116,11 @@ def export(model, features, classes) -> dict:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("raw", help="解压后的 DShuttleNet 文件夹（match.csv、set.csv、rally.csv、shot.csv）")
+    ap.add_argument("raw", nargs="?", help="解压后的 DShuttleNet 文件夹（match.csv、set.csv、rally.csv、shot.csv）")
+    ap.add_argument("--table", nargs="+", help="改用特征表（CSV，可以几个）：finebadminton_physics.py features "
+                                               "或 shuttleset_physics.py 写的")
     ap.add_argument("-o", "--output", required=True)
-    ap.add_argument("--without", default="", help="最后训练时不用的 match_id，逗号分隔")
+    ap.add_argument("--without", default="", help="最后训练时不用的比赛（DShuttleNet 的 match_id 或特征表的 match），逗号分隔")
     a = ap.parse_args(argv)
     from sklearn.ensemble import HistGradientBoostingClassifier
     from sklearn.model_selection import GroupKFold
@@ -105,7 +128,18 @@ def main(argv=None) -> int:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
     from badminton.strokes import PHYSICS_CLASSES, PHYSICS_FEATURES
 
-    X, y, g = table(a.raw, list(PHYSICS_CLASSES))
+    if (a.raw is None) == (a.table is None):
+        raise SystemExit("给 DShuttleNet 文件夹或 --table 之一")
+    if a.table:
+        parts = [table_csv(t, list(PHYSICS_CLASSES), PHYSICS_FEATURES) for t in a.table]
+        names = [m for p in parts for m in p[3]]
+        offsets = np.cumsum([0] + [len(p[3]) for p in parts])
+        X = np.concatenate([p[0] for p in parts])
+        y = np.concatenate([p[1] for p in parts])
+        g = np.concatenate([p[2] + o for p, o in zip(parts, offsets)])
+    else:
+        X, y, g = table(a.raw, list(PHYSICS_CLASSES))
+        names = [str(k) for k in range(int(g.max()) + 1)] if len(g) else []
     print(f"{len(y)} 拍，{len(set(g))} 场；各类 " + "、".join(f"{c} {int((y == k).sum())}" for k, c in enumerate(PHYSICS_CLASSES)))
     right = np.zeros(len(y), bool)
     sure = np.zeros(len(y))
@@ -113,7 +147,10 @@ def main(argv=None) -> int:
         p = HistGradientBoostingClassifier(random_state=0, **PARAMS).fit(X[tr], y[tr]).predict_proba(X[te])
         right[te], sure[te] = p.argmax(1) == y[te], p.max(1)
     print(f"按比赛留出：{right.mean():.1%}；把握 85% 以上的 {np.mean(sure >= 0.85):.0%} 里对 {right[sure >= 0.85].mean():.1%}")
-    out = [int(v) for v in a.without.split(",") if v.strip()]
+    wanted = a.without.split(",")
+    if len(wanted) == 1 and Path(wanted[0]).is_file():
+        wanted = Path(wanted[0]).read_text().split()
+    out = [k for v in wanted if v.strip() for k, m in enumerate(names) if m == v.strip()]
     keep = ~np.isin(g, out)
     model = HistGradientBoostingClassifier(random_state=0, **PARAMS).fit(X[keep], y[keep])
     Path(a.output).expanduser().write_text(json.dumps(export(model, PHYSICS_FEATURES, list(PHYSICS_CLASSES))))

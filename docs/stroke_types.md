@@ -124,6 +124,14 @@ IMG_1069 上：39 拍按规则算发球（31 短 8 长），没把握的从 189 
 
 打开的办法：把训练出的 `stroke_physics.json` 放进 `~/.cache/badminton/`；`badminton strokes --physics off` 可以关掉，`--physics 路径` 用指定的权重。
 
+**换成可商用的数据（2026-12-08，没有启用）。** 物理模型要能放进收费 App，就不能用 DShuttleNet 训练。试了两份可商用的单打数据：
+
+- FineBadminton-20K（Apache-2.0）：`scripts/finebadminton_physics.py features` 在标注的击球点上，用我们自己的追踪量出 5 个特征，量法和运行时一样。类型映射写在脚本的 `PHYSICS_CLASS` 里：放网、勾对角、挡网算放网；推球、扑球算推扑；「push shot / flat lift」算挑球，依据是量出来的回球位置和飞行时间，而且这一类有 3221 拍；发球和 high block 不用。
+- ShuttleSet（CoachAI-Projects，MIT 许可，数据文件夹本身没写许可）：`scripts/shuttleset_physics.py` 从标注的站位算特征，像素坐标用它的 homography 换成场地坐标，类型按 `stroke_model.NAMES` 映射。
+- `scripts/train_stroke_physics.py --table 表1 表2 …` 可以直接用上面两种特征表训练。
+
+结果：单打数据训练出的模型，用在双打上帮助很小。DShuttleNet 5 场双打走整条流程，大类准确率如下：只用 BST 70.6%；BST × 旧模型（DShuttleNet 53 场，没见过这 5 场）77.6%；BST × FineBadminton 模型 67.9%；BST × FineBadminton+ShuttleSet 模型 71.3%，物理权重降到 0.3 后 72.7%。原因在打法：双打的挑球很多是中场接杀后的防守挑球，击球人离网约 3.7 m，单打约 2.2 m；双打的平抽多在网下高度连续对抽，单打的平抽多是头顶击球。在 FineBadminton 留出的 20 场单打上，只用 BST 是 73.1%，加物理模型是 73.8–74.2%。用户决定先不用这个模型，等自己的双打标注。权重另存为 `~/.cache/badminton/stroke_physics_fb.json`（FineBadminton+ShuttleSet），默认不加载。
+
 ## 第一期没做的
 
 劈杀、劈吊、收吊、搓球（展搓）这几类，ShuttleSet 没有标注。它们和普通杀、吊、放网的区别在拍面和手腕：骨架里没有球拍，手机画面上也看不清。所以要等有了人工标注，再在 BST 上加一个分类头来学。每类要有 50 拍以上才值得做。
