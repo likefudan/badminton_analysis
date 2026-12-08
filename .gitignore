@@ -21,3 +21,7 @@ outputs/
 *.movement.json
 *.movement.*.png
 .worktrees/
+
+# Swift packages
+.build/
+.swiftpm/

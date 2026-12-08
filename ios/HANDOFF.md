@@ -65,6 +65,8 @@
 
 ## T3 手机上分析「人」（需要 Mac，最大的一块，可以拆成两三个 PR）
 
+进度（2026-12-08，线程「在 iPhone 上分析球员」）：第 1 步和第 5 步已完成——`scripts/export_golden.py` 和 `ios/AnalysisKit`（纯 Swift：球场和镜头、检测和骨架的前后处理、选球员、跟踪、跑动、站位、颜色特征、`PeopleAnalysis` 外层），在 Linux 上和 Python 的金标准逐步对比全部一致（见 `ios/AnalysisKit/README.md`）。检测和骨架隔一帧（和 Mac 一样，用户已确认）。剩下第 2、3、4、6、7、8、9 步要在 Mac 上做。
+
 要搬的 Python 模块（行数）：`video` 234、`lens` 147、`stabilize` 213、`court` 272、`autocal` 1049、`region` 119、`detector` 149 + `pose` 256（只搬推理前后处理，模型已经是 Core ML）、`players` 217、`tracking` 478、`movement` 302、`positioning` 272、`card` 103、`render` 108、`pipeline` 139、`cut` 214、`provenance` 47。
 
 1. 先建金标准导出脚本（Python，放 `scripts/export_golden.py`），对样例录像导出每一步的输入和输出。
