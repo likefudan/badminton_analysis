@@ -232,7 +232,10 @@ public enum AutoCal {
         }
         return (pts, idx)
     }()
-    static let lastSample: [Bool] = (0..<sampleLine.count).map { $0 == sampleLine.count - 1 || sampleLine[$0 + 1] != sampleLine[$0] }
+    static let lastSample: [Bool] = (0..<sampleLine.count).map { (i: Int) -> Bool in
+        if i == sampleLine.count - 1 { return true }
+        return sampleLine[i + 1] != sampleLine[i]
+    }
 
     // MARK: image side
 
@@ -454,7 +457,10 @@ public enum AutoCal {
                     chosen.append((k, li, r))
                 }
             }
-            let key = chosen.map { (members[$0.1], $0.0) }.sorted { $0.0 != $1.0 ? $0.0 < $1.0 : $0.1 < $1.1 }.flatMap { [$0.0, $0.1] }
+            var pairs: [(line: Int, k: Int)] = chosen.map { (line: members[$0.1], k: $0.0) }
+            pairs.sort { (a, b) -> Bool in a.line != b.line ? a.line < b.line : a.k < b.k }
+            var key: [Int] = []
+            for p in pairs { key.append(p.line); key.append(p.k) }
             if !seen.contains(key) {
                 seen.insert(key)
                 out.append(Assignment(lines: chosen.map { (members[$0.1], model[$0.0]) }, score: scores[h]))
