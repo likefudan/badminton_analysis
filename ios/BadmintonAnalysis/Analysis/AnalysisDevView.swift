@@ -1,3 +1,4 @@
+import AVFoundation
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
@@ -55,7 +56,15 @@ final class AnalysisDevStore: ObservableObject {
                 guard let m = try await item.loadTransferable(type: PickedMovie.self) else { message = nil; return }
                 movie = m.url
                 let mb = Double((try? FileManager.default.attributesOfItem(atPath: m.url.path)[.size] as? Int) ?? 0) / 1e6
-                movieName = String(format: "%.0f MB", mb)
+                let asset = AVURLAsset(url: m.url)
+                let secs = (try? await asset.load(.duration).seconds) ?? 0
+                var when = ""
+                if let d = try? await asset.load(.creationDate), let date = try? await d.load(.dateValue) {
+                    let f = DateFormatter()
+                    f.dateFormat = "M月d日 HH:mm"
+                    when = f.string(from: date) + "，"
+                }
+                movieName = String(format: "%@，%@%d 分 %02d 秒，%.0f MB", m.originalName, when, Int(secs) / 60, Int(secs) % 60, mb)
                 message = nil
             } catch {
                 message = "拷原片失败：\(error.localizedDescription)"
@@ -119,8 +128,9 @@ struct AnalysisDevView: View {
                 Toggle("单打", isOn: $store.singles)
             }
             Section("2. 录像") {
-                PhotosPicker(store.movie == nil ? "从相册选录像" : "换一段录像（\(store.movieName)）", selection: $picked,
+                PhotosPicker(store.movie == nil ? "从相册选录像" : "换一段录像", selection: $picked,
                              matching: .videos, preferredItemEncoding: .current)
+                if store.movie != nil { Text(store.movieName).font(.callout) }
             }
             Section("3. 分析") {
                 if store.running {

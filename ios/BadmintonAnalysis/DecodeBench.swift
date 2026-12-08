@@ -5,13 +5,14 @@ import UniformTypeIdentifiers
 /// A video picked from Photos, copied as the original file (no transcoding).
 struct PickedMovie: Transferable {
     let url: URL
+    var originalName = ""  // the file name Photos hands over (normally IMG_xxxx.MOV)
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(contentType: .movie) { SentTransferredFile($0.url) } importing: { received in
             let dst = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString)
                 .appendingPathExtension(received.file.pathExtension)
             try FileManager.default.copyItem(at: received.file, to: dst)
-            return PickedMovie(url: dst)
+            return PickedMovie(url: dst, originalName: received.file.lastPathComponent)
         }
     }
 }

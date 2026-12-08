@@ -65,7 +65,9 @@
 
 ## T3 手机上分析「人」（需要 Mac，最大的一块，可以拆成两三个 PR）
 
-进度（2026-12-08，线程「在 iPhone 上分析球员」）：第 1 步和第 5 步已完成——`scripts/export_golden.py` 和 `ios/AnalysisKit`（纯 Swift：球场和镜头、检测和骨架的前后处理、选球员、跟踪、跑动、站位、颜色特征、`PeopleAnalysis` 外层），在 Linux 上和 Python 的金标准逐步对比全部一致（见 `ios/AnalysisKit/README.md`）。检测和骨架隔一帧（和 Mac 一样，用户已确认）。剩下第 2、3、4、6、7、8、9 步要在 Mac 上做。
+进度（2026-12-08，线程「在 iPhone 上分析球员」）：第 1 步和第 5 步已完成——`scripts/export_golden.py` 和 `ios/AnalysisKit`（纯 Swift：球场和镜头、检测和骨架的前后处理、选球员、跟踪、跑动、站位、颜色特征、`PeopleAnalysis` 外层），在 Linux 上和 Python 的金标准逐步对比全部一致（见 `ios/AnalysisKit/README.md`）。检测和骨架隔一帧（和 Mac 一样，用户已确认）。
+
+进度（2026-12-08，第二部分，PR「在手机上分析球员」）：第 2、3、6 步和第 9 步的跑动/站位部分完成。`ios/BadmintonAnalysis/Analysis/`：读帧（AVAssetReader BGRA，HDR 用 AVFoundation 转 BT.709 SDR，倒拍和竖拍按 preferredTransform 翻转）、YOLOX-m + RTMPose-m（CPU+神经引擎，前处理用 `AnalysisKit.ImageOps`，和 cv2 对比过）、`PeopleAnalysis`、Core Graphics 画跑动和站位卡片、开发者页面（测速页最上面）。真机 IMG_1069（1080p，9 分钟）14.7 分钟跑完，和 Mac 的对比见 PR。**还没做**：第 4 步球场自动标定（现在用 Mac 的 court.json，放进 App 的「文稿」）、第 7 步剪辑、第 8 步后台运行。开发版装机用单独的 Bundle ID：`xcodebuild ... PRODUCT_BUNDLE_IDENTIFIER=dev.llmat.badmintonanalysis.dev INFOPLIST_KEY_CFBundleDisplayName="BA Dev"`，court.json 用 `xcrun devicectl device copy to --domain-type appDataContainer --domain-identifier dev.llmat.badmintonanalysis.dev --destination Documents/<名字>.court.json` 放进去，结果在 `Documents/results/<名字>/`，用 `devicectl device copy from` 拷回 Mac，再 `python scripts/compare_device.py <Mac 的 analysis-doubles> <拷回的目录>` 对比。
 
 要搬的 Python 模块（行数）：`video` 234、`lens` 147、`stabilize` 213、`court` 272、`autocal` 1049、`region` 119、`detector` 149 + `pose` 256（只搬推理前后处理，模型已经是 Core ML）、`players` 217、`tracking` 478、`movement` 302、`positioning` 272、`card` 103、`render` 108、`pipeline` 139、`cut` 214、`provenance` 47。
 

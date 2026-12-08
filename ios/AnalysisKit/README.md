@@ -9,6 +9,7 @@ runs on Linux, in the cloud and in CI.
 | `Court.swift` | `court.py`, `lens.py` | court model, homography (as `cv2.findHomography`), lens, detection area |
 | `Region.swift` | `region.py` | the keep/drop areas drawn on the web page |
 | `Detection.swift` | `detector.py`, rtmlib | NMS after the YOLOX model, RTMPose crop matrix and SimCC decoding |
+| `ImageOps.swift` | rtmlib (cv2) | letterbox resize and pose crop, the pixels the models see |
 | `Players.swift` | `players.py`, `pose.py` | who on the court is a player, jumpers kept |
 | `Skeleton.swift` | `pipeline.py` | the per-frame record (`.skeleton.npz`) |
 | `Appearance.swift` | `tracking.video_features` | shirt colour histograms (OpenCV HSV) and edit-cut thumbnails |

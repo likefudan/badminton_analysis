@@ -47,6 +47,7 @@ enum Cards {
     }
 
     static func drawCourt(_ c: CGContext, _ panel: CourtPanel) {
+        c.clip(to: panel.rect)  // matplotlib clips everything drawn on the court axes to them
         c.setFillColor(UIColor(hex: "#2e7d5b").cgColor)
         c.fill(panel.rect)
         c.setStrokeColor(UIColor.white.cgColor)
@@ -132,7 +133,9 @@ enum Cards {
         return UIGraphicsImageRenderer(size: size, format: fmt).pngData { ctx in
             UIColor.white.setFill()
             ctx.fill(CGRect(origin: .zero, size: size))
+            ctx.cgContext.saveGState()
             draw(ctx.cgContext)
+            ctx.cgContext.restoreGState()
         }
     }
 
@@ -143,6 +146,7 @@ enum Cards {
     static func movementCard(_ p: JSON, xy: [Point], inPlay: [Bool]) -> Data? {
         image { c in
             let panel = CourtPanel()
+            c.saveGState()
             drawCourt(c, panel)
             if let hm = p["heatmap"] {
                 drawHeatmap(c, panel, hm, cut: 0.06) { colormap(ylOrRd, $0, alpha: 0.8) }
@@ -156,6 +160,7 @@ enum Cards {
                 if drawing { c.addLine(to: panel.pt(q.x, q.y)) } else { c.move(to: panel.pt(q.x, q.y)); drawing = true }
             }
             c.strokePath()
+            c.restoreGState()
             let side = p["side"]?.string == "near" ? "近端" : "远端"
             text(p["name"]?.string ?? "", 0.52, 0.9, size: 20, bold: true)
             text("跑动卡片 · \(side)", 0.52, 0.85, size: 10, color: "#555555")
@@ -202,6 +207,7 @@ enum Cards {
     static func pairCard(_ rep: JSON) -> Data? {
         image { c in
             let panel = CourtPanel()
+            c.saveGState()
             drawCourt(c, panel)
             let side = rep["side"]?.string == "near" ? 0 : 1
             var zone: String? = nil
@@ -246,6 +252,7 @@ enum Cards {
                     id.draw(at: CGPoint(x: p.x - s.width / 2, y: p.y - s.height / 2))
                 }
             }
+            c.restoreGState()
             let names = rep["names"]?.array?.compactMap(\.string) ?? []
             text(names.joined(separator: " / "), 0.52, 0.9, size: 18, bold: true)
             text("双打站位报告 · " + (side == 0 ? "近端" : "远端"), 0.52, 0.85, size: 10, color: "#555555")
