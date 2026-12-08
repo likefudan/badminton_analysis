@@ -3,6 +3,7 @@ import SwiftUI
 /// One recording being analysed on this phone, in the video list (both styles).
 struct AnalysisJobRow: View {
     @EnvironmentObject var jobs: DeviceJobs
+    @EnvironmentObject var app: AppState
     let job: DeviceJobs.Job
     @State private var confirmMac = false
     @State private var confirmRemove = false
@@ -31,7 +32,7 @@ struct AnalysisJobRow: View {
                 Spacer()
                 if job.state == .running { Button("暂停") { jobs.pause(job.id) }.buttonStyle(.bordered) }
                 if job.state == .paused || job.state == .failed { Button(job.state == .failed ? "重试" : "继续") { jobs.resume(job.id) }.buttonStyle(.bordered) }
-                if job.state != .done && job.state != .uploading {
+                if job.state != .done && job.state != .uploading && app.me?.canUpload == true {
                     Button("交给 Mac") { confirmMac = true }.buttonStyle(.bordered)
                 }
                 if job.state != .running && job.state != .uploading {

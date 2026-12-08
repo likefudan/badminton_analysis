@@ -10,6 +10,8 @@ struct Me: Codable, Equatable {
     var via: String?         // google | apple
     var owner: Bool?
     var canAnalyze: Bool?
+    /// Server: every approved account may analyse on its own iPhone (results go to its own account).
+    var deviceAnalysis: Bool?
     var partSize: Int?
     var review: Bool?
 
@@ -20,6 +22,14 @@ struct Me: Codable, Equatable {
     /// 「能用 Mac 分析」：upload own videos to the owner's Mac (owner can always upload).
     var isAnalyst: Bool { isActive && !isOwner && canAnalyze == true }
     var canUpload: Bool { isOwner || isAnalyst }
+    /// 「分析录像」 at all: on this iPhone (every approved account, if the app has the models) or on the Mac (canUpload).
+    var canAnalyzeOnPhone: Bool { isActive && (isOwner || deviceAnalysis == true) }
+    var canStartAnalysis: Bool { canUpload || (canAnalyzeOnPhone && DeviceJobs.modelsPresent) }
+    /// A clip this account may manage (rename, delete, AI report): its own upload.
+    func owns(_ v: Video) -> Bool {
+        guard isActive, let e = email, !e.isEmpty, v.uploader == e else { return false }
+        return isAnalyst || v.source == "device"
+    }
 
     /// Same words as the website's account menu (project memory site-roles).
     var roleLabel: String {

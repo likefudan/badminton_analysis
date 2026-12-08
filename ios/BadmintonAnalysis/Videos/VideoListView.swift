@@ -9,7 +9,7 @@ struct VideoListView: View {
 
     private var me: Me? { app.me }
 
-    private func isMine(_ v: Video) -> Bool { me?.isAnalyst == true && v.uploader?.isEmpty == false && v.uploader == me?.email }
+    private func isMine(_ v: Video) -> Bool { me?.owns(v) == true }
 
     private var filters: [(String, String, (Video) -> Bool)] {
         [
@@ -29,7 +29,7 @@ struct VideoListView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
-                    if me?.canUpload == true {
+                    if me?.canStartAnalysis == true {
                         Button { showUpload = true } label: { Label("分析录像", systemImage: "plus.circle.fill") }
                             .buttonStyle(.primary)
                     }
@@ -69,7 +69,7 @@ struct VideoListView: View {
             .navigationTitle("我的录像")
             .navigationDestination(for: String.self) { ResultView(videoId: $0) }
             .refreshable { await store.refresh() }
-            .sheet(isPresented: $showUpload) { UploadSheet().environmentObject(uploads).environmentObject(DeviceJobs.shared) }
+            .sheet(isPresented: $showUpload) { UploadSheet(macAllowed: me?.canUpload == true).environmentObject(uploads).environmentObject(DeviceJobs.shared) }
             .task { await store.refresh() }
         }
     }
@@ -108,7 +108,7 @@ struct VideoListView: View {
             VStack(spacing: 10) {
                 Image(systemName: "video.badge.plus").font(.system(size: 40)).foregroundStyle(Theme.accent)
                 Text("还没有录像").font(.headline)
-                Text(me?.canUpload == true ? "点上面的「分析录像」，在这台手机上分析，或者上传给家里的 Mac。" : "有人分享录像给你后会出现在这里。")
+                Text(me?.canStartAnalysis == true ? "点上面的「分析录像」，在这台手机上分析，或者上传给家里的 Mac。" : "有人分享录像给你后会出现在这里。")
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity).padding(.vertical, 40)
