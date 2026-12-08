@@ -332,6 +332,19 @@ def attributes(hits: list[dict], i: int, fps: float, by_id: dict, type_name: str
     return out
 
 
+def bst_probs(clips: list[Clip], models: list) -> np.ndarray:
+    """(len(clips), 35): BST's class probabilities, the mean of the models' softmax. On the iPhone the
+    same clips go through BST as a Core ML model (ios/AnalysisKit, Strokes.swift)."""
+    if not clips:
+        return np.zeros((0, N_CLASSES_FULL))
+    import torch
+
+    args = [torch.from_numpy(np.stack([getattr(c, k) for c in clips]))
+            for k in ("pose", "shuttle", "pos")] + [torch.tensor([c.length for c in clips])]
+    with torch.no_grad():
+        return torch.stack([m(*args).softmax(-1) for m in models]).mean(0).numpy()
+
+
 def classify_hits(data: dict, tracking, hits: list[dict], shuttle_px: np.ndarray, calib: CourtCalibration,
                   models: list, fps: float, doubles_model=None, physics=None, w_physics: float = W_PHYSICS) -> list[dict]:
     """hits: dicts with frame, player_id, side ("near"/"far"). Returns one result dict per hit.
@@ -378,15 +391,7 @@ def classify_hits(data: dict, tracking, hits: list[dict], shuttle_px: np.ndarray
         clips.append(build_clip(data, rows, dets, frames, shuttle_px, calib))
         meta.append(opp)
 
-    if clips:
-        import torch
-
-        args = [torch.from_numpy(np.stack([getattr(c, k) for c in clips]))
-                for k in ("pose", "shuttle", "pos")] + [torch.tensor([c.length for c in clips])]
-        with torch.no_grad():
-            probs = torch.stack([m(*args).softmax(-1) for m in models]).mean(0).numpy()
-    else:
-        probs = np.zeros((0, N_CLASSES_FULL))
+    probs = bst_probs(clips, models)
     mine = hitter_probs(probs, [h.get("side") for h in hits])
     coarse = np.full((len(hits), len(SM.CLASSES)), np.nan)
     if doubles_model is not None and hits:

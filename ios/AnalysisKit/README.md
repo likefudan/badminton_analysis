@@ -16,9 +16,18 @@ runs on Linux, in the cloud and in CI.
 | `Movement.swift` | `movement.py` | Kalman / Savitzky-Golay smoothing, rallies, distance, speed, zones |
 | `Positioning.swift` | `positioning.py` | doubles formation, rotations, spacing, open court |
 | `PeopleAnalysis.swift` | `cli.py` (`analyze`) | what the app calls: frame by frame in, result files out |
+| `Camera.swift` | `camera.py` | camera (focal, rotation, position) from the court calibration, `np.polyfit` |
+| `ShuttleFrames.swift` | `shuttle.py` | TrackNet input picture (OpenCV area + Pillow bicubic, bit-exact), median background, window ensemble, heatmap peaks, `.shuttle.csv` |
+| `ShuttlePath.swift` | `shuttle_path.py` | shuttle path from candidates: static spots, airspace, still runs, other-court flights |
+| `ShuttleTracks.swift` | `shuttle_tracks.py` | wide lens: tracks linked from peaks, flight fit with drag, hands, teleports |
+| `Hits.swift` | `hits.py` | hits (kinks, wrist speed, alternating sides), refined frames, optional tree models |
+| `Strokes.swift` | `strokes.py` | BST clips, stroke types from the BST probabilities, who hit, serve rule |
+| `Points.swift` | `points.py` | rallies, who won the point and how, labels |
 | `JSON.swift`, `Numerics.swift` | | JSON written like Python's `json.dumps`, numpy's rounding, percentiles, histograms |
 
-The frames, the Core ML models and the cards live in the app (they need Apple frameworks).
+The frames, the Core ML models (YOLOX, RTMPose, TrackNet, BST) and the cards live in the app
+(they need Apple frameworks). For strokes the app runs BST on `Strokes.prepare(...).clips` and
+passes the probabilities to `Strokes.classify`. Which models may ship in the App Store build: see NOTICE.
 
 ## Golden tests
 
@@ -36,6 +45,21 @@ python scripts/export_golden.py singles   ios/AnalysisKit/Tests/AnalysisKitTests
   through player selection, tracking, movement.json and positioning.json.
 * `singles`: rally clips (an edit cut the tracker must find, one given as `--cuts`), a far
   jump smash, a pose glitch there and back, one that stays.
+
+`scripts/export_golden_shuttle.py` does the same for the shuttle, hits, strokes and points:
+
+```bash
+F=ios/AnalysisKit/Tests/AnalysisKitTests/Fixtures
+python scripts/export_golden_shuttle.py units $F/shuttle_units.json   # resize, peaks, camera, flight fit, airspace
+python scripts/export_golden_shuttle.py scene $F/shuttle_scene.json   # wide-lens tracks from peaks
+python scripts/export_golden_shuttle.py match $F/shuttle_match.json   # doubles: rows, hits, clips, strokes, points
+# a real recording (Mac, out of git):
+python scripts/export_golden_shuttle.py real outputs/hits/x.skeleton.npz outputs/hits/x.shuttle.csv data/x.court.json ~/badminton_golden_shuttle/x.json [--singles]
+BADMINTON_SHUTTLE_GOLDEN_DIR=~/badminton_golden_shuttle swift test --package-path ios/AnalysisKit
+```
+
+BST itself is not run in these tests: the script gives fixed probabilities to both sides, so
+the clips (BST's input) and everything after BST are compared.
 
 Every discrete decision (who is selected, which detection belongs to which player, airborne,
 glitch and cut frames, rallies) must be identical, and the result files equal after rounding.
