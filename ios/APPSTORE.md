@@ -35,7 +35,7 @@ Badminton Analysis 把一段普通的比赛录像变成能看懂的数据。
 • 自动找到球场，认出场上的球员，跟住羽毛球
 • 跑动：每个人跑了多远、多快，热区在哪里
 • 站位：双打两人的前后、左右站位和常见的空当
-• 逐拍：每一拍是谁打的、什么类型（高远、杀球、吊球、平抽、挑球、放网……），和职业比赛比一比
+• 逐拍：每一拍是谁打的、什么类型（高远、杀球、吊球、平抽、挑球、放网……），和职业比赛比一比（手机分析暂时还没有「和职业比」这一栏，送审时没做好就删掉后半句）
 • 回合：一共多少回合、每回合多长、谁赢了
 • AI 报告：根据统计数字写一段总结和建议，还可以接着追问
 
@@ -95,7 +95,7 @@ New accounts (Sign in with Apple / Google) must be approved by the operator befo
 2. Email: appreview@ba.llmat.dev  Password: (see the Sign-In Information fields)
 3. The demo account is read-only and shows a sample doubles match that has already been analysed. Open it to see the tabs: 数据概览 (overview), 逐拍分析 (shot by shot), 跑位分析 (movement & positioning), AI 报告 (AI report), 视频 (videos).
 
-On-device analysis: pick any badminton match video recorded from behind the baseline. It runs fully on the device (Core ML) and needs a recording in which the whole court is visible.
+On-device analysis: tap "分析录像" (Analyse video), choose "这台 iPhone" (this iPhone) and pick a badminton match video recorded from behind the baseline with the whole court visible. Analysis runs fully on the device (Core ML, can continue in the background with system progress); only the results are uploaded to the user's account.
 
 Account deletion: Settings (设置) › Account (账号) › 删除账号 (Delete Account). It deletes the account immediately; signing in again with the demo password re-creates the demo account.
 
@@ -181,6 +181,10 @@ PNG 不能带透明通道（模拟器截图没有）。英文版可以用同一�
 7. **上传构建版本、TestFlight 自测**（见上面 TestFlight），没问题后在版本页选这个构建版本 › 提交审核。
 
 ## 送审前要注意的风险
+
+- **最大的问题（2026-12-08 PR #99 之后）：普通用户在 App 里根本不能分析。**「分析录像」只给超级管理员和「能用 Mac 分析」的成员（`canUpload`），新注册、被批准的人是「普通用户」，只能看你分享的录像；演示账号也是普通用户，所以审核员也试不了手机分析。Apple 很可能按 2.1（审核员体验不到功能）或 4.2（功能太少）拒绝。要你定：
+  - 建议：所有登录的人都能在**自己手机上分析**并把结果传到**自己的账号**下（只有自己和你看得到），「上传给 Mac」仍然只给你开的人；演示账号也能在手机上分析（结果只它自己看得到）。后端要把手机结果上传（`source: "device"`）放开给所有 active 用户，App 里分析入口按「能不能用 Mac」只隐藏 Mac 选项。
+  - 或者先只发 TestFlight 给球友，不提交 App Store 审核。
 
 - **审核规则 5.1.1（不能强制登录）**：如果手机分析（不需要服务器）也要求先登录、先等管理员批准，Apple 可能以「功能不依赖账号却强制注册」拒绝。建议：没登录或等批准时也能在手机上分析、看自己的结果，登录只用来上传、看网页结果和 AI 报告。
 - **审核规则 2.1 / 4.2**：审核员要能体验到核心功能。演示账号只能看示例结果；手机分析要审核员自己有羽毛球录像（大多数审核员没有），备注里已经说明，并建议附一段演示录屏。也可以考虑在 App 里内置一段 10 秒的示例录像（要用自己拍、所有人同意的画面）。
