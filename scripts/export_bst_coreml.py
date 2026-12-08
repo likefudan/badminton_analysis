@@ -23,6 +23,24 @@ from badminton import bst  # noqa: E402
 from badminton import strokes as ST  # noqa: E402
 
 
+def _allow_one_element_casts() -> None:
+    """coremltools 9.0 with recent torch: the traced shape arithmetic (b * n, ...) folds to constants of
+    shape (1,), and its int()/bool() conversion calls int(array) on them, which numpy refuses.
+    Take the single element instead; nothing else changes."""
+    from coremltools.converters.mil.frontend.torch import ops
+
+    orig = ops._cast
+
+    def cast(context, node, dtype, dtype_name):
+        x = ops._get_inputs(context, node, expected=1)[0]
+        if x.can_be_folded_to_const() and isinstance(x.val, np.ndarray) and x.val.size == 1:
+            context.add(ops.mb.const(val=dtype(x.val.reshape(-1)[0]), name=node.name), node.name)
+            return
+        orig(context, node, dtype, dtype_name)
+
+    ops._cast = cast
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--weights", default=str(ST.DEFAULT_WEIGHTS))
@@ -33,7 +51,8 @@ def main() -> int:
     import coremltools as ct
     import torch
 
-    model = bst.load_model(a.weights, n_class=ST.N_CLASSES_FULL)
+    _allow_one_element_casts()
+    model =bst.load_model(a.weights, n_class=ST.N_CLASSES_FULL)
 
     class WithSoftmax(torch.nn.Module):
         def __init__(self, m):
