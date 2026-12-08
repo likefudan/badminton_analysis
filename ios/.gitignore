@@ -1,0 +1,5 @@
+# Core ML models are copied from the Mac's model cache by scripts/copy_models.sh
+BadmintonAnalysis/Models/*.mlpackage
+xcuserdata/
+DerivedData/
+build/
