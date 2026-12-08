@@ -9,6 +9,7 @@ struct BadmintonAnalysisApp: App {
     @StateObject private var app = AppState()
     @StateObject private var store = VideoStore()
     @StateObject private var uploads = UploadManager.shared
+    @StateObject private var jobs = DeviceJobs.shared
     @AppStorage("uiStyle") private var style = "court"
 
     var body: some Scene {
@@ -19,6 +20,7 @@ struct BadmintonAnalysisApp: App {
                 .environmentObject(app)
                 .environmentObject(store)
                 .environmentObject(uploads)
+                .environmentObject(jobs)
         }
     }
 }
@@ -32,6 +34,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             Self.scheduleRefresh()
             let work = Task { await VideoStore.backgroundCheck(); task.setTaskCompleted(success: true) }
             task.expirationHandler = { work.cancel() }
+        }
+        // Recordings analysed on the phone: go on with a paused one while the phone charges.
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: DeviceJobs.laterTask, using: .main) { task in
+            MainActor.assumeIsolated { DeviceJobs.shared.runLater(task) }
         }
         // Reconnect to the background upload session (iOS may have relaunched us for its events).
         MainActor.assumeIsolated { UploadManager.shared.resume() }

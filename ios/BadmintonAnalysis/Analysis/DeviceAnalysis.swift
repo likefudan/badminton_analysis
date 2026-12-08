@@ -1,0 +1,507 @@
+import AnalysisKit
+import AVFoundation
+import CoreGraphics
+import CoreML
+import CoreVideo
+import Foundation
+import ImageIO
+import UIKit
+import UniformTypeIdentifiers
+
+/// The whole analysis of one recording on the phone, as the Mac node's `analyse` does it:
+///
+/// 1. court calibration (CourtAutoCalibration, the node's auto_calibrate_video);
+/// 2. TrackNet's background picture (median of 300 frames, shuttle.median_background);
+/// 3. one pass over the frames: detection + pose every 2nd frame (`analyze`), TrackNet on every frame
+///    (`shuttle`), both from the same decoded frame;
+/// 4. tracking, movement, positioning and the cards; the shuttle path; hits, stroke types (BST) and
+///    who won each rally (`strokes`, `points`); cover pictures.
+///
+/// Everything it has done is written to the job folder as it goes (Checkpoint, people.log,
+/// shuttle.log), so a run that is cut off goes on where it stopped instead of starting again.
+/// The result files are named like the Mac's (movement.json, positioning.near.png …).
+final class DeviceAnalysis {
+    struct Progress {
+        var step: DeviceStep
+        var fraction: Double      // of this step
+        var detail: String
+        var framesPerSecond: Double?
+        var etaSeconds: Double?    // whole job, when it can be guessed
+    }
+
+    let dir: URL          // the job's folder
+    let video: URL
+    let stem: String
+    let filename: String
+    let singles: Bool
+    private let lock = NSLock()
+    private var stopFlag = false
+    private var cp: Checkpoint
+    private var cpURL: URL { dir.appendingPathComponent("checkpoint.json") }
+    var resultsDir: URL { dir.appendingPathComponent("results", isDirectory: true) }
+    private var courtURL: URL { dir.appendingPathComponent("\(stem).court.json") }
+    private var courtPNG: URL { dir.appendingPathComponent("\(stem).court.png") }
+    private var backgroundURL: URL { dir.appendingPathComponent("background.rgb") }
+    private var peopleURL: URL { dir.appendingPathComponent("people.log") }
+    private var shuttleURL: URL { dir.appendingPathComponent("shuttle.log") }
+
+    init(dir: URL, video: URL, filename: String, singles: Bool) {
+        self.dir = dir
+        self.video = video
+        self.filename = filename
+        self.stem = (filename as NSString).deletingPathExtension
+        self.singles = singles
+        cp = Checkpoint.load(dir.appendingPathComponent("checkpoint.json")) ?? Checkpoint()
+    }
+
+    var checkpoint: Checkpoint { cp }
+
+    /// Ask the running analysis to stop at the next frame; it saves where it is and throws CancellationError.
+    func stop() { lock.lock(); stopFlag = true; lock.unlock() }
+    private var stopped: Bool { lock.lock(); defer { lock.unlock() }; return stopFlag }
+
+    private func save() { try? cp.save(cpURL) }
+
+    /// Runs (or goes on with) the analysis; returns the result files to upload.
+    func run(progress: @escaping (Progress) -> Void) async throws -> [URL] {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        cp.runs += 1
+        save()
+        if cp.stage == .calibrate {
+            let t0 = Date()
+            try await calibrate(progress)
+            cp.seconds["calibrate"] = Date().timeIntervalSince(t0)
+            cp.stage = .background
+            save()
+        }
+        let courtJSON = try Data(contentsOf: courtURL)
+        let calib = try CourtCalibration.load(json: courtJSON)
+        if cp.stage == .background {
+            let t0 = Date()
+            try await background(progress)
+            cp.seconds["background"] = Date().timeIntervalSince(t0)
+            cp.stage = .frames
+            save()
+        }
+        var state: FrameState?
+        if cp.stage == .frames {
+            state = try await frames(calib: calib, progress: progress)
+            cp.stage = .finish
+            save()
+        }
+        if cp.stage == .finish || cp.stage == .done {
+            let t0 = Date()
+            let files = try await finish(calib: calib, courtJSON: courtJSON, state: state, progress: progress)
+            cp.seconds["finish"] = Date().timeIntervalSince(t0)
+            cp.stage = .done
+            save()
+            return files
+        }
+        return []
+    }
+
+    // MARK: 1. court
+
+    private func calibrate(_ progress: @escaping (Progress) -> Void) async throws {
+        if FileManager.default.fileExists(atPath: courtURL.path) { return }
+        let cal = CourtAutoCalibration(video: video)
+        let watcher = Task { while !Task.isCancelled { if stopped { cal.cancel() }; try? await Task.sleep(for: .milliseconds(300)) } }
+        defer { watcher.cancel() }
+        let res = try await cal.run { text, f in progress(Progress(step: .calibrate, fraction: f, detail: text)) }
+        if let img = res.preview, let png = pngData(img) { try png.write(to: courtPNG) }
+        try res.courtJSON.write(to: courtURL)
+        cp.calibration = res.summary
+    }
+
+    // MARK: 2. TrackNet's background
+
+    private func background(_ progress: @escaping (Progress) -> Void) async throws {
+        if FileManager.default.fileExists(atPath: backgroundURL.path) { return }
+        let reader = try await FrameReader(url: video)
+        defer { reader.cancel() }
+        let n = reader.frameCountEstimate
+        let wanted = Set(RGBImage.medianFrames(frameCount: n))
+        var imgs: [RGBImage] = []
+        while let (i, sb) = try reader.nextSample() {
+            if stopped { throw CancellationError() }
+            if i % 60 == 0 { progress(Progress(step: .background, fraction: Double(i) / Double(max(n, 1)), detail: "读第 \(i)/\(n) 帧")) }
+            guard wanted.contains(i) else { continue }
+            let pb = try reader.upright(sb)
+            imgs.append(withPixels(pb) { RGBImage.modelInput($0) })
+        }
+        guard !imgs.isEmpty else { throw AnalysisError("读不出录像的画面") }
+        progress(Progress(step: .background, fraction: 0.97, detail: "算 \(imgs.count) 帧的中值"))
+        let med = RGBImage.median(imgs)
+        try Data(med.data).write(to: backgroundURL)
+    }
+
+    // MARK: 3. the frames
+
+    /// What the frame pass leaves in memory (when the same run goes on to step 4).
+    struct FrameState {
+        var people: PeopleAnalysis
+        var peaks: [[(Double, Double, Double)]]
+        var candidates: [[[Double]]]
+        var frames: Int
+        var fps: Double
+        var size: (Int, Int)
+    }
+
+    private func newPeople(calib: CourtCalibration, fps: Double, size: (Int, Int)) throws -> PeopleAnalysis {
+        var o = PeopleAnalysis.Options()
+        o.singles = singles
+        return try PeopleAnalysis(calib: calib, fps: fps, frameSize: size, options: o)
+    }
+
+    private func frames(calib: CourtCalibration, progress: @escaping (Progress) -> Void) async throws -> FrameState {
+        let probe = try await FrameReader(url: video)
+        let fps = probe.fps > 0 ? probe.fps : 30, size = (probe.width, probe.height), estimate = probe.frameCountEstimate
+        probe.cancel()
+        if calib.frameSize != size {
+            throw AnalysisError("球场标定的画面尺寸 \(calib.frameSize.0)x\(calib.frameSize.1) 和录像 \(size.0)x\(size.1) 不一致")
+        }
+        let keepCandidates = !ShuttleTracks.judgesCourts(calib)
+
+        // what an earlier run already did
+        let people = try newPeople(calib: calib, fps: fps, size: size)
+        var pr = LogReader(url: peopleURL, length: cp.peopleBytes)
+        _ = PeopleLog.replay(&pr, into: people)
+        var sr = LogReader(url: shuttleURL, length: cp.shuttleBytes)
+        var (peaks, candidates) = ShuttleLog.read(&sr)
+        if peaks.count != cp.merged { cp.merged = peaks.count }
+        // TrackNet merges 8 windows per frame: start 7 frames before the first frame still missing, and
+        // keep only the frames after the warm-up (those are exactly what an uncut run gives)
+        let restart = max(0, cp.merged - (ShuttleNet.seqLen - 1))
+        let start = min(restart, cp.decoded)
+        let peopleLog = try LogWriter(url: peopleURL, keep: cp.peopleBytes)
+        let shuttleLog = try LogWriter(url: shuttleURL, keep: cp.shuttleBytes)
+
+        let models = try PersonModels()
+        let tracknet = try TrackNetModel()
+        let bgData = try Data(contentsOf: backgroundURL)
+        let bgPlanes = TrackNetModel.planes(RGBImage(width: ShuttleNet.width, height: ShuttleNet.height, data: [UInt8](bgData)))
+        let reader = try await FrameReader(url: video, startS: start > 0 ? max(0, Double(start) / fps - 2) : 0)
+        defer { reader.cancel() }
+        let roi = people.roi, filter = people.boxFilter()
+
+        var window: [[Float]] = []
+        var pending: [[[Float]]] = []
+        let ensemble = WindowEnsemble()
+        var nextMerged = start
+        var seen = 0  // frames fed to TrackNet in this run
+        var last = start - 1
+        let skipBelow = cp.merged
+
+        func emit(_ merged: [Float]) throws {
+            let f = nextMerged
+            nextMerged += 1
+            guard f >= skipBelow else { return }
+            let hm = Heatmap(merged)
+            let p = hm.weakPeaks()
+            let c = keepCandidates ? hm.blobCandidates() : []
+            peaks.append(p)
+            candidates.append(c)
+            ShuttleLog.write(shuttleLog, peaks: p, candidates: keepCandidates ? c : nil)
+        }
+        func runPending() throws {
+            guard !pending.isEmpty else { return }
+            let out = try autoreleasepool { try tracknet.run(pending) }
+            pending.removeAll(keepingCapacity: true)
+            for w in out { try emit(ensemble.push(w)) }
+        }
+        func commit() throws {
+            cp.peopleBytes = try peopleLog.commit()
+            cp.shuttleBytes = try shuttleLog.commit()
+            cp.merged = peaks.count
+            save()
+        }
+
+        let t0 = Date()
+        let secondsBefore = cp.framesSeconds
+        var lastCommit = Date(), lastReport = Date.distantPast
+        var detMs = 0.0
+        var framesThisRun = 0
+        do {
+            while true {
+                if stopped { throw CancellationError() }
+                guard let (k, sb) = try reader.nextSample() else { break }
+                let pts = CMSampleBufferGetPresentationTimeStamp(sb).seconds
+                let i: Int
+                if start == 0 {
+                    i = k
+                    if k == 0 { cp.firstPTS = pts }
+                } else {
+                    i = Int(((pts - (cp.firstPTS ?? 0)) * fps).rounded())
+                    if i < start { continue }
+                }
+                let pb = try reader.upright(sb)
+                try withPixels(pb) { img in
+                    // TrackNet: every frame
+                    window.append(TrackNetModel.planes(RGBImage.modelInput(img)))
+                    if window.count > ShuttleNet.seqLen { window.removeFirst() }
+                    seen += 1
+                    if window.count == ShuttleNet.seqLen {
+                        pending.append([bgPlanes] + window)
+                        if pending.count == tracknet.batch { try runPending() }
+                    }
+                    // people: every 2nd frame, unless an earlier run did this frame
+                    if i >= cp.decoded {
+                        if people.shouldProcess(frameIndex: i) {
+                            let d0 = now()
+                            let pose = try autoreleasepool { try models(img, roi: roi, filter: filter) }
+                            detMs += now() - d0
+                            people.add(frameIndex: i, pose: pose, image: img)
+                            PeopleLog.write(peopleLog, frame: i, pose: pose, appearance: people.lastAppearance)
+                        }
+                        cp.decoded = i + 1
+                    }
+                }
+                last = i
+                framesThisRun += 1
+                if Date().timeIntervalSince(lastCommit) > 15 {
+                    cp.framesSeconds = secondsBefore + Date().timeIntervalSince(t0)
+                    try commit()
+                    lastCommit = Date()
+                }
+                if Date().timeIntervalSince(lastReport) > 1 {
+                    lastReport = Date()
+                    let el = Date().timeIntervalSince(t0)
+                    let rate = el > 5 ? Double(framesThisRun) / el : nil
+                    let left = rate.map { Double(max(0, estimate - i)) / $0 }
+                    progress(Progress(step: .frames, fraction: Double(i + 1) / Double(max(estimate, 1)),
+                                      detail: "第 \(i + 1)/\(estimate) 帧" + (rate.map { String(format: " · %.1f 帧/秒", $0) } ?? "")
+                                          + (cp.runs > 1 ? "（接着上次）" : ""),
+                                      framesPerSecond: rate, etaSeconds: left.map { $0 + 60 }))
+                }
+                if ProcessInfo.processInfo.thermalState == .critical {  // too hot: let it cool rather than be throttled hard
+                    try await Task.sleep(for: .seconds(5))
+                }
+            }
+        } catch {
+            cp.framesSeconds = secondsBefore + Date().timeIntervalSince(t0)
+            try? commit()  // keep what was done; the next run goes on from here
+            throw error
+        }
+        let total = last + 1
+        // the end: a video shorter than one window is padded with its last frame, then the open windows
+        if seen > 0 && seen < ShuttleNet.seqLen && start == 0 {
+            while window.count < ShuttleNet.seqLen { window.append(window[window.count - 1]) }
+            pending.append([bgPlanes] + window)
+        }
+        try runPending()
+        let rest = ensemble.flush()
+        for m in (seen < ShuttleNet.seqLen && start == 0 ? Array(rest.prefix(max(0, seen - 1))) : rest) { try emit(m) }
+        if peaks.count > total { peaks.removeLast(peaks.count - total); candidates.removeLast(max(0, candidates.count - total)) }
+        cp.totalFrames = total
+        cp.framesSeconds = secondsBefore + Date().timeIntervalSince(t0)
+        try commit()
+        return FrameState(people: people, peaks: peaks, candidates: candidates, frames: total, fps: fps, size: size)
+    }
+
+    // MARK: 4. statistics, shuttle path, strokes, pictures
+
+    private func finish(calib: CourtCalibration, courtJSON: Data, state given: FrameState?,
+                        progress: @escaping (Progress) -> Void) async throws -> [URL] {
+        var st = given
+        if st == nil {  // a new run: read the logs back
+            progress(Progress(step: .people, fraction: 0, detail: "读回上次的结果"))
+            let probe = try await FrameReader(url: video)
+            let fps = probe.fps > 0 ? probe.fps : 30, size = (probe.width, probe.height)
+            probe.cancel()
+            let people = try newPeople(calib: calib, fps: fps, size: size)
+            var pr = LogReader(url: peopleURL, length: cp.peopleBytes)
+            _ = PeopleLog.replay(&pr, into: people)
+            var sr = LogReader(url: shuttleURL, length: cp.shuttleBytes)
+            let (p, c) = ShuttleLog.read(&sr)
+            st = FrameState(people: people, peaks: p, candidates: c, frames: cp.totalFrames ?? p.count, fps: fps, size: size)
+        }
+        guard let st else { throw AnalysisError("没有逐帧分析的结果") }
+        guard st.people.skeleton.count > 0 else { throw AnalysisError("录像里没有找到球员") }
+        let fm = FileManager.default
+        try? fm.removeItem(at: resultsDir)
+        try fm.createDirectory(at: resultsDir, withIntermediateDirectories: true)
+        var files: [String: Data] = [:]
+        let fps = st.fps, n = st.frames
+
+        // people: tracking, movement, positioning, cards
+        progress(Progress(step: .people, fraction: 0.1, detail: "跟踪球员、算跑动和站位"))
+        let result = st.people.finish(names: [:])
+        files.merge(PeopleAnalysis.files(result, stem: stem, video: filename, court: "\(stem).court.json")) { a, _ in a }
+        progress(Progress(step: .people, fraction: 0.6, detail: "画跑动和站位卡片"))
+        for (name, png) in Cards.render(result, stem: stem) { files[name] = png }
+        files["\(stem).court.json"] = courtJSON
+
+        // shuttle path
+        progress(Progress(step: .shuttle, fraction: 0.1, detail: "从每帧的候选点连出球路"))
+        let data = st.people.skeleton
+        let rows: [ShuttleRow], measured: [Bool]
+        if ShuttleTracks.judgesCourts(calib) {
+            let hands = ShuttleTracks.hands(data, calib: calib, frames: n)
+            (rows, measured) = ShuttleTracks.rowsFromPeaks(st.peaks, frameSize: st.size, calib: calib, fps: fps, frameStep: 1,
+                                                           frames: n, hands: hands)
+        } else {
+            let cands = st.candidates.map { $0.map { ShuttleCandidate($0[0], $0[1], $0[2]) } }
+            (rows, measured) = ShuttlePath.rowsFromCandidates(cands, frameSize: st.size, calib: calib, fps: fps, frames: n)
+        }
+        files["\(stem).shuttle.csv"] = Data(ShuttleCSV.write(rows, measured: measured).utf8)
+        let seenShare = rows.isEmpty ? 0 : Double(rows.filter { $0.visible != 0 }.count) / Double(rows.count)
+
+        // hits, stroke types, points
+        var strokeNote = ""
+        let perSide = result.playersPerSide
+        progress(Progress(step: .strokes, fraction: 0.1, detail: "找击球"))
+        let (hits, ctx) = Hits.run(rows: rows, measured: measured, data: data, court: calib, playersPerSide: perSide)
+        let shuttle = ShuttleCSV.positions(rows, frames: (data.frame.last ?? 0) + 1)
+        if let bst = BSTModel() {
+            let prep = Strokes.prepare(data, ctx.tracking, hits: hits.map { Strokes.HitIn(frame: $0.frame, playerID: $0.playerID, side: $0.side) },
+                                       shuttle: shuttle, calib: calib, fps: fps)
+            var probs: [[Double]] = []
+            for (k, clip) in prep.clips.enumerated() {
+                if stopped { throw CancellationError() }
+                if k % 20 == 0 { progress(Progress(step: .strokes, fraction: 0.2 + 0.7 * Double(k) / Double(max(1, prep.clips.count)), detail: "认第 \(k + 1)/\(prep.clips.count) 拍的类型")) }
+                probs.append(try bst.probs(clip))
+            }
+            let strokes = Strokes.classify(prep, probs: probs, data: data, fps: fps)
+            let doc = Strokes.json(strokes, fps: fps, video: filename, weights: ["bst_CG_AP_JnB_bone.pt"])
+            files["\(stem).strokes.json"] = Data(doc.serialized(indent: 1).utf8)
+            strokeNote = "\(strokes.count) 拍"
+            progress(Progress(step: .points, fraction: 0.3, detail: "判断每个回合谁得分"))
+            let tracking = PlayerTracker.track(data, calib: calib, playersPerSide: perSide)
+            let pts = Points.run(strokes: doc["strokes"]?.array ?? [], fps: fps, shuttle: shuttle, data: data, tracking: tracking,
+                                 court: calib, playersPerSide: perSide, video: filename)
+            files["\(stem).points.json"] = Data(pts.serialized(indent: 1).utf8)
+        } else {
+            strokeNote = "App 里没有击球类型模型，跳过"
+        }
+
+        // pictures: cover (list), frame (the web's analysis-region editor), court, numbered players
+        progress(Progress(step: .pictures, fraction: 0.2, detail: "封面和球员编号图"))
+        let duration = Double(n) / fps
+        if let img = try? await Self.frameImage(video, at: duration * 0.1) {
+            if let j = jpeg(img, width: 640) { files["cover.jpg"] = j }
+            if let j = jpeg(img, width: 1280) { files["frame.jpg"] = j }
+        }
+        if let d = try? Data(contentsOf: courtPNG), let src = CGImageSourceCreateWithData(d as CFData, nil),
+           let img = CGImageSourceCreateImageAtIndex(src, 0, nil), let j = jpeg(img, width: 1280) {
+            files["court.jpg"] = j
+        }
+        if let pic = try? await playersPicture(result.tracking, data: data, fps: fps), let j = jpeg(pic, width: 1280) {
+            files["players.jpg"] = j
+        }
+
+        // timing note for the 处理 tab and for comparing with the Mac
+        var lines = ["设备：\(deviceName())，\(st.size.0)x\(st.size.1)，\(String(format: "%.2f", fps)) 帧/秒，\(n) 帧（\(Fmt.clock(duration))）"]
+        if let c = cp.calibration { lines.append("球场标定：\(c)") }
+        lines.append(String(format: "逐帧分析 %.1f 分钟（%.2f 倍录像时长）", cp.framesSeconds / 60, cp.framesSeconds / max(duration, 1)))
+        if cp.runs > 1 { lines.append("中途停过 \(cp.runs - 1) 次，接着上次分析") }
+        lines.append(String(format: "%.1f%% 的帧里有球；击球：%@", seenShare * 100, strokeNote))
+        files["\(stem).device_timing.txt"] = Data(lines.joined(separator: "\n").utf8)
+
+        var out: [URL] = []
+        for (name, d) in files.sorted(by: { $0.key < $1.key }) {
+            let u = resultsDir.appendingPathComponent(name)
+            try d.write(to: u)
+            out.append(u)
+        }
+        progress(Progress(step: .pictures, fraction: 1, detail: "\(out.count) 个结果文件"))
+        return out
+    }
+
+    /// The numbered players (`badminton label`): the frame where most players are seen, a yellow
+    /// box and the number over each.
+    private func playersPicture(_ tracking: Tracking, data: SkeletonData, fps: Double) async throws -> CGImage? {
+        guard !tracking.tracks.isEmpty, !tracking.frame.isEmpty else { return nil }
+        var best = 0, bestN = -1
+        for i in tracking.frame.indices {
+            let n = tracking.tracks.filter { i < $0.seen.count && $0.seen[i] }.count
+            if n > bestN { bestN = n; best = i }
+        }
+        let frameNo = tracking.frame[best]
+        guard let img = try await Self.frameImage(video, at: Double(frameNo) / fps) else { return nil }
+        let w = img.width, h = img.height
+        let scale = CGFloat(h) / 1080
+        let r = UIGraphicsImageRenderer(size: CGSize(width: w, height: h), format: { let f = UIGraphicsImageRendererFormat(); f.scale = 1; return f }())
+        let ui = r.image { ctx in
+            UIImage(cgImage: img).draw(in: CGRect(x: 0, y: 0, width: w, height: h))
+            let yellow = UIColor(red: 1, green: 1, blue: 0, alpha: 1)
+            for t in tracking.tracks {
+                guard best < t.detIndex.count, t.detIndex[best] >= 0, best < data.bbox.count else { continue }
+                let b = data.bbox[best][t.detIndex[best]]
+                guard b[0].isFinite else { continue }
+                let rect = CGRect(x: b[0], y: b[1], width: b[2] - b[0], height: b[3] - b[1])
+                ctx.cgContext.setStrokeColor(yellow.cgColor)
+                ctx.cgContext.setLineWidth(max(1, 2 * scale))
+                ctx.cgContext.stroke(rect)
+                let label = "\(t.id)" as NSString
+                let font = UIFont.systemFont(ofSize: 44 * scale, weight: .heavy)
+                let at = CGPoint(x: rect.minX, y: max(4, rect.minY - 54 * scale))
+                label.draw(at: at, withAttributes: [.font: font, .foregroundColor: UIColor.black, .strokeColor: UIColor.black, .strokeWidth: 12])
+                label.draw(at: at, withAttributes: [.font: font, .foregroundColor: yellow])
+            }
+        }
+        return ui.cgImage
+    }
+
+    /// One frame of the recording (upright, SDR) as a picture.
+    static func frameImage(_ video: URL, at t: Double) async throws -> CGImage? {
+        let reader = try await FrameReader(url: video, startS: max(0, t))
+        defer { reader.cancel() }
+        guard let (_, sb) = try reader.nextSample() else { return nil }
+        let pb = try reader.upright(sb)
+        CVPixelBufferLockBaseAddress(pb, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+        let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb), bpr = CVPixelBufferGetBytesPerRow(pb)
+        guard let base = CVPixelBufferGetBaseAddress(pb),
+              let ctx = CGContext(data: base, width: w, height: h, bitsPerComponent: 8, bytesPerRow: bpr,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        else { return nil }
+        return ctx.makeImage()
+    }
+}
+
+/// The steps the app shows (and sends to the website as the job's progress, like the Mac node's).
+enum DeviceStep: String, CaseIterable, Codable {
+    case calibrate, background, frames, people, shuttle, strokes, points, pictures, upload
+
+    var label: String {
+        switch self {
+        case .calibrate: return "标定球场"
+        case .background: return "准备找球"
+        case .frames: return "逐帧找人和球"
+        case .people: return "跑动和站位"
+        case .shuttle: return "球的轨迹"
+        case .strokes: return "击球和类型"
+        case .points: return "回合得失分"
+        case .pictures: return "封面和卡片"
+        case .upload: return "上传结果"
+        }
+    }
+}
+
+/// Calls `body` with the frame's pixels (BGRA), locked for reading.
+func withPixels<T>(_ pb: CVPixelBuffer, _ body: (PixelImage) throws -> T) rethrows -> T {
+    CVPixelBufferLockBaseAddress(pb, .readOnly)
+    defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+    let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb), bpr = CVPixelBufferGetBytesPerRow(pb)
+    let base = CVPixelBufferGetBaseAddress(pb)!.assumingMemoryBound(to: UInt8.self)
+    return try body(PixelImage(width: w, height: h, bytesPerRow: bpr, order: .bgra, data: UnsafeBufferPointer(start: base, count: bpr * h)))
+}
+
+/// JPEG of a picture, scaled to `width` (never up), quality 0.82.
+func jpeg(_ img: CGImage, width: Int) -> Data? {
+    var pic = img
+    if img.width > width {
+        let h = Int((Double(img.height) * Double(width) / Double(img.width)).rounded())
+        guard let ctx = CGContext(data: nil, width: width, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.draw(img, in: CGRect(x: 0, y: 0, width: width, height: h))
+        guard let s = ctx.makeImage() else { return nil }
+        pic = s
+    }
+    let data = NSMutableData()
+    guard let dst = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+    CGImageDestinationAddImage(dst, pic, [kCGImageDestinationLossyCompressionQuality: 0.82] as CFDictionary)
+    return CGImageDestinationFinalize(dst) ? data as Data : nil
+}

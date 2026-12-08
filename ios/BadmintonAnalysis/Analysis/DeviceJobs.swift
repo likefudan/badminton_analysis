@@ -1,0 +1,515 @@
+import BackgroundTasks
+import Foundation
+import ImageIO
+import UIKit
+
+/// Recordings analysed on this phone (DeviceAnalysis), one after the other, then uploaded to the
+/// website as a 「手机分析」 video (cloud/README.md 「iPhone App 接口」):
+/// `POST /videos {source: "device"}` when the analysis starts (the list on the website and in the
+/// app shows it with its progress), the result files with `PUT /videos/{id}/results/<name>`, then
+/// `POST /videos/{id}/device-status {status: "done"}`.
+///
+/// Running in the background, as far as iOS allows it:
+/// * iOS 26+: every run is a continued processing task (BGContinuedProcessingTask), so it goes on
+///   when the user leaves the app or locks the phone, with iOS's own progress notice; iOS may still
+///   end it (then it is paused);
+/// * a paused job goes on by itself when the app is opened again, or overnight while the phone is
+///   charging (BGProcessingTask with external power);
+/// * nothing is lost when a run is cut off: DeviceAnalysis keeps a checkpoint every 15 s.
+@MainActor
+final class DeviceJobs: ObservableObject {
+    static let shared = DeviceJobs()
+    static let laterTask = "dev.llmat.badmintonanalysis.analyze-later"
+    static let continuedPrefix = "dev.llmat.badmintonanalysis.analyze."
+
+    struct Job: Codable, Identifiable, Equatable {
+        enum State: String, Codable { case queued, running, paused, uploading, done, failed }
+        var id: String
+        var order: Double
+        var filename: String
+        var title: String
+        var mode: String
+        var size: Int
+        var meta: [String: Double]
+        var source: String          // the copy of the original in the job's folder
+        var videoId: String?
+        var state: State = .queued
+        var step: DeviceStep = .calibrate
+        var fraction = 0.0          // of the current step
+        var detail = ""
+        var note: String?           // why it is paused, or what happened
+        var error: String?
+        var etaSeconds: Double?
+        var steps: [String: String] = [:]      // step -> done | running | pending | skipped | failed
+        var stepSeconds: [String: Double] = [:]
+        var stepDetail: [String: String] = [:]
+        var created = Date()
+        var started: Date?
+        var finished: Date?
+        var uploaded: [String] = []
+
+        var active: Bool { state == .queued || state == .running || state == .paused || state == .uploading }
+        var displayTitle: String { title.isEmpty ? filename : title }
+        var singles: Bool { mode != "doubles" }
+
+        /// Whole job 0…1 (the frame pass is most of the time).
+        var overall: Double {
+            let weight: [DeviceStep: Double] = [.calibrate: 0.03, .background: 0.07, .frames: 0.78, .people: 0.02, .shuttle: 0.02,
+                                                .strokes: 0.03, .points: 0.01, .pictures: 0.02, .upload: 0.02]
+            if state == .done { return 1 }
+            var p = 0.0
+            for s in DeviceStep.allCases {
+                if s == step { p += (weight[s] ?? 0) * min(1, max(0, fraction)); break }
+                p += weight[s] ?? 0
+            }
+            return min(1, p)
+        }
+    }
+
+    @Published private(set) var items: [Job] = []
+    private var analysis: DeviceAnalysis?
+    private var runningId: String?
+    private var lastServerReport = Date.distantPast
+    private var continued: AnyObject?         // BGContinuedProcessingTask (iOS 26+)
+    private var laterBG: BGTask?
+    private var appActive = true
+    private let api = APIClient.shared
+    private let fm = FileManager.default
+
+    private var root: URL {
+        let u = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("device-analysis", isDirectory: true)
+        try? fm.createDirectory(at: u, withIntermediateDirectories: true)
+        return u
+    }
+    private var stateFile: URL { root.appendingPathComponent("jobs.json") }
+    func dir(_ job: Job) -> URL { root.appendingPathComponent(job.id, isDirectory: true) }
+
+    init() {
+        if let d = try? Data(contentsOf: stateFile), let list = try? JSONDecoder().decode([Job].self, from: d) { items = list }
+        for i in items.indices where items[i].state == .running {  // the app was closed in the middle
+            items[i].state = .paused
+            items[i].note = "App 关掉时停在这里，接着分析"
+        }
+        save()
+    }
+
+    /// The app has every model the analysis needs (copy_models.sh was run before building).
+    static var modelsPresent: Bool {
+        let all = ModelCatalog.all()
+        return all.contains { $0.kind == .detector && $0.size == "m" } && all.contains { $0.kind == .pose && $0.size == "m" }
+            && all.contains { $0.kind == .trackNet }
+    }
+
+    var hasActive: Bool { items.contains { $0.active } }
+
+    // MARK: adding
+
+    /// Takes the picked clips (temporary copies; moved into the jobs' folders) and starts on the first.
+    func add(_ clips: [UploadManager.Picked], mode: String) async {
+        UploadManager.shared.requestNotificationPermission()
+        let base = Date().timeIntervalSince1970
+        for (k, clip) in clips.enumerated() {
+            let size = (try? fm.attributesOfItem(atPath: clip.url.path)[.size] as? Int) ?? 0
+            let id = UUID().uuidString
+            let ext = (clip.filename as NSString).pathExtension.isEmpty ? "mov" : (clip.filename as NSString).pathExtension
+            var job = Job(id: id, order: base + Double(k) / 1000, filename: clip.filename, title: clip.title, mode: mode, size: size,
+                          meta: [:], source: "source.\(ext)")
+            do {
+                try fm.createDirectory(at: dir(job), withIntermediateDirectories: true)
+                try fm.moveItem(at: clip.url, to: dir(job).appendingPathComponent(job.source))
+            } catch {
+                job.state = .failed
+                job.error = "拷不进 App：\(error.localizedDescription)"
+            }
+            job.meta = await UploadManager.probe(dir(job).appendingPathComponent(job.source))
+            for s in DeviceStep.allCases { job.steps[s.rawValue] = "pending" }
+            items.append(job)
+            save()
+        }
+        for job in items where job.videoId == nil && job.active { await createVideo(job.id) }
+        pump()
+    }
+
+    /// The website's record of the video (shown in the lists while the phone works on it). Best effort:
+    /// without network it is made at upload time.
+    private func createVideo(_ id: String) async {
+        guard let job = items.first(where: { $0.id == id }), job.videoId == nil else { return }
+        do {
+            let v = try await api.get(Video.self, "/videos", method: "POST", json: [
+                "source": "device", "filename": job.filename, "size": job.size,
+                "contentType": UploadManager.contentType(job.filename), "title": job.title,
+                "meta": job.meta.merging(["fromApp": 1, "onDevice": 1]) { a, _ in a },
+                "options": ["mode": job.mode], "device": UIDevice.current.name.isEmpty ? "iPhone" : UIDevice.current.name,
+            ] as [String: Any])
+            update(id) { $0.videoId = v.id }
+            await reportServer(force: true)
+        } catch {
+            update(id) { $0.note = "还没在网站上建好记录（\(error.localizedDescription)），传结果时再建" }
+        }
+    }
+
+    // MARK: running
+
+    /// Starts the next job when nothing runs. Jobs run one at a time, in the order they were added.
+    func pump() {
+        guard runningId == nil, APIClient.shared.token != nil else { return }
+        guard let job = items.sorted(by: { $0.order < $1.order }).first(where: { $0.state == .queued || $0.state == .paused || $0.state == .uploading }) else {
+            finishBackground(success: true)
+            return
+        }
+        if job.state == .uploading { Task { await upload(job.id) }; return }
+        run(job)
+    }
+
+    private func run(_ job: Job) {
+        let a = DeviceAnalysis(dir: dir(job), video: dir(job).appendingPathComponent(job.source), filename: job.filename, singles: job.singles)
+        analysis = a
+        runningId = job.id
+        update(job.id) {
+            $0.state = .running
+            $0.error = nil
+            if $0.started == nil { $0.started = Date() }
+        }
+        UIApplication.shared.isIdleTimerDisabled = appActive
+        beginContinued(job)
+        let id = job.id
+        Task.detached(priority: .userInitiated) { [weak self] in
+            do {
+                let files = try await a.run { p in Task { @MainActor in self?.progress(id, p) } }
+                await self?.analysed(id, files: files)
+            } catch is CancellationError {
+                await self?.stopped(id)
+            } catch {
+                await self?.failed(id, error.localizedDescription)
+            }
+        }
+    }
+
+    private func progress(_ id: String, _ p: DeviceAnalysis.Progress) {
+        update(id, persist: Date().timeIntervalSince(lastSave) > 5) { j in
+            if j.step != p.step {
+                j.steps[j.step.rawValue] = "done"
+                if let s = j.started { j.stepSeconds[j.step.rawValue] = Date().timeIntervalSince(s) - j.stepSeconds.values.reduce(0, +) }
+            }
+            for s in DeviceStep.allCases {
+                if s == p.step { break }
+                if j.steps[s.rawValue] == "pending" || j.steps[s.rawValue] == "running" { j.steps[s.rawValue] = "done" }
+            }
+            j.step = p.step
+            j.steps[p.step.rawValue] = "running"
+            j.fraction = p.fraction
+            j.detail = p.detail
+            j.stepDetail[p.step.rawValue] = p.detail
+            if let e = p.etaSeconds { j.etaSeconds = e }
+            j.note = nil
+        }
+        updateContinued()
+        if Date().timeIntervalSince(lastServerReport) > 20 { Task { await reportServer() } }
+    }
+
+    private func analysed(_ id: String, files: [URL]) async {
+        update(id) {
+            for s in DeviceStep.allCases where s != .upload { if $0.steps[s.rawValue] != "skipped" { $0.steps[s.rawValue] = "done" } }
+            $0.state = .uploading
+            $0.step = .upload
+            $0.fraction = 0
+            $0.detail = "准备上传 \(files.count) 个文件"
+        }
+        analysis = nil
+        await upload(id)
+    }
+
+    private func stopped(_ id: String) {
+        analysis = nil
+        runningId = nil
+        UIApplication.shared.isIdleTimerDisabled = false
+        update(id) { if $0.state == .running { $0.state = .paused } }
+        if let job = items.first(where: { $0.id == id }), let vid = job.videoId {
+            let stage = "手机上暂停在「\(job.step.label)」，打开 App 会接着分析"
+            Task { _ = try? await api.data("/videos/\(vid)/device-status", method: "POST", json: ["status": "processing", "stage": stage]) }
+        }
+        finishBackground(success: false)
+        // paused by the user: stays paused; stopped by iOS: goes on when the app is opened again
+        if pausedByUser.remove(id) == nil && appActive { pump() }
+    }
+
+    private func failed(_ id: String, _ message: String) async {
+        analysis = nil
+        runningId = nil
+        UIApplication.shared.isIdleTimerDisabled = false
+        update(id) {
+            $0.state = .failed
+            $0.error = message
+            $0.steps[$0.step.rawValue] = "failed"
+        }
+        if let job = items.first(where: { $0.id == id }) {
+            UploadManager.shared.notify(title: "手机分析失败", body: "\(job.displayTitle)：\(message)")
+            if let vid = job.videoId {
+                _ = try? await api.data("/videos/\(vid)/device-status", method: "POST", json: ["status": "failed", "error": message])
+            }
+        }
+        finishBackground(success: false)
+        pump()
+    }
+
+    // MARK: upload
+
+    /// Name on the website: the Mac's (stem stripped), pictures as JPEG.
+    private func webName(_ file: URL, stem: String) -> String {
+        var name = file.lastPathComponent
+        if name.hasPrefix(stem + ".") { name = String(name.dropFirst(stem.count + 1)) }
+        return name.replacingOccurrences(of: "[^A-Za-z0-9._-]", with: "_", options: .regularExpression)
+    }
+
+    private func upload(_ id: String) async {
+        guard var job = items.first(where: { $0.id == id }) else { return }
+        runningId = id
+        defer { if runningId == id { runningId = nil } }
+        if job.videoId == nil { await createVideo(id); job = items.first(where: { $0.id == id }) ?? job }
+        guard let vid = job.videoId else {
+            update(id) { $0.note = "没有网络，等有网时再传（打开 App 会自动重试）" }
+            finishBackground(success: false)
+            return
+        }
+        let stem = (job.filename as NSString).deletingPathExtension
+        let results = dir(job).appendingPathComponent("results", isDirectory: true)
+        let files = ((try? fm.contentsOfDirectory(at: results, includingPropertiesForKeys: nil)) ?? [])
+            .filter { !$0.lastPathComponent.hasSuffix(".device_timing.txt") }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        do {
+            for (k, f) in files.enumerated() {
+                var name = webName(f, stem: stem)
+                if job.uploaded.contains(name) { continue }
+                var body = try Data(contentsOf: f)
+                if name.hasSuffix(".png"), let src = CGImageSourceCreateWithData(body as CFData, nil),
+                   let img = CGImageSourceCreateImageAtIndex(src, 0, nil), let j = jpeg(img, width: 2400) {
+                    body = j
+                    name = String(name.dropLast(4)) + ".jpg"
+                }
+                update(id) { $0.fraction = Double(k) / Double(max(1, files.count)); $0.detail = "第 \(k + 1)/\(files.count) 个：\(name)" }
+                var r = api.request("/videos/\(vid)/results/\(name)", method: "PUT")
+                r.httpBody = body
+                r.setValue(Self.mime(name), forHTTPHeaderField: "Content-Type")
+                r.timeoutInterval = 300
+                _ = try await withRetry { try await self.api.send(r) }
+                let sent = name
+                update(id) { $0.uploaded.append(sent) }
+                job = items.first(where: { $0.id == id }) ?? job
+            }
+            update(id) { $0.detail = "告诉网站分析完了" }
+            _ = try await withRetry { try await self.api.data("/videos/\(vid)/device-status", method: "POST", json: ["status": "done"]) }
+        } catch {
+            update(id) { $0.note = "上传没成功（\(error.localizedDescription)），打开 App 会接着传" }
+            finishBackground(success: false)
+            return
+        }
+        update(id) {
+            $0.state = .done
+            $0.finished = Date()
+            $0.steps[DeviceStep.upload.rawValue] = "done"
+            $0.fraction = 1
+            $0.detail = "\(files.count) 个结果文件已上传"
+            $0.note = nil
+        }
+        // the copy of the recording and the working files are big: keep only the results
+        let d = dir(job)
+        for name in [job.source, "people.log", "shuttle.log", "background.rgb"] { try? fm.removeItem(at: d.appendingPathComponent(name)) }
+        UploadManager.shared.notify(title: "手机分析完成", body: "\(job.displayTitle) 的分析结果出来了")
+        runningId = nil
+        pump()
+    }
+
+    private func withRetry<T>(_ body: @escaping () async throws -> T) async throws -> T {
+        var wait = 2.0
+        for attempt in 0..<5 {
+            do { return try await body() } catch let e as APIError where e.status == 0 || e.status >= 500 {
+                if attempt == 4 { throw e }
+                try await Task.sleep(for: .seconds(wait))
+                wait *= 2
+            }
+        }
+        throw APIError(status: 0, message: "上传失败")
+    }
+
+    static func mime(_ name: String) -> String {
+        switch (name as NSString).pathExtension.lowercased() {
+        case "json": return "application/json"
+        case "jpg", "jpeg": return "image/jpeg"
+        case "png": return "image/png"
+        case "csv": return "text/csv"
+        case "mp4": return "video/mp4"
+        default: return "application/octet-stream"
+        }
+    }
+
+    /// The job's progress for the website (same shape as the Mac node's: steps with status, percent, detail).
+    private func reportServer(force: Bool = false) async {
+        guard let id = runningId, let job = items.first(where: { $0.id == id }), let vid = job.videoId, job.state == .running else { return }
+        if !force && Date().timeIntervalSince(lastServerReport) < 20 { return }
+        lastServerReport = Date()
+        let steps: [[String: Any]] = DeviceStep.allCases.map { s in
+            var d: [String: Any] = ["label": s.label, "status": job.steps[s.rawValue] ?? "pending"]
+            if s == job.step { d["percent"] = (job.fraction * 100).rounded() }
+            if let t = job.stepDetail[s.rawValue] { d["detail"] = t }
+            return d
+        }
+        var progress: [String: Any] = ["steps": steps, "videoSeconds": job.meta["duration"] ?? 0]
+        if let s = job.started { progress["elapsedSeconds"] = Date().timeIntervalSince(s).rounded() }
+        if let e = job.etaSeconds { progress["etaSeconds"] = e.rounded() }
+        _ = try? await api.data("/videos/\(vid)/device-status", method: "POST",
+                                json: ["status": "processing", "stage": "手机上：" + job.step.label, "progress": progress])
+    }
+
+    // MARK: user actions
+
+    private var pausedByUser: Set<String> = []
+
+    func pause(_ id: String) {
+        guard runningId == id, let a = analysis else { return }
+        pausedByUser.insert(id)
+        update(id) { $0.note = "已暂停" }
+        a.stop()
+    }
+
+    func resume(_ id: String) {
+        update(id) { if $0.state == .paused || $0.state == .failed { $0.state = .queued; $0.error = nil; $0.note = nil } }
+        pump()
+    }
+
+    /// Stop and forget a job; its record on the website is deleted too (nothing was uploaded yet) or kept (done).
+    func remove(_ id: String) async {
+        guard let job = items.first(where: { $0.id == id }) else { return }
+        if runningId == id { pausedByUser.insert(id); analysis?.stop(); try? await Task.sleep(for: .milliseconds(500)) }
+        if job.state != .done, let vid = job.videoId { _ = try? await api.data("/videos/\(vid)", method: "DELETE") }
+        try? fm.removeItem(at: dir(job))
+        items.removeAll { $0.id == id }
+        save()
+        pump()
+    }
+
+    func clearFinished() {
+        for job in items where job.state == .done { try? fm.removeItem(at: dir(job)) }
+        items.removeAll { $0.state == .done }
+        save()
+    }
+
+    /// 「交给 Mac」: stop here and upload the original to the Mac queue instead (the normal upload).
+    func sendToMac(_ id: String) async {
+        guard let job = items.first(where: { $0.id == id }) else { return }
+        let src = dir(job).appendingPathComponent(job.source)
+        guard fm.fileExists(atPath: src.path) else { return }
+        if runningId == id { pausedByUser.insert(id); analysis?.stop(); try? await Task.sleep(for: .milliseconds(800)) }
+        let tmp = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try? fm.createDirectory(at: tmp, withIntermediateDirectories: true)
+        let moved = tmp.appendingPathComponent(job.filename)
+        do { try fm.moveItem(at: src, to: moved) } catch { update(id) { $0.error = "拷不出原片：\(error.localizedDescription)" }; return }
+        if let vid = job.videoId { _ = try? await api.data("/videos/\(vid)", method: "DELETE") }
+        try? fm.removeItem(at: dir(job))
+        items.removeAll { $0.id == id }
+        save()
+        await UploadManager.shared.add([.init(url: moved, filename: job.filename, title: job.title)], mode: job.mode)
+        pump()
+    }
+
+    // MARK: app state and background time
+
+    func appBecameActive() {
+        appActive = true
+        if runningId != nil { UIApplication.shared.isIdleTimerDisabled = true }
+        pump()
+    }
+
+    func appWentToBackground() {
+        appActive = false
+        UIApplication.shared.isIdleTimerDisabled = false
+        if items.contains(where: { $0.active }) { Self.scheduleLater() }
+    }
+
+    /// While the phone charges (usually overnight), iOS may give the app time to go on with paused jobs.
+    static func scheduleLater() {
+        let r = BGProcessingTaskRequest(identifier: laterTask)
+        r.requiresExternalPower = true
+        r.requiresNetworkConnectivity = false
+        r.earliestBeginDate = Date(timeIntervalSinceNow: 60)
+        try? BGTaskScheduler.shared.submit(r)
+    }
+
+    /// The BGProcessingTask handler (registered at launch).
+    func runLater(_ task: BGTask) {
+        laterBG = task
+        task.expirationHandler = { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                if let id = self.runningId { self.update(id) { $0.note = "充电时的后台时间用完了，下次接着分析" } }
+                self.analysis?.stop()
+                Self.scheduleLater()
+            }
+        }
+        pump()
+        if runningId == nil { finishBackground(success: true) }
+    }
+
+    private func finishBackground(success: Bool) {
+        if let t = laterBG {
+            laterBG = nil
+            if items.contains(where: { $0.active }) { Self.scheduleLater() }
+            t.setTaskCompleted(success: success)
+        }
+        if #available(iOS 26.0, *), let t = continued as? BGContinuedProcessingTask {
+            continued = nil
+            t.setTaskCompleted(success: success)
+        }
+    }
+
+    private func beginContinued(_ job: Job) {
+        guard #available(iOS 26.0, *), continued == nil, laterBG == nil else { return }
+        // one identifier per run: registering an identifier twice ends the app
+        let ident = Self.continuedPrefix + job.id.prefix(8).lowercased() + "-" + String(Int(Date().timeIntervalSince1970))
+        let ok = BGTaskScheduler.shared.register(forTaskWithIdentifier: ident, using: .main) { [weak self] task in
+            MainActor.assumeIsolated {
+                guard let self, let t = task as? BGContinuedProcessingTask else { task.setTaskCompleted(success: false); return }
+                self.continued = t
+                t.progress.totalUnitCount = 1000
+                t.expirationHandler = { [weak self] in
+                    Task { @MainActor in
+                        guard let self else { return }
+                        if let id = self.runningId { self.update(id) { $0.note = "iOS 停了后台分析，打开 App 会接着分析" } }
+                        self.analysis?.stop()
+                        Self.scheduleLater()
+                    }
+                }
+                self.updateContinued()
+                if self.runningId == nil { self.finishBackground(success: true) }
+            }
+        }
+        guard ok else { return }
+        let r = BGContinuedProcessingTaskRequest(identifier: ident, title: "分析 \(job.displayTitle)", subtitle: "在手机上找人和球")
+        r.strategy = .queue
+        do { try BGTaskScheduler.shared.submit(r) } catch {
+            update(job.id) { $0.note = "iOS 没有给后台时间（\(error.localizedDescription)）：请留在 App 里，或者锁屏后回来接着分析" }
+        }
+    }
+
+    private func updateContinued() {
+        guard #available(iOS 26.0, *), let t = continued as? BGContinuedProcessingTask,
+              let id = runningId, let job = items.first(where: { $0.id == id }) else { return }
+        t.progress.completedUnitCount = Int64(job.overall * 1000)
+        var sub = job.step.label
+        if let e = job.etaSeconds { sub += " · 还要约 \(max(1, Int((e / 60).rounded()))) 分钟" }
+        t.updateTitle(t.title, subtitle: sub)
+    }
+
+    // MARK: helpers
+
+    private func update(_ id: String, persist: Bool = true, _ change: (inout Job) -> Void) {
+        guard let i = items.firstIndex(where: { $0.id == id }) else { return }
+        change(&items[i])
+        if persist { save() }
+    }
+
+    private var lastSave = Date.distantPast
+    private func save() {
+        lastSave = Date()
+        if let d = try? JSONEncoder().encode(items) { try? d.write(to: stateFile, options: .atomic) }
+    }
+}

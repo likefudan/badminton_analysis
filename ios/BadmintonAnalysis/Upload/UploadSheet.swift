@@ -4,7 +4,9 @@ import SwiftUI
 /// Pick clips from Photos (originals, not transcoded), choose singles/doubles, upload in the picked order.
 struct UploadSheet: View {
     @EnvironmentObject var uploads: UploadManager
+    @EnvironmentObject var jobs: DeviceJobs
     @Environment(\.dismiss) private var dismiss
+    @State private var place = DeviceJobs.modelsPresent ? (UserDefaults.standard.string(forKey: "analyzePlace") ?? "phone") : "mac"
     @State private var picked: [PhotosPickerItem] = []
     @State private var mode = UserDefaults.standard.string(forKey: "uploadMode") ?? "doubles"
     @State private var busy: String?
@@ -19,7 +21,27 @@ struct UploadSheet: View {
                         Label(picked.isEmpty ? "从相册选录像" : "已选 \(picked.count) 段（点这里重选）", systemImage: "video.badge.plus")
                     }
                 } footer: {
-                    Text("可以一次选多段，按选的顺序上传和排队。传的是原片（4K60 每分钟约 600 MB），建议连 Wi‑Fi。")
+                    Text(place == "phone"
+                         ? "可以一次选多段，按选的顺序一段一段分析。原片留在手机上，只上传结果（几 MB）。"
+                         : "可以一次选多段，按选的顺序上传和排队。传的是原片（4K60 每分钟约 600 MB），建议连 Wi‑Fi。")
+                }
+                Section {
+                    Picker("在哪里分析", selection: $place) {
+                        Text("这台 iPhone").tag("phone")
+                        Text("Mac").tag("mac")
+                    }
+                    .pickerStyle(.segmented)
+                    .disabled(!DeviceJobs.modelsPresent)
+                } header: {
+                    Text("在哪里分析")
+                } footer: {
+                    if !DeviceJobs.modelsPresent {
+                        Text("这个版本的 App 里没有分析模型，只能交给 Mac。")
+                    } else if place == "phone" {
+                        Text("10 分钟的 4K60 录像大约要 30 分钟，手机会发热。离开 App 或锁屏后 iOS 一般会让它继续（锁屏上能看到进度）；被系统停下的话，回到 App 或者充电时会从停下的地方接着分析。")
+                    } else {
+                        Text("上传原片，Mac 排队处理，结果一样。")
+                    }
                 }
                 Section("打法") {
                     Picker("打法", selection: $mode) {
@@ -31,12 +53,12 @@ struct UploadSheet: View {
                 if let busy { Section { HStack { ProgressView(); Text(busy) } } }
                 if let error { Section { Text(error).foregroundStyle(.red) } }
             }
-            .navigationTitle("上传录像")
+            .navigationTitle("分析录像")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.disabled(busy != nil) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("上传") { Task { await start() } }.disabled(picked.isEmpty || busy != nil)
+                    Button(place == "phone" ? "开始分析" : "上传") { Task { await start() } }.disabled(picked.isEmpty || busy != nil)
                 }
             }
             .interactiveDismissDisabled(busy != nil)
@@ -45,6 +67,7 @@ struct UploadSheet: View {
 
     private func start() async {
         UserDefaults.standard.set(mode, forKey: "uploadMode")
+        UserDefaults.standard.set(place, forKey: "analyzePlace")
         error = nil
         var clips: [UploadManager.Picked] = []
         for (i, item) in picked.enumerated() {
@@ -59,7 +82,11 @@ struct UploadSheet: View {
         busy = nil
         guard !clips.isEmpty else { return }
         dismiss()
-        await uploads.add(clips, mode: mode)
+        if place == "phone" {
+            await jobs.add(clips, mode: mode)
+        } else {
+            await uploads.add(clips, mode: mode)
+        }
     }
 }
 
