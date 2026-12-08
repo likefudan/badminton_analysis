@@ -4,7 +4,7 @@ import Foundation
 /// Where an analysis on the phone stands, written next to its logs so that a run cut off (iOS ended
 /// the background time, the app was closed, the phone restarted) goes on from there.
 struct Checkpoint: Codable {
-    enum Stage: String, Codable { case calibrate, background, frames, finish, done }
+    enum Stage: String, Codable { case calibrate, background, frames, finish, video, done }
     var stage: Stage = .calibrate
     var calibration: String?        // "采用第 1 秒的画面，线条重合度 92%"
     var firstPTS: Double?           // presentation time of frame 0 (kept for reference)
