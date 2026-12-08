@@ -66,7 +66,7 @@ export async function identify(req: Request, env: Env): Promise<Who | null> {
   return null;
 }
 
-// 会话（网页 cookie 或 App 令牌）对应的人。App 令牌用着就续期：剩不到 60 天时延长到 90 天（最多一天写一次库）
+// 会话（网页 cookie 或 App 令牌）对应的人。App 令牌用着就续期：剩不到 60 天时延长回 90 天（所以最多 30 天写一次库）
 export async function sessionUser(env: Env, sid: string, kind: "web" | "app"): Promise<Who | null> {
   const now = new Date();
   const idHash = await hashOf(sid);
