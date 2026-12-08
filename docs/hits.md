@@ -551,6 +551,51 @@ IMG_0964、IMG_0971、IMG_0995、IMG_0999 的机位低，而且偏在场地一�
 - 剩下 285 拍「具体哪一个人」的错里，上下半场错的只有 92 拍，其余约 190 拍是同一边认错搭档，要靠球员追踪。
 - 模型只在转播双打上训练。手机机位上的两个特征（球沿纵向的位移）方向是对的，但数值分布不同。
 
+### 换成可商用的数据训练（2026-12-08）
+
+DShuttleNet 是非商业许可，训练出的权重不能放进收费 App。这次改用 FineBadminton-20K（Apache-2.0，70 场职业单打转播，每拍标了 `hitter` top/bottom）重训了同一个模型，特征、参数和用法都不变。
+
+- 标注转换：`scripts/finebadminton_physics.py rallies` 把每场的 JSON 写成 `scripts/bfmd_hits.py clip` 用的 rallies.json，另加 `shots`：帧号是 `start_frame + 3`（FineBadminton 的 start_frame 约比接触早 3 帧，见 `scripts/finebadminton_strokes.py`），bottom 记成 near、top 记成 far。
+- 球轨迹用原版 TrackNet（`BADMINTON_TRACKNET=released`；微调版 tracknet-ft-v1 在转播上更差），70 场片段在 M5 上约 7 小时。骨架和标定沿用之前处理好的结果（`badminton skeleton --singles --stride 1`、`calibrate --auto`）。
+- 训练：`scripts/train_side_model.py <片段…> --shift 0 --tol 4 --shuttle-suffix .shuttle_orig.csv`。FineBadminton 标注的击球帧比较散（0 到 +8 帧），所以 `--tol` 放宽到 4。新加的 `--folds` 参数用来按比赛分折做留出。
+
+FineBadminton 的 20 场 benchmark 比赛（0001–0010、0041–0051）只用来评测，训练用的是另外 50 场。单看一拍、按比赛留出，判对 94.8%。
+
+| | 不用模型 | 旧模型（DShuttleNet） | 新模型（FineBadminton） |
+| --- | --- | --- | --- |
+| DShuttleNet 5 场双打，上下半场 | 4331/4550（95.2%） | 4450/4540（98.0%，留出） | 4428/4532（97.7%） |
+| DShuttleNet 5 场双打，具体哪一个人 | 4132/4550（90.8%） | 4248/4540（93.6%） | 4237/4532（93.5%） |
+| DShuttleNet 5 场 ±3 帧 F1 | 85.5% | 85.8% | 85.8% |
+| FineBadminton 留出 20 场单打，上下半场（±4 帧） | 3788/3949（95.9%） | 3871/3929（98.5%） | 3863/3924（98.4%） |
+
+这一节的 DShuttleNet 数字用的是 eval 文件夹里的旧骨架，所以和上面表里整条重跑后的数字差一点。手机录像上，IMG_0971 有 18 拍人工标了击球人，三种都是 17/18。其余录像上新旧两个模型有 0–6% 的拍判的边不同，没有标注，分不出谁对。
+
+新权重另存为 `~/.cache/badminton/hit_side_model_fb.json`（70 场全部参加训练），默认的 `hit_side_model.json` 没有换。要换的话，把它拷成 `hit_side_model.json`，再重启节点。
+
+### 击球 / 落地分类器也换成 FineBadminton（2026-12-08）
+
+默认的 `hit_classifier.json` 是用 BFMD 训练的，BFMD 没写数据许可，所以也不能放进 App。现在用 FineBadminton 重训了一版，特征和格式都不变，存为 `~/.cache/badminton/hit_classifier_fb.json`。
+
+FineBadminton 只标了击球，没标落地。`scripts/train_hit_classifier.py` 遇到 `finebadminton_physics.py rallies` 写的片段时这样取标签：
+
+- 击球：标注的击球帧前后 4 帧以内（`FB_TOL`）。
+- 落地：回合最后一拍之后 8 帧到 1.5 秒之间、球离最近球员的脚不到 0.3 个身高的候选。
+- 这个时间段里的其他候选算「都不是」。
+
+第一版把最后一拍之后的候选全都算成落地，结果真击球也被压掉了：DShuttleNet 5 场多漏 131 拍，IMG_1069 少了 29 拍。加上「贴地」这个条件以后就不再多漏。
+
+评测用的模型是 50 场训练的，FineBadminton 留出的 20 场没参加；最后存下的权重是 70 场全部训练的。下表是默认的 `bounce` 用法，±3 帧 F1（括号里是多 / 漏）：
+
+| | 不用分类器 | 旧（BFMD） | BFMD 5 场（验证场留出） | 新（FineBadminton） |
+| --- | --- | --- | --- | --- |
+| BFMD 验证 2 场 | 84.0（240 / 263） | 85.4 | 85.5（187 / 263） | 84.6（213 / 268） |
+| DShuttleNet 5 场 | 85.5（644 / 916） | 86.3（543 / 920） | 86.3 | 85.9（587 / 916） |
+| singles.mp4 | 92.3 | 93.8 | — | 92.2 |
+
+IMG_0971：标注确认的 18 拍击球三种都找到了；6 处「不是击球」里还剩 2 / 1 / 2 处。IMG_1069：拍数 305 / 299 / 302。最后存下的 70 场版本在 DShuttleNet 上是 85.9（584 / 921），singles.mp4 是 92.2，IMG_1069 是 301 拍，和 50 场版本一样。
+
+结论：新版比不用分类器好一点，但比 BFMD 版差，因为它压掉的落地误检只有 BFMD 版的一半左右。它没有多漏真击球，所以放进 App 是安全的。FineBadminton 留出 20 场的 F1 是用第一版测的，各种做法之间只差 1 个点：标注的击球帧太散（0 到 +8 帧），分不出好坏。`full` 用法在 DShuttleNet 上比不用还差 2 个点，不要用。
+
 ## PR #59 整条重跑的验证（2026-11-16）
 
 PR #59（起跳的球员、剪接后重新跟上）当时的数字来自离线重新筛选存下来的检测结果。这次用合并后的代码把 `badminton skeleton --stride 1` 整条重跑了一遍（5 场 DShuttleNet、7 场 BFMD、singles.mp4 和 6 段手机录像），旧代码也在 7 段用户录像上整条跑了一遍做对照。没有发现退步。
