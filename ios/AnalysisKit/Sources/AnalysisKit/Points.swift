@@ -1,0 +1,343 @@
+// Who won each rally, how it ended, and each player's strokes, points and errors (points.py).
+import Foundation
+
+public enum Points {
+    public static let pickHandBH = 0.2, pickMinS = 0.15, pickAfterS = 0.5, pickWindowS = 15.0
+    public static let inM = 0.3, outM = 0.9, farOffM = 5.0
+    public static let afterS = 2.5, startS = 0.6, minFlightS = 0.2, downS = 0.15
+    public static let trackOutM = 1.5, netZoneM = 0.6
+    public static let deadBallHits = 2
+    public static let forcedS = 0.55
+    public static let attackGroups = ["杀球", "推扑"]
+    static let other = ["near": "far", "far": "near"]
+    static let sideZH = ["near": "近端", "far": "远端"]
+    public static let labelMatchS = 1.5
+    static let counted = ["high", "manual"]
+
+    @inline(__always) static func pyRound(_ x: Double) -> Int { Int(x.rounded(.toNearestOrEven)) }
+
+    /// A stroke as strokes.json holds it (the fields used here).
+    public struct Stroke {
+        public var frame: Int, timeS: Double
+        public var playerID: Int?, playerName: String
+        public var side: String?, type: String?, group: String
+        public var needsReview: Bool
+        public init(json r: JSON) {
+            frame = r["frame"]?.int ?? 0; timeS = r["time_s"]?.double ?? 0
+            playerID = r["player_id"]?.int; playerName = r["player_name"]?.string ?? ""
+            side = r["side"]?.string; type = r["type"]?.string; group = r["group"]?.string ?? ""
+            needsReview = r["needs_review"]?.bool ?? false
+        }
+    }
+
+    public static func splitRallies(_ strokes: [Stroke], fps: Double, gapS: Double = Hits.rallyGapS) -> [[Stroke]] {
+        var out: [[Stroke]] = []
+        for s in strokes.sorted(by: { $0.frame < $1.frame }) {
+            if let l = out.last?.last, Double(s.frame - l.frame) <= gapS * fps { out[out.count - 1].append(s) } else { out.append([s]) }
+        }
+        return out
+    }
+
+    struct Spot {
+        var courtXY: Point, half: String, outsideM: Double, isIn: Bool?
+        var fields: [(String, JSON)] {
+            [("court_xy", .doubles([PyMath.round(courtXY.x, 2), PyMath.round(courtXY.y, 2)])), ("half", .string(half)),
+             ("outside_m", .r2(outsideM)), ("in", isIn.map { .bool($0) } ?? .null)]
+        }
+    }
+
+    static func judgeSpot(_ p: Point, singles: Bool, inM: Double = inM, outM: Double = outM) -> Spot {
+        let inset = singles ? Court.singlesInset : 0
+        let outside = max(inset - p.x, p.x - (Court.width - inset), -p.y, p.y - Court.length, 0)
+        return Spot(courtXY: p, half: p.y < Court.netY ? "near" : "far", outsideM: outside,
+                    isIn: outside <= inM ? true : (outside > outM ? false : nil))
+    }
+
+    struct HandHeights { var id: Int, side: String, height: [Double], spot: [Point], down: [Bool] }
+
+    static func handHeights(_ data: SkeletonData, _ tracking: Tracking) -> [HandHeights] {
+        let n = data.count
+        return tracking.tracks.map { tr in
+            var hand = [Point](repeating: .nan, count: n)
+            var boxH = [Double](repeating: .nan, count: n), feet = boxH
+            for i in tr.detIndex.indices where tr.detIndex[i] >= 0 {
+                let p = tr.detIndex[i], b = data.bbox[i][p]
+                boxH[i] = b[3] - b[1]; feet[i] = b[3]
+                let ok = [9, 10].filter { data.scores[i][p][$0] >= Hits.kptThr }
+                if !ok.isEmpty {
+                    var k = ok[0]
+                    for q in ok.dropFirst() where data.keypoints[i][p][q].y > data.keypoints[i][p][k].y { k = q }
+                    hand[i] = data.keypoints[i][p][k]
+                }
+            }
+            let up = Hits.uprightHeight(boxH)
+            let height = (0..<n).map { (feet[$0] - hand[$0].y) / up[$0] }
+            return HandHeights(id: tr.id, side: tr.side == 0 ? "near" : "far", height: height, spot: hand, down: height.map { $0 < pickHandBH })
+        }
+    }
+
+    struct Pickup { var frame: Int, timeS: Double, playerID: Int, playerSide: String, spot: Spot }
+
+    static func findPickup(_ hands: [HandHeights], frames: [Int], fps: Double, _ f0: Int, _ f1: Int, calib: CourtCalibration,
+                           singles: Bool) -> Pickup? {
+        let lo = frames.firstIndex { $0 >= f0 } ?? frames.count, hi = frames.firstIndex { $0 >= f1 } ?? frames.count
+        if hi - lo < 2 { return nil }
+        let step = PyMath.median(zip(frames[(lo + 1)..<hi], frames[lo..<(hi - 1)]).map { Double($0 - $1) }) / fps
+        let need = max(2, pyRound(pickMinS / step))
+        var best: Pickup? = nil
+        for h in hands {
+            var run = 0
+            for j in lo..<hi {
+                run = h.down[j] ? run + 1 : 0
+                if run >= need {
+                    let a = j - run + 1
+                    var b = a
+                    while b < hi && h.down[b] { b += 1 }
+                    var k = a
+                    for q in a..<b where !h.height[q].isNaN && (h.height[k].isNaN || h.height[q] < h.height[k]) { k = q }
+                    if best == nil || frames[a] < best!.frame {
+                        best = Pickup(frame: frames[a], timeS: PyMath.round(Double(frames[a]) / fps, 2), playerID: h.id,
+                                      playerSide: h.side, spot: judgeSpot(calib.toCourt(h.spot[k]), singles: singles))
+                    }
+                    break
+                }
+            }
+        }
+        return best
+    }
+
+    struct TrackEnd { var frame: Int, xy: Point, flightS: Double, descending: Bool, spot: Spot? }
+
+    static func findTrackEnd(_ xy: [Point], _ f0: Int, _ f1In: Int, fps: Double) -> TrackEnd? {
+        let f1 = min(f1In, xy.count, f0 + pyRound(afterS * fps))
+        let run = f0 < f1 ? (f0..<f1).filter { xy[$0].x.isFinite } : []
+        guard let first = run.first, let last = run.last, Double(first - f0) <= startS * fps,
+              Double(last - first) >= minFlightS * fps else { return nil }
+        let tail = run.filter { $0 >= last - max(2, pyRound(downS * fps)) }
+        return TrackEnd(frame: last, xy: Point(PyMath.round(xy[last].x, 1), PyMath.round(xy[last].y, 1)),
+                        flightS: PyMath.round(Double(last - f0) / fps, 2),
+                        descending: tail.count >= 2 && xy[tail[tail.count - 1]].y > xy[tail[0]].y, spot: nil)
+    }
+
+    static func spotVote(_ s: Spot?) -> (String?, String?) {
+        guard let s = s, s.outsideM <= farOffM, let isIn = s.isIn else { return (nil, nil) }
+        return isIn ? (other[s.half], "界内") : (s.half, "出界")
+    }
+
+    static func errorKind(_ rally: [Stroke], fps: Double) -> String {
+        if rally.count < 2 { return "unforced" }
+        let last = rally[rally.count - 1], before = rally[rally.count - 2]
+        if before.side == last.side { return "unforced" }
+        let quick = Double(last.frame - before.frame) / fps < forcedS
+        let attack = attackGroups.contains(before.group) && !before.needsReview
+        return quick || attack ? "forced" : "unforced"
+    }
+
+    public struct Rally {
+        var n = 0, startS: Double, endS: Double, hits: Int
+        var deadBall: Bool
+        var last: Stroke
+        var pickup: Pickup?, trackEnd: TrackEnd?, shuttleLay: String?, nextFirstHitSide: String?
+        var winner: String?, confidence: String?
+        var ending: String? = nil, error: (String, String?)? = nil
+        var errorKindIfLost: String
+        var program: (String?, String?, Bool)
+    }
+
+    public static func judgeRallies(_ strokes: [Stroke], shuttle xy: [Point], calib: CourtCalibration, fps: Double, singles: Bool,
+                                    data: SkeletonData?, tracking: Tracking?) -> [Rally] {
+        let groups = splitRallies(strokes, fps: fps)
+        let hands = data != nil && tracking != nil ? handHeights(data!, tracking!) : []
+        let frames = data?.frame ?? []
+        let endFrame = frames.last.map { $0 + 1 } ?? xy.count
+        var out: [Rally] = []
+        for (i, g) in groups.enumerated() {
+            let last = g[g.count - 1]
+            let nxt = i + 1 < groups.count ? groups[i + 1] : nil
+            let f1 = nxt?[0].frame ?? endFrame
+            var pick: Pickup? = nil
+            if !hands.isEmpty {
+                pick = findPickup(hands, frames: frames, fps: fps, last.frame + pyRound(pickAfterS * fps),
+                                  min(f1, last.frame + pyRound(pickWindowS * fps)), calib: calib, singles: singles)
+            }
+            var track = findTrackEnd(xy, last.frame, f1, fps: fps)
+            if track != nil { track!.spot = judgeSpot(calib.toCourt(track!.xy), singles: singles, outM: trackOutM) }
+            var (winner, whereLay) = spotVote(pick?.spot)
+            var conf: String? = winner != nil ? "high" : nil
+            if winner == nil, let t = track, t.descending, abs(PyMath.round(t.spot!.courtXY.y, 2) - Court.netY) >= netZoneM {
+                (winner, whereLay) = spotVote(t.spot)
+                conf = winner != nil ? "low" : nil
+            }
+            let side = last.side
+            if winner != nil && whereLay == "出界" && side == winner { conf = "low" }
+            var row = Rally(startS: g[0].timeS, endS: last.timeS, hits: g.count,
+                            deadBall: g.count <= deadBallHits && pick == nil && !hands.isEmpty, last: last,
+                            pickup: pick, trackEnd: track, shuttleLay: whereLay, nextFirstHitSide: nxt?[0].side,
+                            winner: winner, confidence: conf, errorKindIfLost: errorKind(g, fps: fps), program: (nil, nil, false))
+            if row.deadBall { row.winner = nil; row.confidence = nil }
+            row.program = (row.winner, row.confidence, row.deadBall)
+            out.append(row)
+        }
+        settle(&out)
+        return out
+    }
+
+    static func settle(_ rallies: inout [Rally]) {
+        var n = 0
+        for i in rallies.indices {
+            rallies[i].ending = nil; rallies[i].error = nil
+            let r = rallies[i]
+            if !r.deadBall, let w = r.winner, let side = r.last.side {
+                if w == side { rallies[i].ending = "winner" }
+                else { rallies[i].ending = "error"; rallies[i].error = (r.errorKindIfLost, how(r)) }
+            }
+            if !r.deadBall { n += 1 }
+            rallies[i].n = r.deadBall ? 0 : n
+        }
+    }
+
+    static func how(_ r: Rally) -> String? {
+        guard let spot = r.pickup?.spot ?? r.trackEnd?.spot else { return nil }
+        let (bySpot, whereLay) = spotVote(spot)
+        if bySpot != r.winner { return nil }
+        return whereLay == "出界" ? "出界" : (spot.half == r.last.side ? "没过网" : nil)
+    }
+
+    /// Calls a person made on the result page (frame of the rally's last hit, winner near / far / none).
+    public static func applyLabels(_ rallies: inout [Rally], _ labels: [(frame: Int, winner: String)], fps: Double) -> Int {
+        var used = 0
+        for lab in labels {
+            var bi = -1
+            for (i, r) in rallies.enumerated() where bi < 0 || abs(r.last.frame - lab.frame) < abs(rallies[bi].last.frame - lab.frame) { bi = i }
+            if bi < 0 || Double(abs(rallies[bi].last.frame - lab.frame)) > labelMatchS * fps { continue }
+            used += 1
+            if lab.winner == "none" { rallies[bi].deadBall = true; rallies[bi].winner = nil }
+            else { rallies[bi].deadBall = false; rallies[bi].winner = lab.winner }
+            rallies[bi].confidence = "manual"
+        }
+        settle(&rallies)
+        return used
+    }
+
+    static func rallyJSON(_ r: Rally) -> JSON {
+        func spotObj(_ head: [(String, JSON)], _ s: Spot?) -> [(String, JSON)] { head + (s?.fields ?? []) }
+        let pick: JSON = r.pickup.map { p in
+            .object(spotObj([("frame", .int(p.frame)), ("time_s", .double(p.timeS)), ("player_id", .int(p.playerID)),
+                             ("player_side", .string(p.playerSide))], p.spot))
+        } ?? .null
+        let track: JSON = r.trackEnd.map { t in
+            .object(spotObj([("frame", .int(t.frame)), ("xy_px", .doubles([t.xy.x, t.xy.y])), ("flight_s", .double(t.flightS)),
+                             ("descending", .bool(t.descending))], t.spot))
+        } ?? .null
+        func s(_ v: String?) -> JSON { v.map { .string($0) } ?? .null }
+        let last = r.last
+        return .object([
+            ("n", .int(r.n)), ("start_s", .double(r.startS)), ("end_s", .double(r.endS)), ("hits", .int(r.hits)),
+            ("dead_ball", .bool(r.deadBall)),
+            ("last_hit", .object([("frame", .int(last.frame)), ("time_s", .double(last.timeS)), ("player_id", last.playerID.map { .int($0) } ?? .null),
+                                  ("side", s(last.side)), ("type", s(last.type)), ("group", .string(last.group)), ("needs_review", .bool(last.needsReview))])),
+            ("clues", .object([("pickup", pick), ("track_end", track), ("shuttle_lay", s(r.shuttleLay)), ("next_first_hit_side", s(r.nextFirstHitSide))])),
+            ("winner_side", s(r.winner)), ("confidence", s(r.confidence)), ("ending", s(r.ending)),
+            ("error", r.error.map { .object([("kind", .string($0.0)), ("how", s($0.1))]) } ?? .null),
+            ("error_kind_if_lost", .string(r.errorKindIfLost)),
+            ("program", .object([("winner_side", s(r.program.0)), ("confidence", s(r.program.1)), ("dead_ball", .bool(r.program.2))])),
+        ])
+    }
+
+    static func countsJSON(_ d: [(String, Int)]) -> JSON { .object(d.map { ($0.0, .int($0.1)) }) }
+
+    static func bump(_ d: inout [(String, Int)], _ k: String) {
+        if let i = d.firstIndex(where: { $0.0 == k }) { d[i].1 += 1 } else { d.append((k, 1)) }
+    }
+
+    static func playerTable(_ strokes: [Stroke], _ rallies: [Rally], names: [Int: String]) -> JSON {
+        struct P {
+            var id: Int, name: String, side: String?, hits = 0, unsure = 0
+            var strokes: [(String, Int)] = [], guess: [(String, Int)] = []
+            var winners = 0, errors = 0, unforced = 0, forced = 0
+            var winnersBy: [(String, Int)] = [], errorsBy: [(String, Int)] = []
+        }
+        let skip = rallies.filter(\.deadBall).map { ($0.startS, $0.endS) }
+        var table: [Int: P] = [:]
+        for s in strokes {
+            guard let pid = s.playerID, !skip.contains(where: { $0.0 <= s.timeS && s.timeS <= $0.1 }) else { continue }
+            var p = table[pid] ?? P(id: pid, name: (names[pid] ?? "").isEmpty ? s.playerName : names[pid]!, side: s.side)
+            p.hits += 1
+            if s.needsReview { p.unsure += 1; bump(&p.guess, s.group) } else { bump(&p.strokes, s.group) }
+            table[pid] = p
+        }
+        for r in rallies {
+            guard let pid = r.last.playerID, var p = table[pid], r.ending != nil, let c = r.confidence, counted.contains(c) else { continue }
+            let group = r.last.group + (r.last.needsReview ? "?" : "")
+            if r.ending == "winner" { p.winners += 1; bump(&p.winnersBy, group) }
+            else {
+                p.errors += 1
+                if r.error?.0 == "unforced" { p.unforced += 1 } else { p.forced += 1 }
+                bump(&p.errorsBy, group)
+            }
+            table[pid] = p
+        }
+        return .array(table.keys.sorted().map { k in
+            let p = table[k]!
+            return .object([("id", .int(p.id)), ("name", .string(p.name)), ("side", p.side.map { .string($0) } ?? .null),
+                            ("hits", .int(p.hits)), ("hits_unsure", .int(p.unsure)), ("strokes", countsJSON(p.strokes)),
+                            ("strokes_guess", countsJSON(p.guess)), ("winners", .int(p.winners)), ("errors", .int(p.errors)),
+                            ("unforced_errors", .int(p.unforced)), ("forced_errors", .int(p.forced)),
+                            ("winners_by_type", countsJSON(p.winnersBy)), ("errors_by_type", countsJSON(p.errorsBy))])
+        })
+    }
+
+    static func sideTable(_ rallies: [Rally]) -> JSON {
+        var t: [String: [Int]] = ["near": [0, 0, 0, 0], "far": [0, 0, 0, 0]]
+        for r in rallies {
+            guard let w = r.winner, let c = r.confidence, counted.contains(c) else { continue }
+            t[w]![0] += 1
+            if r.ending == "winner" { t[w]![1] += 1 }
+            else if r.ending == "error" { t[w]![2] += 1; if r.error?.0 == "unforced" { t[w]![3] += 1 } }
+        }
+        return .object(["near", "far"].map { s in
+            (s, .object(zip(["points", "winners", "opponent_errors", "opponent_unforced_errors"], t[s]!).map { ($0.0, .int($0.1)) }))
+        })
+    }
+
+    static let howToRead = [
+        "谁赢这一分是推出来的，不是看见的：看死球后是谁弯腰把球捡起来、在哪捡（站着用拍子把球挑起来的认不出）。球躺在界内，它所在的半场丢分；明显在界外，它所在的半场得分。",
+        "confidence：manual = 人在结果页上点的；high = 看到了捡球；low = 没看到捡球，只按最后一拍之后球轨迹的终点猜（不可靠，不计入得分和失误）；都没有就不判。program 是程序自己的判断。",
+        "最后一拍漏掉时，得分的一边通常还对，但制胜球或失误会记到错的人头上。",
+        "主动失误 = 丢分的最后一拍，而且它接的那一拍不是杀球/推扑，来球间隔也不短于 forced_s 秒；否则算受迫失误。",
+        "dead_ball 的不是回合：一两拍之后没人捡球，是把球打回给发球的人。这些拍不计入统计。",
+        "hits_unsure 是类型没把握的击球：不计入 strokes，按最可能的大类计入 strokes_guess（是猜的）。winners_by_type / errors_by_type 里带 ? 的大类也是猜的。",
+        "每个回合的第一拍按规则算发球（击球人离网不超过 5.3 米时；长短看接发球的人站在哪），其余拍不会被认成发球。",
+    ]
+
+    public static func json(_ strokesJSON: [JSON], _ rallies: [Rally], fps: Double, video: String = "", inputs: JSON = .object([]),
+                            names: [Int: String] = [:], singles: Bool) -> JSON {
+        let strokes = strokesJSON.map(Stroke.init)
+        let real = rallies.filter { !$0.deadBall }
+        return .object([
+            ("schema", .string("badminton.points/1")), ("video", .string(video)), ("fps", .double(fps)), ("inputs", inputs),
+            ("format", .string(singles ? "单打" : "双打")),
+            ("rules", .object([("rally_gap_s", .double(Hits.rallyGapS)), ("forced_s", .double(forcedS)),
+                               ("attack_groups", .array(attackGroups.map { .string($0) })), ("in_m", .double(inM)),
+                               ("out_m", .double(outM)), ("pick_hand_bh", .double(pickHandBH))])),
+            ("how_to_read", .array(howToRead.map { .string($0) })),
+            ("rallies_total", .int(real.count)),
+            ("rallies_judged", .int(real.filter { $0.confidence.map(counted.contains) ?? false }.count)),
+            ("rallies_labelled", .int(rallies.filter { $0.confidence == "manual" }.count)),
+            ("rallies_guessed", .int(real.filter { $0.confidence == "low" }.count)),
+            ("dead_ball_runs", .int(rallies.count - real.count)),
+            ("sides", sideTable(real)), ("players", playerTable(strokes, rallies, names: names)),
+            ("rallies", .array(rallies.map(rallyJSON))),
+        ])
+    }
+
+    /// points.run on what the earlier steps produced.
+    public static func run(strokes strokesJSON: [JSON], fps: Double, shuttle: [Point], data: SkeletonData, tracking: Tracking,
+                           court: CourtCalibration, playersPerSide: Int, names: [Int: String] = [:],
+                           labels: [(frame: Int, winner: String)] = [], video: String = "") -> JSON {
+        let strokes = strokesJSON.map(Stroke.init)
+        var rallies = judgeRallies(strokes, shuttle: shuttle, calib: court, fps: fps, singles: playersPerSide == 1, data: data, tracking: tracking)
+        if !labels.isEmpty { _ = applyLabels(&rallies, labels, fps: fps) }
+        return json(strokesJSON, rallies, fps: fps, video: video, names: names, singles: playersPerSide == 1)
+    }
+}
