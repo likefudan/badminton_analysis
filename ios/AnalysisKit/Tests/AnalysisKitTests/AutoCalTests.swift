@@ -39,7 +39,16 @@ final class AutoCalTests: XCTestCase {
         var mask = AutoCalImage.gray(img)
         for i in mask.data.indices { mask.data[i] = mask.data[i] > 120 ? 255 : 0 }
         let dist = AutoCalImage.distanceTransform(mask)
-        same(dist.data, o["dist"]!.fs, "distance transform")
+        if sameBuild {
+            same(dist.data, o["dist"]!.fs, "distance transform")
+        } else {
+            // OpenCV on x86 computes the 3x3 mask in float (0.955), on Apple Silicon in 16.16 fixed
+            // point (0.95500183, what this port does): the same up to a few millionths
+            let want = o["dist"]!.fs
+            XCTAssertEqual(dist.data.count, want.count)
+            let worst = zip(dist.data, want).map { abs($0 - $1) / max(1, $1) }.max() ?? 0
+            XCTAssertLessThan(worst, 1e-5, "distance transform")
+        }
         same(AutoCalImage.centreLines(mask).data.map(Int.init), o["centre"]!.ints, "centre lines")
 
         // INTER_AREA by 2 of a picture whose pixels are doubled (so the averages are exact)
@@ -52,7 +61,10 @@ final class AutoCalTests: XCTestCase {
         let a0 = ps["a"]!.ints.map(Float.init)
         var a = a0
         let window = AutoCalImage.hanning(W, H)
-        for (roll, want) in zip(ps["rolls"]!.array!, ps["results"]!.array!) {
+        // The second call checks that cv2.phaseCorrelate windowed the first picture in place (OpenCV 5
+        // on the Mac, which median_frame relies on); other OpenCV builds do not, so there only the first.
+        let calls = sameBuild ? ps["results"]!.array!.count : 1
+        for (roll, want) in zip(ps["rolls"]!.array!, ps["results"]!.array!).prefix(calls) {
             let (dy, dx) = (roll[0].int!, roll[1].int!)
             var b = [Float](repeating: 0, count: W * H)
             for y in 0..<H { for x in 0..<W { b[((y + dy + H) % H) * W + (x + dx + W) % W] = a0[y * W + x] } }
