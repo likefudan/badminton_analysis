@@ -144,6 +144,15 @@ def test_line_mask_ignores_wide_white_areas():
     assert not mask[115, 265]
 
 
+def test_line_mask_finds_yellow_lines_on_blue():
+    # IMG_0964: yellow lines on a blue floor; the darkest of B, G, R missed them (blue is low in yellow)
+    img = np.full((360, 640, 3), (150, 95, 60), np.uint8)  # BGR blue floor
+    cv2.line(img, (20, 300), (600, 250), (40, 200, 230), 2)  # yellow line
+    mask = autocal.line_mask(img)
+    assert mask[275, 310] or mask[274, 310] or mask[276, 310]
+    assert not mask[100, 300]
+
+
 def _write_clip(path, frame, n=8):
     w = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 30, (frame.shape[1], frame.shape[0]))
     for _ in range(n):

@@ -9,6 +9,7 @@ on:
       - "scripts/export_golden.py"
       - "src/badminton/court.py"
       - "src/badminton/lens.py"
+      - "src/badminton/autocal.py"
       - "src/badminton/region.py"
       - "src/badminton/detector.py"
       - "src/badminton/players.py"
@@ -48,6 +49,7 @@ jobs:
           python scripts/export_golden.py units $F/units.json
           python scripts/export_golden.py synthetic $F/synthetic.json
           python scripts/export_golden.py singles $F/singles.json
+          python scripts/export_golden.py autocal $F/autocal.json
           python scripts/export_golden_shuttle.py units $F/shuttle_units.json
           python scripts/export_golden_shuttle.py scene $F/shuttle_scene.json
           python scripts/export_golden_shuttle.py match $F/shuttle_match.json

@@ -2,8 +2,9 @@
 
 Steps (all classical image processing, no model to download):
 
-1. ``line_mask``: white, thin structures. The darkest colour channel is bright
-   only where the pixel is white, and a morphological top-hat keeps what is
+1. ``line_mask``: white or yellow, thin structures. The darker of green and red
+   is bright only where the pixel is white or yellow (not on a blue or green
+   floor), and a morphological top-hat keeps what is
    narrower than a painted line can be (shirts and lamps are too wide).
 2. ``detect_lines``: straight lines through the mask's centre lines
    (probabilistic Hough, collinear pieces merged).
@@ -116,7 +117,7 @@ def median_frame(frames: list[np.ndarray], max_shift_px: float = 1.5) -> np.ndar
 
 
 def line_mask(frame: np.ndarray, scale: float | None = None) -> np.ndarray:
-    """uint8 mask (0/255) of white structures about as thin as a court line.
+    """uint8 mask (0/255) of white or yellow structures about as thin as a court line.
 
     `scale` (here and below) is the size of the picture relative to one
     REF_WIDTH wide; the default takes it from the frame's width. A
@@ -124,7 +125,9 @@ def line_mask(frame: np.ndarray, scale: float | None = None) -> np.ndarray:
     passes the recording's scale, since its lines are no thicker.
     """
     scale = scale or frame.shape[1] / REF_WIDTH
-    white = frame.min(axis=2)  # high only where all of B, G, R are high
+    # high only where both G and R are high: white and yellow lines (yellow has almost no blue),
+    # not a blue or green floor
+    white = frame[..., 1:].min(axis=2)
     k = int(round(17 * scale)) | 1
     top = cv2.morphologyEx(white, cv2.MORPH_TOPHAT, cv2.getStructuringElement(cv2.MORPH_RECT, (max(k, 5),) * 2))
     return ((top > 25) & (white > 100)).astype(np.uint8) * 255

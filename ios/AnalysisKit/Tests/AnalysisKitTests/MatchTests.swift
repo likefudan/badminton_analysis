@@ -37,7 +37,7 @@ final class MatchTests: XCTestCase {
             throw XCTSkip("BADMINTON_GOLDEN_DIR not set: no real recordings to compare")
         }
         let files = try FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: dir), includingPropertiesForKeys: nil)
-            .filter { $0.pathExtension == "json" }
+            .filter { $0.pathExtension == "json" && !$0.lastPathComponent.hasSuffix(".autocal.json") }  // those are for AutoCalTests
         if files.isEmpty { throw XCTSkip("no golden files in \(dir)") }
         for f in files {
             let g = try Golden.loadFile(f)

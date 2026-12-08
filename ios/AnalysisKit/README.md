@@ -16,6 +16,9 @@ runs on Linux, in the cloud and in CI.
 | `Tracking.swift` | `tracking.py`, `provenance.py` | stable ids, jumps, glitches, gaps |
 | `Movement.swift` | `movement.py` | Kalman / Savitzky-Golay smoothing, rallies, distance, speed, zones |
 | `Positioning.swift` | `positioning.py` | doubles formation, rotations, spacing, open court |
+| `AutoCal.swift` | `autocal.py` | automatic court calibration: line families, assignments, refinement, lens |
+| `CLapack` (C) | `numpy.linalg.svd` | the same Accelerate `dgesdd` numpy calls on a Mac, for the sign of fitted line normals (Linux: an eigenvector instead) |
+| `AutoCalImage.swift` | cv2 (as `autocal.py` uses it) | grey, top-hat, distance transform, `HoughLinesP`, area resize, phase correlation, median frame, remap |
 | `PeopleAnalysis.swift` | `cli.py` (`analyze`) | what the app calls: frame by frame in, result files out |
 | `Camera.swift` | `camera.py` | camera (focal, rotation, position) from the court calibration, `np.polyfit` |
 | `ShuttleFrames.swift` | `shuttle.py` | TrackNet input picture (OpenCV area + Pillow bicubic, bit-exact), median background, window ensemble, heatmap peaks, `.shuttle.csv` |
@@ -67,7 +70,23 @@ glitch and cut frames, rallies) must be identical, and the result files equal af
 Positions may differ by about 1e-7 m: `cv2.findHomography` stops its refinement after 10 steps,
 `Homography.fit` goes on to the minimum.
 
+`autocal` (`Fixtures/autocal.json`): the image operations on random images, and three rendered
+courts (from behind, diagonal with neighbouring courts, a barrel lens) with every intermediate step
+of `autocal.py`: line mask, centre lines, Hough segments, fitted lines, families, candidates,
+confidence, markers. On Apple Silicon against a fixture exported on Apple Silicon the intermediate
+steps must be identical (numpy's argsort and OpenCV's float rounding differ on x86); everywhere the
+final markers must agree within 0.25 px at 1920 wide (scaled with the width).
+
 Real recordings, on the Mac (the files are large and stay out of git):
+
+```bash
+python scripts/export_golden.py autocal-real ~/badminton_uploads/<id>/IMG_1069.mov ~/badminton_golden
+```
+
+writes, for each moment the node tries, the median frame (`.bgr`) and what `autocal.py` found, and
+`testRealRecordings` compares them.
+
+Real recordings for the people analysis, on the Mac (the files are large and stay out of git):
 
 ```bash
 python scripts/export_golden.py real ~/badminton_uploads/<id>/IMG_1069_sdr.mp4 \
