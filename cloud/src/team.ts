@@ -7,6 +7,7 @@
 // 第一个管理员就是用 Google 登录后再输一次口令认领的。
 
 import { type Env, HttpError, json, sha256, hex, sameSecret, annotKey, strokesKey } from "./index";
+import { nativeConfig } from "./app";
 
 export type Who = {
   email: string;                 // 用口令登录时是空的
@@ -14,7 +15,8 @@ export type Who = {
   picture: string;
   role: "admin" | "annotator" | "viewer";
   status: "active" | "pending" | "disabled";
-  via: "token" | "google";
+  via: "token" | "google" | "apple"; // 口令 / Google（网页或 App）/ Apple（App）
+  app?: boolean;                 // 用 App 令牌（Authorization: Bearer bas_…）来的
   canAnalyze: boolean;           // 超级管理员给的「能用 Mac 分析」：能上传自己的录像、管自己传的录像
   owner: boolean;                // 超级管理员：只有它能上传和分析录像、让 Mac 准备标注材料（用口令的也算）
   mediaOnly?: boolean;           // 口令登录留下的只读 cookie：只用来取图片和视频，不算登录
@@ -46,6 +48,8 @@ export async function identify(req: Request, env: Env): Promise<Who | null> {
   const header = req.headers.get("authorization") ?? "";
   if (header.startsWith("Bearer ")) {
     const got = header.slice(7);
+    // App 的登录令牌：和网页的 Google 会话一样的权限。Bearer 头别的网站发不出来，所以不用 x-ba
+    if (got.startsWith(APP_TOKEN_PREFIX)) return sessionUser(env, got, "app");
     if (env.ACCESS_TOKEN && (await sameSecret(got, env.ACCESS_TOKEN))) return tokenUser;
     return env.NODE_TOKEN && (await sameSecret(got, env.NODE_TOKEN)) ? tokenUser : null;
   }
@@ -53,23 +57,32 @@ export async function identify(req: Request, env: Env): Promise<Who | null> {
   if (sid) {
     // 别的网站发不出带这个头的请求（没有开放跨域），所以它们没法借 cookie 来改数据
     if (req.method !== "GET" && req.headers.get("x-ba") !== "1") return null;
-    const row = await env.DB.prepare(
-      `SELECT u.email, u.name, u.picture, u.role, u.status, u.can_analyze FROM sessions s JOIN users u ON u.email = s.email
-       WHERE s.id_hash = ? AND s.expires_at > ?`,
-    )
-      .bind(await hashOf(sid), new Date().toISOString())
-      .first<Omit<Who, "via" | "owner" | "canAnalyze"> & { can_analyze: number }>();
-    if (row) {
-      const { can_analyze, ...rest } = row;
-      // 没有设置 ADMIN_GOOGLE_EMAIL 时，管理员都算超级管理员
-      const owner = row.role === "admin" && row.status === "active" && (!superAdmin(env) || row.email === superAdmin(env));
-      return { ...rest, via: "google", owner, canAnalyze: owner || can_analyze === 1 };
-    }
+    const who = await sessionUser(env, sid, "web");
+    if (who) return who;
   }
   // 用口令登录的网页：图片和视频靠这个只读 cookie（值由口令算出）
   const legacy = cookieOf(req, LEGACY_COOKIE);
   if (legacy && req.method === "GET" && env.ACCESS_TOKEN && (await sameSecret(legacy, hex(await sha256("ba-session:" + env.ACCESS_TOKEN))))) return { ...tokenUser, mediaOnly: true };
   return null;
+}
+
+// 会话（网页 cookie 或 App 令牌）对应的人。App 令牌用着就续期：剩不到 60 天时延长回 90 天（所以最多 30 天写一次库）
+export async function sessionUser(env: Env, sid: string, kind: "web" | "app"): Promise<Who | null> {
+  const now = new Date();
+  const idHash = await hashOf(sid);
+  const row = await env.DB.prepare(
+    `SELECT u.email, u.name, u.picture, u.role, u.status, u.can_analyze, s.provider, s.expires_at FROM sessions s JOIN users u ON u.email = s.email
+     WHERE s.id_hash = ? AND s.kind = ? AND s.expires_at > ?`,
+  )
+    .bind(idHash, kind, now.toISOString())
+    .first<Omit<Who, "via" | "owner" | "canAnalyze"> & { can_analyze: number; provider: string; expires_at: string }>();
+  if (!row) return null;
+  const { can_analyze, provider, expires_at, ...rest } = row;
+  if (kind === "app" && Date.parse(expires_at) - now.getTime() < APP_SESSION_MS - 30 * 24 * 3600 * 1000)
+    await env.DB.prepare("UPDATE sessions SET expires_at = ? WHERE id_hash = ?").bind(new Date(now.getTime() + APP_SESSION_MS).toISOString(), idHash).run();
+  // 没有设置 ADMIN_GOOGLE_EMAIL 时，管理员都算超级管理员
+  const owner = row.role === "admin" && row.status === "active" && (!superAdmin(env) || row.email === superAdmin(env));
+  return { ...rest, via: provider === "apple" ? "apple" : "google", owner, canAnalyze: owner || can_analyze === 1, ...(kind === "app" ? { app: true } : {}) };
 }
 
 export const isAdmin = (who: Who) => who.role === "admin" && who.status === "active";
@@ -147,6 +160,16 @@ async function googleCallback(req: Request, env: Env, url: URL): Promise<Respons
     return loginError("google", clear);
   const name = typeof claims.name === "string" ? claims.name.slice(0, 80) : "";
   const picture = typeof claims.picture === "string" && claims.picture.startsWith("https://") ? claims.picture.slice(0, 500) : "";
+  const err = await upsertLogin(env, email, name, picture);
+  if (err) return loginError(err, clear);
+  const sid = await newSession(env, email, "web", "google");
+  return redirect("/", [...clear, `${SID_COOKIE}=${sid}; Path=/api/; HttpOnly;${secureFlag(req)} SameSite=Lax; Max-Age=${SESSION_MS / 1000}`]);
+}
+
+// 登录成功后记下这个人：超级管理员直接是管理员；认识的人更新名字头像；新来的记成等批准（pending）。
+// 网页 Google 登录、App 的 Apple / Google 登录都走这里。出错返回原因代码（现在只有 full：等批准的人太多）。
+// picture 为 null 表示这次登录没有头像信息，不要盖掉旧的（Apple 不给头像）。
+export async function upsertLogin(env: Env, email: string, name: string, picture: string | null): Promise<"full" | null> {
   const now = new Date();
   const known = await env.DB.prepare("SELECT email FROM users WHERE email = ?").bind(email).first();
   if (email === superAdmin(env)) {
@@ -154,34 +177,45 @@ async function googleCallback(req: Request, env: Env, url: URL): Promise<Respons
     await env.DB.batch([
       env.DB.prepare(
         `INSERT INTO users (email, name, picture, role, status, created_at, last_login_at) VALUES (?, ?, ?, 'admin', 'active', ?, ?)
-         ON CONFLICT (email) DO UPDATE SET name = CASE WHEN excluded.name = '' THEN name ELSE excluded.name END, picture = excluded.picture,
+         ON CONFLICT (email) DO UPDATE SET name = CASE WHEN excluded.name = '' THEN name ELSE excluded.name END,
+           picture = CASE WHEN ? THEN picture ELSE excluded.picture END,
            role = 'admin', status = 'active', last_login_at = excluded.last_login_at`,
-      ).bind(email, name, picture, now.toISOString(), now.toISOString()),
+      ).bind(email, name, picture ?? "", now.toISOString(), now.toISOString(), picture === null ? 1 : 0),
       env.DB.prepare("UPDATE labels SET annotator = ? WHERE annotator = ''").bind(email),
       env.DB.prepare("UPDATE stroke_labels SET annotator = ? WHERE annotator = ''").bind(email),
     ]);
   } else if (known) {
-    await env.DB.prepare("UPDATE users SET name = CASE WHEN ? = '' THEN name ELSE ? END, picture = ?, last_login_at = ? WHERE email = ?")
-      .bind(name, name, picture, now.toISOString(), email)
+    await env.DB.prepare("UPDATE users SET name = CASE WHEN ? = '' THEN name ELSE ? END, picture = CASE WHEN ? THEN picture ELSE ? END, last_login_at = ? WHERE email = ?")
+      .bind(name, name, picture === null ? 1 : 0, picture ?? "", now.toISOString(), email)
       .run();
   } else {
     const pending = await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE status = 'pending'").first<{ n: number }>();
-    if ((pending?.n ?? 0) >= MAX_PENDING) return loginError("full", clear);
+    if ((pending?.n ?? 0) >= MAX_PENDING) return "full";
     await env.DB.prepare("INSERT OR IGNORE INTO users (email, name, picture, role, status, created_at, last_login_at) VALUES (?, ?, ?, 'viewer', 'pending', ?, ?)")
-      .bind(email, name, picture, now.toISOString(), now.toISOString())
+      .bind(email, name, picture ?? "", now.toISOString(), now.toISOString())
       .run();
   }
-  const sid = randomHex(32);
+  return null;
+}
+
+// 新的登录会话：返回随机串（库里只存它的 SHA-256）。web = 浏览器 cookie，app = App 用 Bearer 带的令牌。
+export const APP_TOKEN_PREFIX = "bas_";
+export const APP_SESSION_MS = 90 * 24 * 3600 * 1000;
+export async function newSession(env: Env, email: string, kind: "web" | "app", provider: "google" | "apple"): Promise<string> {
+  const now = new Date();
+  const sid = (kind === "app" ? APP_TOKEN_PREFIX : "") + randomHex(32);
   await env.DB.batch([
     env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(now.toISOString()),
-    env.DB.prepare("INSERT INTO sessions (id_hash, email, created_at, expires_at) VALUES (?, ?, ?, ?)")
-      .bind(await hashOf(sid), email, now.toISOString(), new Date(now.getTime() + SESSION_MS).toISOString()),
+    env.DB.prepare("INSERT INTO sessions (id_hash, email, created_at, expires_at, kind, provider) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(await hashOf(sid), email, now.toISOString(), new Date(now.getTime() + (kind === "app" ? APP_SESSION_MS : SESSION_MS)).toISOString(), kind, provider),
   ]);
-  return redirect("/", [...clear, `${SID_COOKIE}=${sid}; Path=/api/; HttpOnly;${secureFlag(req)} SameSite=Lax; Max-Age=${SESSION_MS / 1000}`]);
+  return sid;
 }
 
 async function logout(req: Request, env: Env): Promise<Response> {
-  const sid = cookieOf(req, SID_COOKIE);
+  // App 退出：Authorization: Bearer bas_…，作废这个令牌
+  const header = req.headers.get("authorization") ?? "";
+  const sid = header.startsWith("Bearer " + APP_TOKEN_PREFIX) ? header.slice(7) : cookieOf(req, SID_COOKIE);
   if (sid) await env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?").bind(await hashOf(sid)).run();
   const res = json({ ok: true });
   res.headers.append("set-cookie", `${SID_COOKIE}=; Path=/api/; HttpOnly;${secureFlag(req)} SameSite=Lax; Max-Age=0`);
@@ -191,7 +225,7 @@ async function logout(req: Request, env: Env): Promise<Response> {
 
 // 用 Google 登录后输一次口令：这个账号成为管理员，以前没有署名的标注记到它名下
 async function claimAdmin(req: Request, env: Env, who: Who): Promise<Response> {
-  if (who.via !== "google") throw new HttpError(400, "先用 Google 登录");
+  if (who.via === "token") throw new HttpError(400, "先用 Google 或 Apple 登录");
   const body = (await req.json().catch(() => null)) as { password?: unknown } | null;
   const password = typeof body?.password === "string" ? body.password : "";
   if (!env.ACCESS_TOKEN || !password || !(await sameSecret(password, env.ACCESS_TOKEN))) throw new HttpError(403, "口令不对");
@@ -206,7 +240,7 @@ async function claimAdmin(req: Request, env: Env, who: Who): Promise<Response> {
 // 不用登录就能访问的接口；不是这些就返回 null
 export async function publicApi(req: Request, env: Env, path: string, url: URL): Promise<Response | null> {
   const m = req.method;
-  if (path === "/auth/config" && m === "GET") return json({ google: googleReady(env), claim: Boolean(env.ACCESS_TOKEN) && !superAdmin(env) });
+  if (path === "/auth/config" && m === "GET") return json({ google: googleReady(env), claim: Boolean(env.ACCESS_TOKEN) && !superAdmin(env), ...nativeConfig(env) });
   if (path === "/auth/google/start" && m === "GET") return googleStart(req, env, url);
   if (path === "/auth/google/callback" && m === "GET") return googleCallback(req, env, url);
   if (path === "/auth/logout" && m === "POST") return logout(req, env);
@@ -444,7 +478,7 @@ async function listUsers(env: Env): Promise<Response> {
   if (superAdmin(env))
     await env.DB.prepare("INSERT OR IGNORE INTO users (email, role, status, created_at) VALUES (?, 'admin', 'active', ?)").bind(superAdmin(env), new Date().toISOString()).run();
   const users = await env.DB.prepare(
-    `SELECT u.email, u.name, u.picture, u.role, u.status, u.can_analyze, u.created_at, u.last_login_at,
+    `SELECT u.email, u.name, u.picture, u.role, u.status, u.can_analyze, u.created_at, u.last_login_at, u.apple_sub IS NOT NULL AS apple,
        (SELECT COUNT(*) FROM videos v WHERE v.uploader = u.email) AS videos,
        (SELECT COUNT(*) FROM ai_usage a WHERE a.actor = u.email AND a.kind = 'report' AND a.created_at >= ?1) AS reports,
        (SELECT COUNT(*) FROM ai_usage a WHERE a.actor = u.email AND a.kind = 'ask' AND a.created_at >= ?1) AS asks,
@@ -459,7 +493,7 @@ async function listUsers(env: Env): Promise<Response> {
   return json({
     users: users.results.map((u) => ({
       email: u.email, owner: u.email === superAdmin(env), name: u.name, picture: u.picture, role: u.role, status: u.status, createdAt: u.created_at, lastLoginAt: u.last_login_at,
-      frames: u.frames, strokes: u.strokes, held: u.held, finished: u.finished, canAnalyze: u.can_analyze === 1, videos: u.videos, monthReports: u.reports, monthAsks: u.asks,
+      frames: u.frames, strokes: u.strokes, held: u.held, finished: u.finished, canAnalyze: u.can_analyze === 1, apple: u.apple === 1, videos: u.videos, monthReports: u.reports, monthAsks: u.asks,
     })),
   });
 }

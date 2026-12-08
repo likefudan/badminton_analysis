@@ -11,6 +11,10 @@ name: 部署 ba.llmat.dev
 #   GOOGLE_CLIENT_ID、GOOGLE_CLIENT_SECRET  可选：用 Google 登录（多人标注）。在 Google Cloud 建一个「Web 应用」OAuth 客户端，
 #                          重定向 URI 填 https://ba.llmat.dev/api/v1/auth/google/callback；没有就只能用口令登录
 #   ADMIN_GOOGLE_EMAIL     可选：超级管理员的 Google 邮箱，用它登录就是管理员
+#   GOOGLE_IOS_CLIENT_ID   可选：iPhone App 的 Google 登录。在同一个 Google Cloud 项目里建一个「iOS」OAuth 客户端，
+#                          Bundle ID 填 dev.llmat.badmintonanalysis；没有时 App 只能用 Apple 登录（或 App 把网页客户端设成 serverClientID）
+#   APPLE_TEAM_ID、APPLE_KEY_ID、APPLE_PRIVATE_KEY  可选：删除账号时向 Apple 撤销授权（App Store 要求）。
+#                          Apple 开发者后台 › Keys 建一个勾了「Sign in with Apple」的密钥，PRIVATE_KEY 是 .p8 文件的全部内容
 #   AI_API_KEY 或 AZURE_API_KEY  可选：AI 报告用的模型的 API key（地址和模型名在 cloud/wrangler.toml 的 [vars]）；没有就不出报告
 on:
   push:
@@ -147,6 +151,26 @@ jobs:
             echo "没有 ADMIN_GOOGLE_EMAIL，跳过（第一个管理员用口令认领）"
           fi
 
+      - name: 设置 iPhone App 登录（有才设）
+        env:
+          GOOGLE_IOS_CLIENT_ID: ${{ secrets.GOOGLE_IOS_CLIENT_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+          APPLE_PRIVATE_KEY: ${{ secrets.APPLE_PRIVATE_KEY }}
+        run: |
+          if [ -n "$GOOGLE_IOS_CLIENT_ID" ]; then
+            printf '%s' "$GOOGLE_IOS_CLIENT_ID" | npx wrangler secret put GOOGLE_IOS_CLIENT_ID
+          else
+            echo "没有 GOOGLE_IOS_CLIENT_ID，跳过（App 的 Google 登录只认网页客户端 ID）"
+          fi
+          if [ -n "$APPLE_TEAM_ID" ] && [ -n "$APPLE_KEY_ID" ] && [ -n "$APPLE_PRIVATE_KEY" ]; then
+            printf '%s' "$APPLE_TEAM_ID" | npx wrangler secret put APPLE_TEAM_ID
+            printf '%s' "$APPLE_KEY_ID" | npx wrangler secret put APPLE_KEY_ID
+            printf '%s' "$APPLE_PRIVATE_KEY" | npx wrangler secret put APPLE_PRIVATE_KEY
+          else
+            echo "没有 APPLE_TEAM_ID / APPLE_KEY_ID / APPLE_PRIVATE_KEY，跳过（删除账号时不向 Apple 撤销授权）"
+          fi
+
       - name: 设置 AI 报告的 API key（有才设）
         env:
           AI_API_KEY: ${{ secrets.AI_API_KEY || secrets.AZURE_API_KEY }}
@@ -180,7 +204,8 @@ jobs:
           else
             echo "没有 BA_NODE_TOKEN 或 BA_ACCESS_TOKEN，跳过需要登录的检查"
           fi
-          echo "Google 登录是否可用：$(curl -s "$SITE/api/v1/auth/config" || true)"
+          echo "Google / Apple 登录是否可用：$(curl -s "$SITE/api/v1/auth/config" || true)"
+          check "App 的 Apple 登录接口（不带 token 应该是 400）" 400 -X POST -H "content-type: application/json" -d '{}' "$SITE/api/v1/auth/apple"
           check "条款页" 200 -L "$SITE/terms"
           check "隐私页" 200 -L "$SITE/privacy"
           [ -z "$KEY" ] || echo "AI 报告是否可用：$(curl -s -H "Authorization: Bearer $KEY" "$SITE/api/v1/me" | grep -o '"review":[a-z]*' || true)"
