@@ -131,7 +131,7 @@ final class BSTModel {
         func fill(_ arr: MLMultiArray, _ v: [Float]) {
             let p = arr.dataPointer.assumingMemoryBound(to: Float.self)
             for i in 0..<min(v.count, arr.count) { p[i] = v[i] }
-            for i in v.count..<arr.count { p[i] = 0 }
+            if v.count < arr.count { for i in v.count..<arr.count { p[i] = 0 } }
         }
         fill(pose, clip.pose); fill(shuttle, clip.shuttle); fill(pos, clip.pos)
         length.dataPointer.assumingMemoryBound(to: Int32.self)[0] = Int32(clip.length)
