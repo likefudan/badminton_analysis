@@ -17,7 +17,13 @@ const bundleId = (env: Env) => env.APPLE_BUNDLE_ID || DEFAULT_BUNDLE_ID;
 // App 的 Google 登录：idToken 的 aud 是 iOS 客户端 ID；App 设了 serverClientID 时是网页客户端 ID。两个都认。
 const googleAudiences = (env: Env) =>
   [...(env.GOOGLE_IOS_CLIENT_ID ?? "").split(","), env.GOOGLE_CLIENT_ID ?? ""].map((s) => s.trim()).filter(Boolean);
-export const nativeConfig = (env: Env) => ({ apple: true, googleNative: googleAudiences(env).length > 0 });
+// googleIosClientId：App 的 Google 登录（ASWebAuthenticationSession + PKCE）要用 iOS 客户端 ID，从这里拿，不写死在 App 里。不是秘密
+const iosClientId = (env: Env) => (env.GOOGLE_IOS_CLIENT_ID ?? "").split(",").map((s) => s.trim()).find(Boolean);
+export const nativeConfig = (env: Env) => ({
+  apple: true,
+  googleNative: googleAudiences(env).length > 0,
+  ...(iosClientId(env) ? { googleIosClientId: iosClientId(env) } : {}),
+});
 
 // ---------- JWT（RS256）验签 ----------
 
