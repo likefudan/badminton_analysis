@@ -39,15 +39,10 @@ struct ResultView: View {
     private func content(_ v: Video) -> some View {
         let edit = canEdit(v)
         let tabs = ResultModel.Tab.allCases.filter { $0 != .process || edit }
-        return ScrollViewReader { _ in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    header(v)
-                    Picker("", selection: $model.tab) {
-                        ForEach(tabs) { Text($0.label).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .font(.caption)
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                header(v).padding(.horizontal).padding(.top, 8).padding(.bottom, 4)
+                Section {
                     Group {
                         switch model.tab {
                         case .overview: OverviewTab(video: v, edit: edit)
@@ -59,11 +54,13 @@ struct ResultView: View {
                         }
                     }
                     .environmentObject(model)
+                    .padding()
+                } header: {
+                    TabStrip(tabs: tabs, selection: $model.tab)
                 }
-                .padding()
             }
-            .refreshable { await store.refresh(); await model.load(v, canEdit: edit) }
         }
+        .refreshable { await store.refresh(); await model.load(v, canEdit: edit) }
         .navigationTitle(v.displayTitle)
         .task(id: v.results.map { "\($0.name):\($0.size ?? 0)" }.joined()) {
             if !chosen {
@@ -143,5 +140,50 @@ struct GridTable: View {
                 }
             }
         }
+    }
+}
+
+/// The six result tabs as a text tab bar: large labels, an underline under the current one, a plain
+/// (opaque) background that stays pinned under the navigation bar. Switching has no glass effect.
+struct TabStrip: View {
+    let tabs: [ResultModel.Tab]
+    @Binding var selection: ResultModel.Tab
+    @Namespace private var underline
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 22) {
+                    ForEach(tabs) { t in
+                        let on = t == selection
+                        Button {
+                            withAnimation(.snappy(duration: 0.25)) { selection = t }
+                        } label: {
+                            VStack(spacing: 6) {
+                                Text(t.label)
+                                    .font(.system(size: 17, weight: on ? .semibold : .regular))
+                                    .foregroundStyle(on ? Color.primary : Color.secondary)
+                                    .fixedSize()
+                                ZStack {
+                                    Capsule().fill(Color.clear).frame(height: 3)
+                                    if on {
+                                        Capsule().fill(Color.accentColor).frame(height: 3)
+                                            .matchedGeometryEffect(id: "line", in: underline)
+                                    }
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .id(t)
+                    }
+                }
+                .padding(.horizontal)
+                .padding(.top, 10)
+            }
+            .onChange(of: selection) { _, t in withAnimation { proxy.scrollTo(t, anchor: .center) } }
+        }
+        .background(Color(.systemBackground))
+        .overlay(alignment: .bottom) { Divider() }
     }
 }
