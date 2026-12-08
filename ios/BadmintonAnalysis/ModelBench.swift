@@ -1,8 +1,7 @@
 import CoreML
 import Foundation
 
-/// One compiled Core ML model found in the app bundle (Xcode compiles the
-/// .mlpackage folders under Models/ into .mlmodelc).
+/// One compiled Core ML model of the installed model version (ModelStore: downloaded and compiled on the phone).
 struct BenchModel: Identifiable, Hashable {
     let id: String
     let url: URL
@@ -57,7 +56,7 @@ struct BenchModel: Identifiable, Hashable {
 enum ModelCatalog {
     static func all() -> [BenchModel] {
         var found: [URL] = []
-        let root = Bundle.main.bundleURL
+        guard let root = ModelStore.installedDir else { return [] }
         if let e = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) {
             for case let u as URL in e where u.pathExtension == "mlmodelc" {
                 found.append(u)

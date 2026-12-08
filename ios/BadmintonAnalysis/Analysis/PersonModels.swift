@@ -17,12 +17,12 @@ final class PersonModels {
         self.units = units
         let all = ModelCatalog.all()
         guard let det = all.first(where: { $0.kind == .detector && $0.size == "m" }) else {
-            throw AnalysisError("App 里没有 YOLOX-m 检测模型（先运行 ios/scripts/copy_models.sh 再编译）")
+            throw AnalysisError("还没有下载 YOLOX-m 检测模型")
         }
         let poses = all.filter { $0.kind == .pose && $0.size == "m" }
         poseURLs = Dictionary(poses.map { ($0.batch, $0.url) }, uniquingKeysWith: { a, _ in a })
         for b in [1, 2, 4] where poseURLs[b] == nil {
-            throw AnalysisError("App 里没有 RTMPose-m（\(b) 人一批）模型")
+            throw AnalysisError("下载的模型里没有 RTMPose-m（\(b) 人一批）模型")
         }
         let cfg = MLModelConfiguration()
         cfg.computeUnits = units

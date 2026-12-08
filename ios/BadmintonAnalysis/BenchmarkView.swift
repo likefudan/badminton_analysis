@@ -133,7 +133,7 @@ struct BenchmarkView: View {
                         }.font(.callout)
                     }
                 } header: { Text("单个模型") } footer: {
-                    if store.models.isEmpty { Text("App 里没有模型：先在 Mac 上运行 ios/scripts/copy_models.sh 再编译。") }
+                    if store.models.isEmpty { Text("还没有下载分析模型：先在「分析录像」里用手机分析一次（会自动下载）。") }
                 }
                 Section("持续测试（模拟分析时的发热降速）") {
                     Picker("时长", selection: $minutes) {

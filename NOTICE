@@ -50,6 +50,11 @@ Models shipped in the iPhone app (checked 2026-12-08)
 
 The App Store build may contain only models whose terms allow commercial use:
 
+  YOLOX-m person detector (rtmlib,          weights Apache-2.0 (OpenMMLab); ships, TO CHECK:
+  HumanArt + COCO)                           Human-Art data reported as      training data may
+                                             CC BY-NC-SA 4.0                 be non-commercial
+  RTMPose-m (body7)                          weights Apache-2.0 (OpenMMLab); ships, TO CHECK
+                                             7 datasets incl. AI Challenger
   TrackNet (TrackNetV3 weights, fine-tuned)  MIT, covers the checkpoints   ships
   BST-CG-AP (ShuttleSet weights)             MIT (repository)              ships
   InpaintNet (TrackNetV3)                    MIT                           not needed: the
@@ -66,7 +71,9 @@ The App Store build may contain only models whose terms allow commercial use:
                                              (FineBadminton + ShuttleSet) did not help on
                                              doubles; waits for the user's own labels
 
-ios/scripts/copy_models.sh copies only the *_fb.json files. ios/AnalysisKit
+The app itself contains no models: it downloads them from ba.llmat.dev before the
+first on-device analysis. scripts/publish_app_models.py publishes only the models
+above that ship, and of the tree models only the *_fb.json files. ios/AnalysisKit
 runs without the optional tree models (the steps that use them are skipped).
 
 FineBadminton-20K

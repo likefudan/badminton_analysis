@@ -537,10 +537,10 @@ func jpeg(_ img: CGImage, width: Int) -> Data? {
 
 
 extension DeviceAnalysis {
-    /// A tree model bundled by ios/scripts/copy_models.sh (Models/<name>.json, trained on FineBadminton-20K, Apache-2.0);
-    /// nil when the file is not in the app or does not fit, and then Hits runs without it, as on the Mac.
+    /// A tree model of the downloaded models (ModelStore: <name>.json, trained on FineBadminton-20K, Apache-2.0);
+    /// nil when the version has none or it does not fit, and then Hits runs without it, as on the Mac.
     static func bundledTrees(_ name: String, features: [String]) -> TreeModel? {
-        guard let url = Bundle.main.url(forResource: name, withExtension: "json"),
+        guard let url = ModelStore.installedDir?.appendingPathComponent(name + ".json"),
               let text = try? String(contentsOf: url, encoding: .utf8),
               let doc = try? JSON.parse(text) else { return nil }
         return try? TreeModel(json: doc, features: features)

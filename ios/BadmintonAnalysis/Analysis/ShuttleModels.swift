@@ -18,7 +18,7 @@ final class TrackNetModel {
 
     init(units: MLComputeUnits = .cpuAndNeuralEngine) throws {
         guard let m = ModelCatalog.all().first(where: { $0.kind == .trackNet }) else {
-            throw AnalysisError("App 里没有 TrackNet 找球模型（先运行 ios/scripts/copy_models.sh 再编译）")
+            throw AnalysisError("还没有下载 TrackNet 找球模型")
         }
         let cfg = MLModelConfiguration()
         cfg.computeUnits = units
