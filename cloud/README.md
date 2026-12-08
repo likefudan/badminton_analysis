@@ -250,5 +250,5 @@ App 把 `token` 存进 Keychain，以后每个请求带 `Authorization: Bearer b
 
 ### 需要用户在外面配的
 
-- **Google**：在网页登录用的同一个 Google Cloud 项目里建一个「iOS」类型的 OAuth 客户端，Bundle ID 填 `dev.llmat.badmintonanalysis`，把客户端 ID 加成仓库 secret `GOOGLE_IOS_CLIENT_ID`（不是秘密，但放 secret 方便部署流程统一处理）。
+- **Google**：在网页登录用的同一个 Google Cloud 项目里建一个「iOS」类型的 OAuth 客户端，Bundle ID 填 `dev.llmat.badmintonanalysis`，把客户端 ID 加成仓库 secret `GOOGLE_OAUTH_IOS_CLIENT_ID`（部署时写进 Worker 的 `GOOGLE_IOS_CLIENT_ID`；不是秘密，但放 secret 方便部署流程统一处理）。
 - **Apple**：Apple 开发者后台给 App ID `dev.llmat.badmintonanalysis` 打开「Sign in with Apple」能力（Xcode 里加 capability 也会打开）。可选（删除账号时撤销授权，Apple 要求）：Keys 里建一个勾了「Sign in with Apple」的密钥，下载 .p8，把 Team ID、Key ID、.p8 全文加成仓库 secret `APPLE_TEAM_ID`、`APPLE_KEY_ID`、`APPLE_PRIVATE_KEY`，再跑一次部署。
