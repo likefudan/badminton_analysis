@@ -444,3 +444,60 @@ public enum ShuttleCSV {
         return rows
     }
 }
+
+extension RGBImage {
+    /// The whole decoded frame as RGB (BGR, BGRA or RGBA in).
+    public init(_ px: PixelImage) {
+        var out = [UInt8](repeating: 0, count: px.width * px.height * 3)
+        let step = px.step
+        let (ri, gi, bi) = px.order == .rgba ? (0, 1, 2) : (2, 1, 0)
+        out.withUnsafeMutableBufferPointer { o in
+            for y in 0..<px.height {
+                let row = y * px.bytesPerRow
+                var d = y * px.width * 3
+                for x in 0..<px.width {
+                    let s = row + x * step
+                    o[d] = px.data[s + ri]; o[d + 1] = px.data[s + gi]; o[d + 2] = px.data[s + bi]
+                    d += 3
+                }
+            }
+        }
+        self.init(width: px.width, height: px.height, data: out)
+    }
+
+    /// `modelInput()` of the decoded frame, without first copying the whole (4K) frame: when the frame
+    /// is shrunk by a whole factor that divides both sides, the k x k blocks are averaged straight from
+    /// the frame's pixels, with the same arithmetic as `shrinkArea`. The result is identical.
+    public static func modelInput(_ px: PixelImage) -> RGBImage {
+        let k = min(px.width / (2 * ShuttleNet.width), px.height / (2 * ShuttleNet.height))
+        guard k >= 2, px.width % k == 0, px.height % k == 0 else { return RGBImage(px).modelInput() }
+        let w = px.width / k, h = px.height / k, step = px.step
+        let (ri, gi, bi) = px.order == .rgba ? (0, 1, 2) : (2, 1, 0)
+        var out = [UInt8](repeating: 0, count: w * h * 3)
+        let scale = Float(1) / Float(k * k)
+        out.withUnsafeMutableBufferPointer { o in
+            let src = px.data
+            for y in 0..<h {
+                for x in 0..<w {
+                    var sr = 0, sg = 0, sb = 0
+                    for dy in 0..<k {
+                        var s = (y * k + dy) * px.bytesPerRow + x * k * step
+                        for _ in 0..<k {
+                            sr += Int(src[s + ri]); sg += Int(src[s + gi]); sb += Int(src[s + bi])
+                            s += step
+                        }
+                    }
+                    let d = (y * w + x) * 3
+                    if k == 2 {
+                        o[d] = UInt8((sr + 2) >> 2); o[d + 1] = UInt8((sg + 2) >> 2); o[d + 2] = UInt8((sb + 2) >> 2)
+                    } else {
+                        o[d] = UInt8(max(0, min(255, (Float(sr) * scale).rounded(.toNearestOrEven))))
+                        o[d + 1] = UInt8(max(0, min(255, (Float(sg) * scale).rounded(.toNearestOrEven))))
+                        o[d + 2] = UInt8(max(0, min(255, (Float(sb) * scale).rounded(.toNearestOrEven))))
+                    }
+                }
+            }
+        }
+        return RGBImage(width: w, height: h, data: out).resizeBicubic(ShuttleNet.width, ShuttleNet.height)
+    }
+}
