@@ -19,8 +19,9 @@ final class ReviewTests: XCTestCase {
             var extras: [(String, JSON)] = []
             if let p = c["positioning"], p != .null { extras.append(("positioning", p)) }
             let points = c["points"].flatMap { $0 == .null ? nil : Review.pointsDigest($0) }
+            let technique = c["technique"].flatMap { $0 == .null ? nil : Technique.digest($0) }
             let summary = Review.buildSummary(movement: movement, source: c["source"]!.string!, extras: extras, calib: calib,
-                                              shuttle: shuttle, points: points)
+                                              shuttle: shuttle, points: points, technique: technique)
             assertSameText(summary.serialized(indent: 1), c["summary"]!.string!, "\(name): summary")
             assertSameText(Review.requestJSON(summary).serialized(indent: 1), c["request"]!.string!, "\(name): request")
         }

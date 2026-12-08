@@ -54,8 +54,8 @@ final class DeviceJobs: ObservableObject {
 
         /// Whole job 0…1 (the frame pass is most of the time).
         var overall: Double {
-            let weight: [DeviceStep: Double] = [.calibrate: 0.03, .background: 0.07, .frames: 0.78, .people: 0.02, .shuttle: 0.02,
-                                                .strokes: 0.03, .points: 0.01, .pictures: 0.02, .upload: 0.02]
+            let weight: [DeviceStep: Double] = [.calibrate: 0.03, .background: 0.07, .frames: 0.74, .people: 0.02, .shuttle: 0.02,
+                                                .strokes: 0.03, .points: 0.01, .technique: 0.01, .shots: 0.03, .pictures: 0.02, .upload: 0.02]
             if state == .done { return 1 }
             var p = 0.0
             for s in DeviceStep.allCases {

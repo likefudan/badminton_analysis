@@ -58,6 +58,8 @@ The App Store build may contain only models whose terms allow commercial use:
   hit_side_model.json)                       labels (Apache-2.0, below)
   hit_classifier_fb.json (bundled as         trained on FineBadminton-20K  ships
   hit_classifier.json)                       labels (Apache-2.0, below)
+  technique_ref_pro_near.json (逐拍分析's     percentiles of our measurements ships
+  pro reference, in AnalysisKit)             on FineBadminton-20K matches
   hit_side_model.json, stroke_physics.json,  trained on DShuttleNet labels,
   stroke_classifier_dshuttlenet.pt           non-commercial (CC BY-NC-SA)  must NOT ship
   hit_classifier.json (Mac cache default)    trained on BFMD, licence not
@@ -73,6 +75,8 @@ FineBadminton-20K
 -----------------
 
 hit_side_model_fb.json and hit_classifier_fb.json are trained on the labels of
+FineBadminton-20K, and technique_ref_pro_near.json (src/badminton, copied into
+ios/AnalysisKit) holds percentiles of our pose measurements on 14 of its matches; both use
 FineBadminton-20K (iLearn-Lab, https://huggingface.co/datasets/iLearn-Lab/Finebadminton-20K),
 licensed under the Apache License, Version 2.0. Only the labels and our own
 measurements on the match videos are used; no video, frame or label of the
