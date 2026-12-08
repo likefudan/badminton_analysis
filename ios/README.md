@@ -34,6 +34,27 @@ xcodebuild -project ios/BadmintonAnalysis.xcodeproj -scheme BadmintonAnalysis \
   -allowProvisioningUpdates DEVELOPMENT_TEAM=TEAM build
 ```
 
+## App shell (T2)
+
+Code under `BadmintonAnalysis/`: `App/` (entry, root, app delegate), `API/` (`APIClient` with the
+`bas_` Bearer token, models, formats), `Auth/` (Sign in with Apple, Google, Keychain), `Videos/` (list),
+`Upload/` (background upload to the Mac queue), `Results/` (the six result tabs), `Settings/`
+(account, delete account, speed test under 开发者).
+
+- **Google sign-in** does not use the GoogleSignIn SDK: `ASWebAuthenticationSession` runs Google's OAuth
+  code flow with PKCE for the iOS client, the app swaps the code for an ID token and sends it to
+  `POST /api/v1/auth/google/native`. The iOS client ID comes from `GET /api/v1/auth/config`
+  (`googleIosClientId`), so nothing Google-specific is in the app or Info.plist.
+- **Sign in with Apple** needs the capability on the App ID (`BadmintonAnalysis.entitlements`;
+  automatic signing adds it to the App ID).
+- **Background upload**: each clip is split into the server's part size (8 MiB) as files under
+  Application Support, then every part is a background `uploadTask(fromFile:)`; the original copy is
+  deleted after splitting. Clips are completed in the order picked. State: `uploads/queue.json`.
+- **Notifications**: local only (upload finished; processing finished/failed seen on refresh or by a
+  background app refresh every ≥15 min). Push (APNs) is for later.
+- `BadmintonAnalysis-Info.plist` holds only the keys that build settings cannot set (background fetch,
+  BGTask identifier, export compliance); the rest is generated.
+
 ## Speed test
 
 1. 测每个模型: every model on CPU, GPU, Neural Engine and all units.

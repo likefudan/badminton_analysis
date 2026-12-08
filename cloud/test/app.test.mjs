@@ -120,6 +120,7 @@ test("App 登录：Apple 和 Google 验签、令牌、等批准、删除账号�
   const config = await (await fetch(BASE + "/auth/config")).json();
   assert.equal(config.apple, true);
   assert.equal(config.googleNative, true);
+  assert.equal(config.googleIosClientId, IOS_CLIENT);
 
   // ---- 通过 Apple 登录：验不过的都是 401，不发令牌 ----
   assert.equal((await send("POST", "/auth/apple", {})).status, 400);

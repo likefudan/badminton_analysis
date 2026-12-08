@@ -1,0 +1,84 @@
+import Foundation
+import SwiftUI
+
+/// Who is signed in. The token is in the Keychain; `me` is refreshed from `GET /me` on every start.
+@MainActor
+final class AppState: ObservableObject {
+    enum Phase { case loading, signedOut, signedIn }
+
+    @Published var phase: Phase = .loading
+    @Published var me: Me?
+    @Published var error: String?
+    @Published var busy = false
+
+    private let api = APIClient.shared
+
+    init() {
+        api.onUnauthorized = { [weak self] in self?.signedOut(message: "登录已过期，请重新登录") }
+    }
+
+    func start() async {
+        guard api.token != nil else { phase = .signedOut; return }
+        if let cached = UserDefaults.standard.data(forKey: "me"), let m = try? JSONDecoder().decode(Me.self, from: cached) {
+            me = m
+            phase = .signedIn // show the list right away; /me below corrects the role
+        }
+        await refreshMe()
+    }
+
+    func refreshMe() async {
+        do {
+            let m = try await api.get(Me.self, "/me")
+            setMe(m)
+            phase = .signedIn
+        } catch let e as APIError where e.isUnauthorized {
+            signedOut(message: nil)
+        } catch {
+            // Offline: keep the cached account if there is one.
+            if me == nil { self.error = error.localizedDescription; phase = .signedOut }
+        }
+    }
+
+    private func setMe(_ m: Me) {
+        me = m
+        if let d = try? JSONEncoder().encode(m) { UserDefaults.standard.set(d, forKey: "me") }
+    }
+
+    /// Both login endpoints answer `{ token, expiresAt, …same fields as /me }`.
+    func signIn(path: String, body: [String: Any]) async {
+        busy = true
+        error = nil
+        defer { busy = false }
+        do {
+            let d = try await api.data(path, method: "POST", json: body)
+            let login = try JSONDecoder().decode(LoginAnswer.self, from: d)
+            api.token = login.token
+            Keychain.write("appToken", login.token)
+            if let m = try? JSONDecoder().decode(Me.self, from: d) { setMe(m) }
+            await refreshMe() // adds partSize and review
+            phase = .signedIn
+        } catch {
+            self.error = "登录没有成功：" + error.localizedDescription
+        }
+    }
+
+    func signOut() async {
+        _ = try? await api.data("/auth/logout", method: "POST")
+        signedOut(message: nil)
+    }
+
+    /// App Store 5.1.1(v): delete the account from inside the app.
+    func deleteAccount() async throws {
+        try await api.data("/me", method: "DELETE")
+        signedOut(message: "账号已删除")
+    }
+
+    func signedOut(message: String?) {
+        api.token = nil
+        Keychain.write("appToken", nil)
+        UserDefaults.standard.removeObject(forKey: "me")
+        me = nil
+        error = message
+        phase = .signedOut
+    }
+}

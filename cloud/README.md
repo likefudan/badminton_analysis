@@ -226,7 +226,7 @@ App 把 `token` 存进 Keychain，以后每个请求带 `Authorization: Bearer b
   - token 里有 `nonce` 时，请求里的 `nonce` 必须和它一样。
 - 错误：400 缺参数；401 验证没通过（签名、`aud`、`iss`、过期、nonce）；403 等批准的人太多；409 这个邮箱已经绑定了另一个 Apple 账号；503 服务器没有配置 App 的 Google 登录。错误都是 `{ "error": "中文说明" }`。
 - **退出**：`POST /api/v1/auth/logout`，带 `Authorization: Bearer bas_…`，作废这个令牌。
-- `GET /api/v1/auth/config` 多了 `apple: true`、`googleNative: true/false`。
+- `GET /api/v1/auth/config` 多了 `apple: true`、`googleNative: true/false`，配了 iOS 客户端时还有 `googleIosClientId`（App 用它在系统浏览器里走 Google 的 OAuth + PKCE，拿到 `id_token` 再交给上面的接口；App 里不写死客户端 ID）。
 
 ### 删除账号（App Store 5.1.1(v)）
 
