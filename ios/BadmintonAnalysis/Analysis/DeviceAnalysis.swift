@@ -348,6 +348,7 @@ final class DeviceAnalysis {
 
         // hits, stroke types, points
         var strokeNote = ""
+        var pointsDoc: JSON? = nil
         let perSide = result.playersPerSide
         progress(Progress(step: .strokes, fraction: 0.1, detail: "找击球"))
         let (hits, ctx) = Hits.run(rows: rows, measured: measured, data: data, court: calib, playersPerSide: perSide)
@@ -370,9 +371,19 @@ final class DeviceAnalysis {
             let pts = Points.run(strokes: doc["strokes"]?.array ?? [], fps: fps, shuttle: shuttle, data: data, tracking: tracking,
                                  court: calib, playersPerSide: perSide, video: filename)
             files["\(stem).points.json"] = Data(pts.serialized(indent: 1).utf8)
+            pointsDoc = pts
         } else {
             strokeNote = "App 里没有击球类型模型，跳过"
         }
+
+        // what the website gives the model for the AI report (review.py; numbers and text only)
+        var extras: [(String, JSON)] = []
+        if !result.positioning.isEmpty { extras.append(("positioning", .array(result.positioning.map(\.json)))) }
+        let rallies = (result.movement["rallies"]?.array ?? []).map { ($0["start_s"]?.double ?? 0, $0["end_s"]?.double ?? 0) }
+        let summary = Review.buildSummary(movement: result.movement, source: stem, extras: extras, calib: calib,
+                                          shuttle: Review.shuttleStats(rows, fps: fps, rallies: rallies), points: pointsDoc.map(Review.pointsDigest))
+        files["\(stem).review.summary.json"] = Data(summary.serialized(indent: 1).utf8)
+        files["\(stem).review.request.json"] = Data(Review.requestJSON(summary).serialized(indent: 1).utf8)
 
         // pictures: cover (list), frame (the web's analysis-region editor), court, numbered players
         progress(Progress(step: .pictures, fraction: 0.2, detail: "封面和球员编号图"))

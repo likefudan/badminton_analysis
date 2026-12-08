@@ -298,6 +298,13 @@ final class DeviceJobs: ObservableObject {
             }
             update(id) { $0.detail = "告诉网站分析完了" }
             _ = try await withRetry { try await self.api.data("/videos/\(vid)/device-status", method: "POST", json: ["status": "done"]) }
+            // like the Mac node: have the website write the AI report from review.request.json (best effort)
+            if job.uploaded.contains("review.request.json") {
+                update(id) { $0.detail = "请网站写 AI 报告" }
+                var r = api.request("/videos/\(vid)/review", method: "POST", json: [String: Any]())
+                r.timeoutInterval = 600
+                _ = try? await api.send(r)
+            }
         } catch {
             update(id) { $0.note = "上传没成功（\(error.localizedDescription)），打开 App 会接着传" }
             finishBackground(success: false)
