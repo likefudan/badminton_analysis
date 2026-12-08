@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Colours and shared styles, from the logo: court green #0B6B4F and shuttle yellow #FFD23F.
 enum Theme {
-    /// 界面风格：court = 球场绿（品牌色、大封面卡片）；native = 苹果原生（系统蓝、分组列表）。设置里可以切换，比较后留一种。
+    /// 界面风格：court = 球场绿（品牌色、大封面卡片）；native = 苹果原生（系统蓝、分组列表）。设置里切换，两种都保留（用户 2026-12-08 定的）。
     enum Style: String { case court, native }
     static var style: Style { Style(rawValue: UserDefaults.standard.string(forKey: "uiStyle") ?? "") ?? .court }
     static var isCourt: Bool { style == .court }

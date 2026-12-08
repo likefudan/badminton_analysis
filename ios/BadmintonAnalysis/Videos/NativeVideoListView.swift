@@ -1,6 +1,6 @@
 import SwiftUI
 
-// 「苹果原生」风格的录像列表（设置里切换界面风格时用；选定风格后删掉另一种）。
+// 「苹果原生」风格的录像列表（设置 › 界面风格 选「苹果原生」时用；两种风格都保留）。
 
 struct NativeVideoListView: View {
     @EnvironmentObject var app: AppState

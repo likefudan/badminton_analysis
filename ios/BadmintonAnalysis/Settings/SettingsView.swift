@@ -23,7 +23,7 @@ struct SettingsView: View {
                         Text("苹果原生").tag("native")
                     }
                     .pickerStyle(.segmented)
-                } header: { Text("界面风格") } footer: { Text("试用：两种都看看，选定后会只留一种。") }
+                } header: { Text("界面风格") } footer: { Text("球场绿用 logo 的绿色和大封面卡片；苹果原生用系统蓝和分组列表。") }
                 if app.me?.canUpload == true {
                     Section {
                         Toggle("用蜂窝数据上传", isOn: $cellular)
