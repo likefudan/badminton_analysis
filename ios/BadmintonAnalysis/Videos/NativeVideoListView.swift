@@ -26,6 +26,7 @@ struct NativeVideoListView: View {
     var body: some View {
         NavigationStack {
             List {
+                AnalysisJobsSection()
                 if !uploads.items.isEmpty {
                     Section("这台手机在传的") {
                         ForEach(uploads.items) { NativeUploadRow(item: $0) }
@@ -58,7 +59,7 @@ struct NativeVideoListView: View {
                     if !store.loaded && store.error == nil {
                         HStack { Spacer(); ProgressView(); Spacer() }
                     } else if store.videos.isEmpty {
-                        Text(me?.canUpload == true ? "还没有录像。点右上角的「上传」，传完后家里的 Mac 会自动分析。" : "还没有录像。")
+                        Text(me?.canUpload == true ? "还没有录像。点右上角的「分析」，在这台手机上分析，或者上传给家里的 Mac。" : "还没有录像。")
                             .foregroundStyle(.secondary)
                     } else if shown.isEmpty {
                         Text("这一类里没有录像").foregroundStyle(.secondary)
@@ -78,11 +79,11 @@ struct NativeVideoListView: View {
             .toolbar {
                 if me?.canUpload == true {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button { showUpload = true } label: { Label("上传", systemImage: "square.and.arrow.up") }
+                        Button { showUpload = true } label: { Label("分析", systemImage: "plus") }
                     }
                 }
             }
-            .sheet(isPresented: $showUpload) { UploadSheet().environmentObject(uploads) }
+            .sheet(isPresented: $showUpload) { UploadSheet().environmentObject(uploads).environmentObject(DeviceJobs.shared) }
             .task { await store.refresh() }
         }
     }

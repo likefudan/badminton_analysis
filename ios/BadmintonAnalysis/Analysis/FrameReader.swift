@@ -64,13 +64,33 @@ final class FrameReader {
     var frameCountEstimate: Int { Int((durationS * fps).rounded()) }
 
     /// The next decoded frame (stored orientation) and its index, or nil at the end.
+    ///
+    /// A frame shown for less than half a frame interval is skipped, as ffmpeg (the Mac) drops it: a
+    /// clip cut without re-encoding (ffmpeg -c copy, a trim in Photos) starts in the middle of a GOP,
+    /// and AVFoundation then gives the pre-roll frame a few milliseconds before the first real one.
+    /// Without this, frame numbers counted here and frame numbers computed from the presentation
+    /// time (a resumed run) are one apart.
     func nextSample() throws -> (Int, CMSampleBuffer)? {
-        while let sb = output.copyNextSampleBuffer() {
-            if CMSampleBufferGetImageBuffer(sb) == nil { continue }
+        let minGap = fps > 0 ? 0.5 / fps : 0
+        while let sb = lookahead ?? nextImageSample() {
+            lookahead = nextImageSample()
+            if let next = lookahead, minGap > 0,
+               CMSampleBufferGetPresentationTimeStamp(next).seconds - CMSampleBufferGetPresentationTimeStamp(sb).seconds < minGap {
+                continue
+            }
             index += 1
             return (index, sb)
         }
         if reader.status == .failed { throw reader.error ?? AnalysisError("解码失败") }
+        return nil
+    }
+
+    private var lookahead: CMSampleBuffer?
+
+    private func nextImageSample() -> CMSampleBuffer? {
+        while let sb = output.copyNextSampleBuffer() {
+            if CMSampleBufferGetImageBuffer(sb) != nil { return sb }
+        }
         return nil
     }
 

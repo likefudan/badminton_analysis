@@ -30,9 +30,10 @@ struct VideoListView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     if me?.canUpload == true {
-                        Button { showUpload = true } label: { Label("上传录像", systemImage: "arrow.up.circle.fill") }
+                        Button { showUpload = true } label: { Label("分析录像", systemImage: "plus.circle.fill") }
                             .buttonStyle(.primary)
                     }
+                    AnalysisJobsCard()
                     if !uploads.items.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
                             HStack {
@@ -68,7 +69,7 @@ struct VideoListView: View {
             .navigationTitle("我的录像")
             .navigationDestination(for: String.self) { ResultView(videoId: $0) }
             .refreshable { await store.refresh() }
-            .sheet(isPresented: $showUpload) { UploadSheet().environmentObject(uploads) }
+            .sheet(isPresented: $showUpload) { UploadSheet().environmentObject(uploads).environmentObject(DeviceJobs.shared) }
             .task { await store.refresh() }
         }
     }
@@ -107,7 +108,7 @@ struct VideoListView: View {
             VStack(spacing: 10) {
                 Image(systemName: "video.badge.plus").font(.system(size: 40)).foregroundStyle(Theme.accent)
                 Text("还没有录像").font(.headline)
-                Text(me?.canUpload == true ? "点上面的「上传录像」，传完后家里的 Mac 会自动分析。" : "有人分享录像给你后会出现在这里。")
+                Text(me?.canUpload == true ? "点上面的「分析录像」，在这台手机上分析，或者上传给家里的 Mac。" : "有人分享录像给你后会出现在这里。")
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity).padding(.vertical, 40)

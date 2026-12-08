@@ -4,6 +4,7 @@ struct RootView: View {
     @EnvironmentObject var app: AppState
     @EnvironmentObject var store: VideoStore
     @EnvironmentObject var uploads: UploadManager
+    @EnvironmentObject var jobs: DeviceJobs
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
@@ -22,14 +23,16 @@ struct RootView: View {
             guard app.phase == .signedIn else { return }
             if p == .active {
                 uploads.resume()
+                jobs.appBecameActive()
                 Task { await app.refreshMe(); await store.refresh() }
             } else if p == .background {
                 store.stop()
+                jobs.appWentToBackground()
                 AppDelegate.scheduleRefresh()
             }
         }
         .onChange(of: app.phase) { _, p in
-            if p == .signedIn { uploads.resume() }
+            if p == .signedIn { uploads.resume(); jobs.pump() }
             if p == .signedOut { store.videos = []; store.loaded = false }
         }
     }
