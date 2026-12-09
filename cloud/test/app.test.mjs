@@ -345,6 +345,10 @@ test("App Store 审核员的演示账号：密码由超级管理员生成，只�
   assert.equal(login.via, "demo");
   assert.equal(login.demo, true);
   const demo = app(login.token);
+  // App 的 AI 报告（只交统计摘要）：演示账号是批准过的，能用，按每月次数算
+  const reviewInfo = await (await demo.get("/app/review")).json();
+  assert.equal(reviewInfo.approved, true);
+  assert.deepEqual(reviewInfo.quota.reports, { used: 0, limit: 10 });
 
   // 两段处理完的录像（手机分析的，结果已传），只勾一段
   const make = async (name) => {

@@ -180,8 +180,16 @@ test("App 的 AI 报告：要登录，只交摘要和问题，服务器只记次
 
   assert.equal((await fetch(BASE + "/app/review")).status, 401);
   assert.equal((await fetch(BASE + "/app/review", { method: "POST", headers: json, body: JSON.stringify({ summary: "x" }) })).status, 401);
-  const pat = as((await login("pat@example.com")).cookie); // 新账号，等批准：也能用
+  const boss0 = as((await login("boss@example.com")).cookie);
+  const pat = as((await login("pat@example.com")).cookie); // 新账号，等批准：登录了也不能用（要花模型的钱）
   let info = await (await pat.get("/app/review")).json();
+  assert.equal(info.approved, false);
+  assert.equal(info.quota, null);
+  assert.equal((await pat.post("/app/review", { summary: "x" })).status, 403);
+  assert.equal(aiCalls.length, 0);
+  assert.equal((await boss0.post("/admin/users", { email: "pat@example.com", status: "active", role: "viewer" })).status, 200);
+  info = await (await pat.get("/app/review")).json();
+  assert.equal(info.approved, true);
   assert.equal(info.available, true);
   assert.deepEqual(info.quota.reports, { used: 0, limit: 10 });
   assert.equal((await pat.post("/app/review", {})).status, 400);

@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// AI 报告: optional, and the only thing that needs an account. The report (review.md) and the follow-up
+/// AI 报告: optional. Without an account the person can copy the prompt (system prompt + statistics summary)
+/// and ask their own AI. Writing it inside the app needs an account that an admin approved (it costs model tokens). The report (review.md) and the follow-up
 /// answers (review.qa.md) are kept in the recording's folder on this phone. To write one, the app sends
 /// only the text summary of the statistics (review.request.json's `user`, which carries the player names)
 /// and, for a follow-up, the question to `POST /app/review`; the server keeps neither (privacy policy).
@@ -14,6 +15,8 @@ struct ReviewTab: View {
     @State private var error: String?
     @State private var question = ""
     @State private var showLogin = false
+    @State private var copied: String?
+    @State private var shared: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -31,17 +34,24 @@ struct ReviewTab: View {
             if busy { HStack { ProgressView(); Text("正在请大模型写，大约需要一分钟…") }.font(.footnote) }
             else if !canMake {
                 if model.report == nil { Text("这段录像没有可以写报告的统计摘要。").font(.subheadline).foregroundStyle(.secondary) }
-            } else if !app.isSignedIn {
-                signInNote
-            } else if model.ai?.available == false {
-                Text("服务器暂时出不了 AI 报告。").font(.subheadline).foregroundStyle(.secondary)
             } else {
-                controls
+                if !app.isSignedIn {
+                    signInNote
+                } else if model.ai?.approved == false {
+                    Text("你的账号在等管理员批准，批准后才能在 App 里生成 AI 报告。可以先用下面的「复制提示词」，拿去问你自己常用的 AI。")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                } else if model.ai?.available == false {
+                    Text("服务器暂时出不了 AI 报告。").font(.subheadline).foregroundStyle(.secondary)
+                } else if model.ai != nil {
+                    controls
+                }
+                Divider()
+                ownAI
             }
         }
         .card()
         .sheet(isPresented: $showLogin) { LoginSheet() }
-        .task(id: app.isSignedIn) { if app.isSignedIn { await model.loadQuota() } }
+        .task(id: app.isSignedIn) { if app.isSignedIn { await model.loadQuota() } else { model.ai = nil } }
     }
 
     private var canMake: Bool { video.has("review.request.json") }
@@ -49,10 +59,40 @@ struct ReviewTab: View {
     private var signInNote: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(model.report == nil ? "想要一份 AI 写的点评吗？" : "登录后可以重新生成或追问。").font(.subheadline.weight(.semibold))
-            Text("AI 报告是可选的，要登录（Apple 或 Google）。生成时 App 只把这场比赛的统计摘要（文字）、你填的球员名字和你的提问发给服务器，录像和其他结果不出手机；服务器不保存摘要和报告，只记你这个月用了几次。")
+            Text("在 App 里生成要登录（Apple 或 Google），并且等管理员批准账号。生成时 App 只把这场比赛的统计摘要（文字）、你填的球员名字和你的提问发给服务器，录像和其他结果不出手机；服务器不保存摘要和报告，只记你这个月用了几次。")
                 .font(.footnote).foregroundStyle(.secondary)
             Button("登录后生成 AI 报告") { showLogin = true }.buttonStyle(.soft)
         }
+    }
+
+    /// No account needed: the same prompt the server would use, for the person's own AI.
+    private var ownAI: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("用你自己的 AI").font(.subheadline.weight(.semibold))
+            Text("不用登录：把提示词（写点评的要求 + 这场比赛的统计摘要，只有文字）复制出来，粘贴到你常用的 AI 里，它会按同样的格式写点评，也可以接着追问。")
+                .font(.footnote).foregroundStyle(.secondary)
+            HStack {
+                Button("复制提示词") {
+                    Task {
+                        guard let p = await prompt() else { copied = "这段录像没有可以写报告的统计摘要"; return }
+                        UIPasteboard.general.string = p
+                        copied = "已复制（\(p.count) 字），粘贴到你的 AI 里就行"
+                    }
+                }
+                .buttonStyle(.soft)
+                if let shared { ShareLink("分享…", item: shared).buttonStyle(.soft) }
+            }
+            if let copied { Text(copied).font(.footnote).foregroundStyle(.secondary) }
+        }
+        .task(id: video.result("review.request.json")?.size) { shared = await prompt() }
+    }
+
+    /// System prompt and statistics summary as one text (review.request.json, with today's names and rally winners).
+    private func prompt() async -> String? {
+        await jobs.refinishIfNeeded(video.id)
+        guard let u = jobs.resultURL(video.id, "review.request.json"), let d = try? Data(contentsOf: u), let r = JSONValue.parse(d),
+              let user = r["user"].string, !user.isEmpty else { return nil }
+        return [r["system"].string ?? "", user].filter { !$0.isEmpty }.joined(separator: "\n\n")
     }
 
     @ViewBuilder

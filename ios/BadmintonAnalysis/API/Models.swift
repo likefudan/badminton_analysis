@@ -163,6 +163,8 @@ struct AIInfo: Decodable {
         var asks: Count
     }
     var available: Bool
+    /// The App's AI report costs model tokens: only for accounts an admin approved.
+    var approved: Bool?
     var models: [Model]?
     var defaultModel: String?
     var quota: Quota?
