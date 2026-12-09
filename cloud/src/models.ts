@@ -90,7 +90,8 @@ export async function modelsApi(req: Request, env: ModelsEnv, path: string, who:
   if (path !== "/models/manifest" && !path.startsWith("/models/files/")) return null;
   const m = req.method;
   if (m === "GET" || m === "HEAD") {
-    if (!who.owner && who.status !== "active") throw new HttpError(403, "需要管理员批准，请等几分钟或者联系管理员");
+    // 登录就能在手机上分析（等批准的也行），所以等批准的也能下模型；停用的不行
+    if (!who.owner && who.status === "disabled") throw new HttpError(403, "这个账号已停用");
     if (path === "/models/manifest") {
       const object = await env.BUCKET.get(MANIFEST_KEY);
       if (!object) throw new HttpError(404, "还没有发布分析模型");
