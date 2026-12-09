@@ -93,7 +93,8 @@ final class ResultModel: ObservableObject {
 
     func player(_ v: Video, _ name: String) -> AVPlayer {
         if let p = players[name] { return p }
-        let asset = AVURLAsset(url: api.resultURL(v.id, name), options: ["AVURLAssetHTTPHeaderFieldsKey": api.authHeaders])
+        let asset = DemoData.resultFile(v.id, name).map { AVURLAsset(url: $0) }
+            ?? AVURLAsset(url: api.resultURL(v.id, name), options: ["AVURLAssetHTTPHeaderFieldsKey": api.authHeaders])
         let p = AVPlayer(playerItem: AVPlayerItem(asset: asset))
         players[name] = p
         return p
