@@ -72,8 +72,10 @@ enum StrokeShots {
 
         init(_ p: Pick, fps: Double, nFrames: Int, size: (Int, Int), dir: URL, stem: String) {
             pick = p
-            first = max(0, p.frame + Int((clipS.0 * fps).rounded(.toNearestOrEven)))
-            last = min(nFrames - 1, p.frame + Int((clipS.1 * fps).rounded(.toNearestOrEven)))
+            let first = max(0, p.frame + Int((clipS.0 * fps).rounded(.toNearestOrEven)))
+            let last = min(nFrames - 1, p.frame + Int((clipS.1 * fps).rounded(.toNearestOrEven)))
+            self.first = first
+            self.last = last
             crop = cropBox(p.box, width: size.0, height: size.1)
             let ch = min(clipHeight, crop.3 / 2 * 2)
             clipSize = (scaledWidth(crop.2, crop.3, to: ch), ch)
