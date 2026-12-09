@@ -12,6 +12,7 @@ struct NightResultView: View {
     @State private var chosen = false
     @State private var showManage = false
     @State private var labelling = false
+    @State private var scroll = ScrollPosition()
 
     static let tabs: [(ResultModel.Tab, String)] = [(.overview, "概览"), (.strokes, "击球"), (.cards, "跑位"), (.review, "AI 教练")]
 
@@ -71,12 +72,13 @@ struct NightResultView: View {
                 Color.clear.frame(height: 1).id("bottom")
             }
             .task {
-                // 截图用：-demoScroll bottom 等内容出来后滚到底
-                if DemoData.arg("-demoScroll") == "bottom" {
+                // 截图用：-demoScroll bottom 等内容出来后滚到底，-demoScroll 600 滚到 600 点
+                if let to = DemoData.arg("-demoScroll") {
                     try? await Task.sleep(for: .seconds(5))
-                    proxy.scrollTo("bottom", anchor: .bottom)
+                    if to == "bottom" { proxy.scrollTo("bottom", anchor: .bottom) } else if let y = Double(to) { scroll.scrollTo(y: y) }
                 }
             }
+            .scrollPosition($scroll)
             .onChange(of: model.seekTick) { _, _ in withAnimation { proxy.scrollTo("top", anchor: .top) } }
         }
         .refreshable { await store.refresh(); await model.load(v, canEdit: edit) }
@@ -166,8 +168,8 @@ struct NightResultView: View {
     @ViewBuilder
     private func tab(_ v: Video, edit: Bool, table: RallyTable?) -> some View {
         switch model.tab {
-        case .strokes: StrokesTab(video: v)
-        case .cards: CardsTab(video: v)
+        case .strokes: NightStrokesTab(video: v)
+        case .cards: NightCardsTab(video: v)
         case .review: ReviewTab(video: v, edit: edit)
         default: NightOverview(video: v, edit: edit, table: table, label: { labelling = true }, names: { showManage = true })
         }
