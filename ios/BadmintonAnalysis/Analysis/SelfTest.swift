@@ -40,7 +40,9 @@ enum SelfTest {
             } catch is CancellationError {
                 print("SELFTEST STOPPED at stage \(a.checkpoint.stage.rawValue), decoded \(a.checkpoint.decoded), shuttle frames \(a.checkpoint.merged)")
             } catch {
-                print("SELFTEST FAILED \(error.localizedDescription)")
+                let e = error as NSError
+                let under = (e.userInfo[NSUnderlyingErrorKey] as? NSError).map { " underlying \($0.domain) \($0.code) \($0.userInfo)" } ?? ""
+                print("SELFTEST FAILED \(error.localizedDescription) [\(e.domain) \(e.code)]\(under)")
             }
         }
     }

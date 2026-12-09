@@ -552,11 +552,35 @@ final class DeviceAnalysis {
         let noted = StrokeShots.picked(techniqueStrokes).count
         if noted > 0 {
             progress(Progress(step: .shots, fraction: 0, detail: "从视频里截出有提示的 \(noted) 拍"))
-            let shots = try await StrokeShots.make(video: video, strokes: techniqueStrokes, fps: fps, nFrames: n, dir: resultsDir, stem: stem,
-                                                   stop: { self.stopped }) { f in
-                progress(Progress(step: .shots, fraction: f, detail: "截出有提示的 \(noted) 拍"))
+            // iOS sometimes resets its media services in the middle of this pass over a 4K video (seen on
+            // an iPhone 16 Pro Max, old and new frame pass alike: AVError.mediaServicesWereReset, -11819).
+            // Then the pass is done once more from the start with a new reader; if it fails again the
+            // analysis goes on without the clips (as with the rally videos) and says so in device_timing.txt.
+            var tries = 0
+            while true {
+                tries += 1
+                do {
+                    let shots = try await StrokeShots.make(video: video, strokes: techniqueStrokes, fps: fps, nFrames: n, dir: resultsDir,
+                                                           stem: stem, stop: { self.stopped }) { f in
+                        progress(Progress(step: .shots, fraction: f, detail: "截出有提示的 \(noted) 拍"))
+                    }
+                    out += shots
+                    break
+                } catch let e as NSError where e.domain == AVFoundationErrorDomain && e.code == AVError.mediaServicesWereReset.rawValue {
+                    if await MainActor.run(body: { UIApplication.shared.applicationState == .background }) {
+                        throw CancellationError()  // goes on when the app is opened again
+                    }
+                    if tries < 2 { continue }
+                    // no half-written clips or pictures from the failed passes
+                    for u in (try? FileManager.default.contentsOfDirectory(at: resultsDir, includingPropertiesForKeys: nil)) ?? []
+                    where u.lastPathComponent.hasPrefix("\(stem).shot.") { try? FileManager.default.removeItem(at: u) }
+                    let timing = resultsDir.appendingPathComponent("\(stem).device_timing.txt")
+                    if let old = try? String(contentsOf: timing, encoding: .utf8) {
+                        try? (old + "\n击球短片没截成：\(e.localizedDescription)").write(to: timing, atomically: true, encoding: .utf8)
+                    }
+                    break
+                }
             }
-            out += shots
         }
         progress(Progress(step: .pictures, fraction: 1, detail: "\(out.count) 个结果文件"))
         return out
