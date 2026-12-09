@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Result pictures need the Bearer header, so AsyncImage cannot load them.
+/// Result pictures, from the recording's folder on this phone (decoded off the main thread, cached in memory).
 actor ImageCache {
     static let shared = ImageCache()
     private let memory = NSCache<NSString, UIImage>()
@@ -12,7 +12,7 @@ actor ImageCache {
         if let hit = memory.object(forKey: key) { return hit }
         if let t = running[key as String] { return await t.value }
         let t = Task<UIImage?, Never> {
-            guard let d = try? await APIClient.shared.resultData(videoId, name) else { return nil }
+            guard let u = await DeviceJobs.shared.resultURL(videoId, name), let d = try? Data(contentsOf: u) else { return nil }
             return UIImage(data: d)?.preparingForDisplay() ?? UIImage(data: d)
         }
         running[key as String] = t

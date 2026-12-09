@@ -3,7 +3,6 @@ import SwiftUI
 /// One video's results: the website's six tabs (数据概览 · 逐拍分析 · 跑位分析 · AI 报告 · 视频 · 处理).
 struct ResultView: View {
     let videoId: String
-    @EnvironmentObject var app: AppState
     @EnvironmentObject var store: VideoStore
     @StateObject private var model: ResultModel
     @State private var chosen = false
@@ -15,12 +14,8 @@ struct ResultView: View {
 
     private var video: Video? { store.video(videoId) }
 
-    /// Owner, or a 「能用 Mac 分析」 member on their own clip: may rename, rerun, delete, name players.
-    private func canEdit(_ v: Video) -> Bool {
-        guard let me = app.me else { return false }
-        if me.isOwner { return true }
-        return me.owns(v)
-    }
+    /// Everything here is the person's own, on their own phone.
+    private func canEdit(_ v: Video) -> Bool { true }
 
     var body: some View {
         Group {
@@ -33,7 +28,7 @@ struct ResultView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
-        .onDisappear { model.pauseAll() }
+        .onDisappear { model.pauseAll(); Task { await DeviceJobs.shared.refinishIfNeeded(videoId) } }
     }
 
     private func content(_ v: Video) -> some View {
@@ -67,8 +62,7 @@ struct ResultView: View {
         .task(id: v.results.map { "\($0.name):\($0.size ?? 0)" }.joined()) {
             if !chosen {
                 chosen = true
-                // Still processing or failed: show 处理 first; results ready: show the overview.
-                model.tab = (v.isDone || !edit) ? .overview : .process
+                model.tab = .overview
             }
             await model.load(v, canEdit: edit)
         }
@@ -147,8 +141,8 @@ struct WaitingNote: View {
     let video: Video
     var body: some View {
         Text(video.jobStatus == "archived"
-             ? "云端只保留最近约 10 GB 的结果，这一段的结果已经清理，Mac 上还有。点「处理」里的「全部重跑」可以重新生成。"
-             : "处理完成后，结果会出现在这里。进度在「处理」里。")
+             ? "这一段的结果已经清理。"
+             : "这段录像没有这一项结果。")
             .font(.subheadline).foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .card()

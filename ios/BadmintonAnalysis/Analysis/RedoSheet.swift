@@ -1,10 +1,10 @@
 import PhotosUI
 import SwiftUI
 
-/// 「在手机上重新分析」 a recording analysed on a phone: singles / doubles and the analysis region
-/// (只看这里 / 抹掉这里, the website's region editor) change what each frame looks at, so the
-/// recording is picked again from the photo library and analysed from the start. The old results stay
-/// on the website until the new ones go up; player names and rally winners set there stay.
+/// 「重新分析」: singles / doubles and the analysis region (只看这里 / 抹掉这里) change what each
+/// frame looks at, so the recording is picked again from the photo library (the app keeps no copy)
+/// and analysed from the start. The old results stay until the new ones are ready; player names and
+/// rally winners stay.
 struct RedoSheet: View {
     let video: Video
     @EnvironmentObject var jobs: DeviceJobs
@@ -41,12 +41,12 @@ struct RedoSheet: View {
                         Label(picked == nil ? "从相册选这段录像（\(video.filename)）" : "已选，点这里重选", systemImage: "video")
                     }
                 } footer: {
-                    Text("要选同一段录像。重新分析从头开始，和第一次一样要一段时间；分析完新结果会替换网站上的旧结果，AI 报告会重写，球员名字和手动标的回合胜负留着。")
+                    Text("要选同一段录像（App 里不留原片）。重新分析从头开始，和第一次一样要一段时间；分析完新结果会替换旧结果，球员名字和手动标的回合胜负留着，AI 报告要重新生成。")
                 }
                 if let busy { Section { HStack { ProgressView(); Text(busy) } } }
                 if let error { Section { Text(error).foregroundStyle(.red) } }
             }
-            .navigationTitle("在手机上重新分析")
+            .navigationTitle("重新分析")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
@@ -71,9 +71,8 @@ struct RedoSheet: View {
         }
         keep = polys("keep")
         drop = polys("drop")
-        if let name = ["frame.jpg", "cover.jpg"].first(where: video.has),
-           let d = try? await APIClient.shared.data("/videos/\(video.id)/results/\(name)") {
-            picture = UIImage(data: d)
+        if let name = ["frame.jpg", "cover.jpg"].first(where: video.has), let u = jobs.resultURL(video.id, name) {
+            picture = UIImage(contentsOfFile: u.path)
         }
     }
 
@@ -134,8 +133,8 @@ struct RedoSheet: View {
         defer { busy = nil }
         do {
             guard let movie = try await item.loadTransferable(type: OriginalMovie.self) else { error = "取不出这段录像"; return }
-            // the same recording? its length should match what the website knows
-            let meta = await UploadManager.probe(movie.url)
+            // the same recording? its length should match
+            let meta = await Clips.probe(movie.url)
             if let want = video.meta?["duration"].double, let got = meta["duration"], want > 0, abs(want - got) > 1.0 {
                 try? FileManager.default.removeItem(at: movie.url)
                 error = String(format: "选的录像长 %.0f 秒，这段是 %.0f 秒：好像不是同一段", got, want)

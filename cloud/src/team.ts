@@ -20,6 +20,7 @@ export type Who = {
   canAnalyze: boolean;           // 超级管理员给的「能用 Mac 分析」：能上传自己的录像、管自己传的录像
   owner: boolean;                // 超级管理员：只有它能上传和分析录像、让 Mac 准备标注材料（用口令的也算）
   mediaOnly?: boolean;           // 口令登录留下的只读 cookie：只用来取图片和视频，不算登录
+  appAi?: boolean;               // 超级管理员单独开的「App 里的云端 AI 报告（测试功能）」
   demo?: boolean;                // App Store 审核员的演示账号：只读，只看得到勾了「给审核员看」的录像（见 app.ts）
 };
 
@@ -72,13 +73,13 @@ export async function sessionUser(env: Env, sid: string, kind: "web" | "app"): P
   const now = new Date();
   const idHash = await hashOf(sid);
   const row = await env.DB.prepare(
-    `SELECT u.email, u.name, u.picture, u.role, u.status, u.can_analyze, u.demo, s.provider, s.expires_at FROM sessions s JOIN users u ON u.email = s.email
+    `SELECT u.email, u.name, u.picture, u.role, u.status, u.can_analyze, u.app_ai, u.demo, s.provider, s.expires_at FROM sessions s JOIN users u ON u.email = s.email
      WHERE s.id_hash = ? AND s.kind = ? AND s.expires_at > ?`,
   )
     .bind(idHash, kind, now.toISOString())
-    .first<Omit<Who, "via" | "owner" | "canAnalyze" | "demo"> & { can_analyze: number; demo: number; provider: string; expires_at: string }>();
+    .first<Omit<Who, "via" | "owner" | "canAnalyze" | "demo" | "appAi"> & { can_analyze: number; app_ai: number; demo: number; provider: string; expires_at: string }>();
   if (!row) return null;
-  const { can_analyze, demo, provider, expires_at, ...rest } = row;
+  const { can_analyze, app_ai, demo, provider, expires_at, ...rest } = row;
   if (kind === "app" && Date.parse(expires_at) - now.getTime() < APP_SESSION_MS - 30 * 24 * 3600 * 1000)
     await env.DB.prepare("UPDATE sessions SET expires_at = ? WHERE id_hash = ?").bind(new Date(now.getTime() + APP_SESSION_MS).toISOString(), idHash).run();
   // 没有设置 ADMIN_GOOGLE_EMAIL 时，管理员都算超级管理员
@@ -86,7 +87,7 @@ export async function sessionUser(env: Env, sid: string, kind: "web" | "app"): P
   if (demo === 1) return { ...rest, role: "viewer", via: "demo", owner: false, canAnalyze: false, demo: true, ...(kind === "app" ? { app: true } : {}) };
   const owner = row.role === "admin" && row.status === "active" && (!superAdmin(env) || row.email === superAdmin(env));
   const via = provider === "apple" ? "apple" : "google";
-  return { ...rest, via, owner, canAnalyze: owner || can_analyze === 1, ...(kind === "app" ? { app: true } : {}) };
+  return { ...rest, via, owner, canAnalyze: owner || can_analyze === 1, appAi: owner || app_ai === 1, ...(kind === "app" ? { app: true } : {}) };
 }
 
 export const isAdmin = (who: Who) => who.role === "admin" && who.status === "active";
@@ -484,7 +485,7 @@ async function listUsers(env: Env): Promise<Response> {
   if (superAdmin(env))
     await env.DB.prepare("INSERT OR IGNORE INTO users (email, role, status, created_at) VALUES (?, 'admin', 'active', ?)").bind(superAdmin(env), new Date().toISOString()).run();
   const users = await env.DB.prepare(
-    `SELECT u.email, u.name, u.picture, u.role, u.status, u.can_analyze, u.created_at, u.last_login_at, u.apple_sub IS NOT NULL AS apple,
+    `SELECT u.email, u.name, u.picture, u.role, u.status, u.can_analyze, u.app_ai, u.created_at, u.last_login_at, u.apple_sub IS NOT NULL AS apple,
        (SELECT COUNT(*) FROM videos v WHERE v.uploader = u.email) AS videos,
        (SELECT COUNT(*) FROM ai_usage a WHERE a.actor = u.email AND a.kind = 'report' AND a.created_at >= ?1) AS reports,
        (SELECT COUNT(*) FROM ai_usage a WHERE a.actor = u.email AND a.kind = 'ask' AND a.created_at >= ?1) AS asks,
@@ -499,7 +500,7 @@ async function listUsers(env: Env): Promise<Response> {
   return json({
     users: users.results.map((u) => ({
       email: u.email, owner: u.email === superAdmin(env), name: u.name, picture: u.picture, role: u.role, status: u.status, createdAt: u.created_at, lastLoginAt: u.last_login_at,
-      frames: u.frames, strokes: u.strokes, held: u.held, finished: u.finished, canAnalyze: u.can_analyze === 1, apple: u.apple === 1, videos: u.videos, monthReports: u.reports, monthAsks: u.asks,
+      frames: u.frames, strokes: u.strokes, held: u.held, finished: u.finished, canAnalyze: u.can_analyze === 1, appAi: u.app_ai === 1, apple: u.apple === 1, videos: u.videos, monthReports: u.reports, monthAsks: u.asks,
     })),
   });
 }
@@ -520,6 +521,13 @@ async function saveUser(req: Request, env: Env, who: Who, remove: boolean): Prom
   // 用 Mac 分析花的是超级管理员的 Mac 和 AI 额度：只有超级管理员能开、能关
   if (typeof body?.canAnalyze === "boolean" && !who.owner) throw new HttpError(403, "只有超级管理员能给「用 Mac 分析」");
   const canAnalyze = typeof body?.canAnalyze === "boolean" ? (body.canAnalyze ? 1 : 0) : old?.can_analyze ?? 0;
+  // App 里的云端 AI 报告（测试功能）花的是 AI 额度：只有超级管理员能开、能关。只改这一项，不动角色和状态（等批准的账号也能开）
+  if (typeof body?.appAi === "boolean") {
+    if (!who.owner) throw new HttpError(403, "只有超级管理员能开「App 的 AI 报告」");
+    if (!old) throw new HttpError(404, "没有这个成员");
+    await env.DB.prepare("UPDATE users SET app_ai = ? WHERE email = ?").bind(body.appAi ? 1 : 0, email).run();
+    return listUsers(env);
+  }
   const role = body?.role === "admin" || body?.role === "annotator" || body?.role === "viewer" ? body.role : old?.role ?? "viewer";
   const status = remove ? "disabled" : body?.status === "active" || body?.status === "disabled" ? body.status : old && old.status !== "pending" ? old.status : "active";
   const losesAdmin = old?.role === "admin" && old.status === "active" && (role !== "admin" || status !== "active");

@@ -2,8 +2,7 @@ import AVKit
 import Photos
 import SwiftUI
 
-/// 视频: the result videos (track + skeleton, skeleton only, rallies only, longest rallies),
-/// streamed with the Bearer header; each can be saved to Photos.
+/// 视频: the result videos on this phone (rallies only, longest rallies); each can be saved to Photos.
 struct VideosTab: View {
     let video: Video
     @EnvironmentObject var model: ResultModel
@@ -42,7 +41,7 @@ struct SaveVideoButton: View {
 
     var body: some View {
         HStack {
-            Button(busy ? "正在取视频…" : "存到相册" + (file.size.map { "（\(Fmt.bytes($0))）" } ?? "")) { Task { await save() } }
+            Button(busy ? "正在存…" : "存到相册" + (file.size.map { "（\(Fmt.bytes($0))）" } ?? "")) { Task { await save() } }
                 .buttonStyle(.soft).controlSize(.small).disabled(busy)
             if let state { Text(state).font(.caption).foregroundStyle(.secondary) }
         }
@@ -54,14 +53,11 @@ struct SaveVideoButton: View {
         do {
             let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
             guard status == .authorized || status == .limited else { state = "没有相册权限：到「设置」里打开"; return }
-            var r = URLRequest(url: APIClient.shared.resultURL(video.id, file.name))
-            for (k, v) in APIClient.shared.authHeaders { r.setValue(v, forHTTPHeaderField: k) }
-            let (tmp, res) = try await URLSession.shared.download(for: r)
-            guard (res as? HTTPURLResponse)?.statusCode == 200 else { throw APIError(status: 0, message: "下载失败") }
+            guard let src = DeviceJobs.shared.resultURL(video.id, file.name) else { state = "找不到这个视频"; return }
             let stem = video.displayTitle.replacingOccurrences(of: #"[\\/:*?"<>|]+"#, with: " ", options: .regularExpression)
             let dst = FileManager.default.temporaryDirectory.appendingPathComponent("\(stem)_\(file.name)")
             try? FileManager.default.removeItem(at: dst)
-            try FileManager.default.moveItem(at: tmp, to: dst)
+            try FileManager.default.copyItem(at: src, to: dst)
             defer { try? FileManager.default.removeItem(at: dst) }
             try await PHPhotoLibrary.shared().performChanges {
                 PHAssetCreationRequest.creationRequestForAssetFromVideo(atFileURL: dst)

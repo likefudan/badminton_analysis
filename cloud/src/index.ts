@@ -1,5 +1,6 @@
 import { appPublicApi, appAccountApi, appOwnerApi } from "./app";
-import { modelsApi } from "./models";
+import { modelsApi, modelsPublicApi, type ModelsEnv } from "./models";
+import { APP_REVIEW_SYSTEM, APP_REVIEW_ASK } from "./review-prompt";
 import { identify, publicApi, teamApi, requireTaskOn, guardLabelWrite, isAdmin, isAnalyst, isViewer, meJson, type Who } from "./team";
 
 // ba.llmat.dev 后端。阶段 0：录像分片上传到 R2，可断点续传。
@@ -9,6 +10,7 @@ export interface Env {
   BUCKET: R2Bucket;
   DB: D1Database;
   ASSETS: Fetcher;
+  MODEL_LIMITER?: ModelsEnv["MODEL_LIMITER"]; // App 下载模型按 IP 限速
   ACCESS_TOKEN: string;
   NODE_TOKEN?: string; // Mac 处理节点自己的钥匙，和登录口令分开；没设置就只认登录口令
   // AI 报告用的模型。只有 key 是秘密（secret），其余写在 wrangler.toml 的 [vars] 里。没有 key 就不出报告。
@@ -1132,6 +1134,51 @@ async function askReview(req: Request, env: Env, id: string, who: Who): Promise<
   return json({ answer: answer.text, video: await describe(env, await getVideo(env, id)) });
 }
 
+// ---------- iPhone App 的 AI 报告 ----------
+// App 自己在手机上分析，录像和结果都不上传（隐私政策里写的）。要 AI 报告时登录（Apple / Google），而且要超级管理员给这个账号开通（测试功能），
+// 只把统计摘要的文字（里面有用户填的球员名字）和追问的问题交上来；这里转给模型，把回答发回去。
+// 摘要和回答都不存：ai_usage 里只记一行用量（谁、哪种、哪个模型、多少 token），video_id 固定是 "app"，用来算每月次数。
+//   GET  /app/review   能不能用、这个月还剩几次
+//   POST /app/review   {summary, question?} → {text, model, note, quota}；有 question 就是追问（只根据摘要回答）
+const APP_REVIEW_VIDEO = "app";
+const APP_SUMMARY_MAX = 120_000; // 字符；实际的摘要一两万字
+
+async function appReviewApi(req: Request, env: Env, path: string, who: Who): Promise<Response | null> {
+  if (path !== "/app/review") return null;
+  // 「测试功能」，要花模型的钱：只给超级管理员单独开过的账号（users.app_ai，2026-12-09 用户定；和批准成为网站成员无关），
+  // 和 App Store 审核员的演示账号。别的账号能登录，看到的是「还没开通」
+  const approved = who.owner || (who.status !== "disabled" && Boolean(who.email) && (who.appAi === true || who.demo === true));
+  if (req.method === "GET")
+    return json({ available: Boolean(aiKey(env)), approved, status: who.status, quota: who.owner || !approved ? null : await aiQuota(env, who) });
+  if (!approved) throw new HttpError(403, who.status === "disabled" ? "这个账号已停用" : "App 里的 AI 报告是测试功能，要管理员给你的账号开通后才能用");
+  if (req.method !== "POST") throw new HttpError(405, "不支持这个方法");
+  if (!aiKey(env)) throw new HttpError(503, "服务器还没有配置模型的 API key，出不了 AI 报告");
+  const body = (await req.json().catch(() => null)) as { summary?: unknown; question?: unknown } | null;
+  const summary = typeof body?.summary === "string" ? body.summary.trim() : "";
+  if (!summary) throw new HttpError(400, "缺少统计摘要");
+  if (summary.length > APP_SUMMARY_MAX) throw new HttpError(413, "统计摘要太长");
+  const question = typeof body?.question === "string" ? body.question.trim().slice(0, 1000) : "";
+  const kind = question ? "ask" : "report";
+  if (!who.owner) await requireAiQuota(env, who, kind);
+  const m = await pickModel(env, undefined);
+  const r: ReviewRequest = { max_tokens: 8000, system: APP_REVIEW_SYSTEM, user: summary, ask: APP_REVIEW_ASK };
+  const messages: Message[] = question
+    ? [
+        { role: "user", content: summary + "\n\n（先不用写点评，等我提问。）" },
+        { role: "assistant", content: "好的，请问。" },
+        { role: "user", content: APP_REVIEW_ASK.replace("{question}", question) },
+      ]
+    : [{ role: "user", content: summary }];
+  const answer = await askModel(env, m, r, messages);
+  await recordUsage(env, APP_REVIEW_VIDEO, kind, m, answer, who.owner ? "" : who.email);
+  return json({
+    text: answer.text,
+    model: m.label,
+    note: `由 ${m.label} 根据程序算出的统计数字生成，它没有看视频。数字以表和卡片为准。`,
+    quota: who.owner ? null : await aiQuota(env, who),
+  });
+}
+
 async function deleteResult(env: Env, id: string, name: string): Promise<void> {
   await env.BUCKET.delete(resultKey(id, name));
   await env.DB.prepare("DELETE FROM results WHERE video_id = ? AND name = ?").bind(id, name).run();
@@ -1794,7 +1841,7 @@ async function analystApi(req: Request, env: Env, path: string, who: Who): Promi
 const ANNOTATOR_PATHS = /^\/videos\/([0-9a-f-]{36})\/(annot\/files\/[^/]+|strokes\/files\/[^/]+|labels|stroke-labels)$/;
 
 async function api(req: Request, env: Env, path: string, url: URL): Promise<Response> {
-  const open = (await publicApi(req, env, path, url)) ?? (await appPublicApi(req, env, path));
+  const open = (await publicApi(req, env, path, url)) ?? (await appPublicApi(req, env, path)) ?? (await modelsPublicApi(req, env, path));
   if (open) return open;
   const who = await identify(req, env);
   if (!who || (who.mediaOnly && path === "/me")) throw new HttpError(401, "没有登录");
@@ -1804,6 +1851,8 @@ async function api(req: Request, env: Env, path: string, url: URL): Promise<Resp
   if (models) return models;
   const account = await appAccountApi(req, env, path, who);
   if (account) return account;
+  const appReview = await appReviewApi(req, env, path, who);
+  if (appReview) return appReview;
   const team = await teamApi(req, env, path, who);
   if (team) return team;
   if (!who.owner) {

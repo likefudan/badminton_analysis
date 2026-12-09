@@ -16,9 +16,26 @@ import Foundation
 /// named 甲 and checks that the new movement.json carries the name.
 /// Nothing is uploaded and no login is needed. The models: those installed already, or with
 /// `-modelsDir <folder>` (scripts/publish_app_models.py --out <folder>) installed from that folder first.
+///
+/// `-selfTestJob /path/clip.mov [-selfTestSingles]` instead adds the file as a recording the way 「分析录像」
+/// does (a copy; DeviceJobs analyses it and it shows up in the list), to check the app's own flow without the photo picker.
 enum SelfTest {
     static func startIfAsked() {
         let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-selfTestJob"), i + 1 < args.count {
+            let src = URL(fileURLWithPath: args[i + 1])
+            let singles = args.contains("-selfTestSingles")
+            Task { @MainActor in
+                if DeviceJobs.shared.items.contains(where: { $0.filename == src.lastPathComponent }) { return }  // added on an earlier launch
+                let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+                try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let copy = folder.appendingPathComponent(src.lastPathComponent)
+                do { try FileManager.default.copyItem(at: src, to: copy) } catch { print("SELFTEST job: \(error.localizedDescription)"); return }
+                await DeviceJobs.shared.add([PickedClip(url: copy, filename: src.lastPathComponent, title: "")], mode: singles ? "singles" : "doubles")
+                print("SELFTEST job added \(src.lastPathComponent)")
+            }
+            return
+        }
         guard let i = args.firstIndex(of: "-selfTestVideo"), i + 1 < args.count else { return }
         let video = URL(fileURLWithPath: args[i + 1])
         let singles = args.contains("-selfTestSingles")

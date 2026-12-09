@@ -1,7 +1,8 @@
 import Foundation
 import SwiftUI
 
-/// Who is signed in. The token is in the Keychain; `me` is refreshed from `GET /me` on every start.
+/// The optional account (only the AI report needs one). The token is in the Keychain; `me` is
+/// refreshed from `GET /me` on every start. Without an account the app works the same.
 @MainActor
 final class AppState: ObservableObject {
     enum Phase { case loading, signedOut, signedIn }
@@ -13,8 +14,10 @@ final class AppState: ObservableObject {
 
     private let api = APIClient.shared
 
+    var isSignedIn: Bool { phase == .signedIn && me != nil }
+
     init() {
-        api.onUnauthorized = { [weak self] in self?.signedOut(message: "登录已过期，请重新登录") }
+        api.onUnauthorized = { [weak self] in self?.signedOut(message: nil) }
     }
 
     func start() async {
@@ -35,7 +38,7 @@ final class AppState: ObservableObject {
             signedOut(message: nil)
         } catch {
             // Offline: keep the cached account if there is one.
-            if me == nil { self.error = error.localizedDescription; phase = .signedOut }
+            if me == nil { phase = .signedOut }
         }
     }
 
@@ -55,8 +58,8 @@ final class AppState: ObservableObject {
             api.token = login.token
             Keychain.write("appToken", login.token)
             if let m = try? JSONDecoder().decode(Me.self, from: d) { setMe(m) }
-            await refreshMe() // adds partSize and review
-            phase = .signedIn
+            await refreshMe()
+            if me != nil { phase = .signedIn }
         } catch {
             self.error = "登录没有成功：" + error.localizedDescription
         }
@@ -70,7 +73,7 @@ final class AppState: ObservableObject {
     /// App Store 5.1.1(v): delete the account from inside the app.
     func deleteAccount() async throws {
         try await api.data("/me", method: "DELETE")
-        signedOut(message: "账号已删除")
+        signedOut(message: nil)
     }
 
     func signedOut(message: String?) {
