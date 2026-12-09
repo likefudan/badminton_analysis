@@ -32,7 +32,7 @@ final class PersonModels {
             throw AnalysisError("下载的模型里没有 RTMPose-m（\(b) 人一批）模型")
         }
         let cfg = MLModelConfiguration()
-        cfg.computeUnits = detectorUnits
+        cfg.computeUnits = self.detectorUnits
         detector = try MLModel(contentsOf: det.url, configuration: cfg)
         let shape = detector.modelDescription.inputDescriptionsByName["input"]?.multiArrayConstraint?.shape.map(\.intValue) ?? [1, 3, 640, 640]
         detInput = (shape[3], shape[2])
