@@ -119,6 +119,7 @@ final class DeviceJobs: ObservableObject {
             items[i].steps[DeviceStep.upload.rawValue] = nil
         }
         moveKeptLogsBack()
+        items.forEach(restoreSetAside)
         save()
     }
 
@@ -434,6 +435,21 @@ final class DeviceJobs: ObservableObject {
 
     // MARK: 「重跑后处理」
 
+    private func setAsideDir(_ job: Job) -> URL { dir(job).appendingPathComponent("results.aside", isDirectory: true) }
+
+    /// Puts back the results set aside by `refinish`: every file the results folder does not have now.
+    /// Also run when the app starts, in case it was killed in the middle.
+    private func restoreSetAside(_ job: Job) {
+        let aside = setAsideDir(job), results = resultsDir(job)
+        guard fm.fileExists(atPath: aside.path) else { return }
+        try? fm.createDirectory(at: results, withIntermediateDirectories: true)
+        for f in (try? fm.contentsOfDirectory(at: aside, includingPropertiesForKeys: nil)) ?? [] {
+            let to = results.appendingPathComponent(f.lastPathComponent)
+            if !fm.fileExists(atPath: to.path) { try? fm.moveItem(at: f, to: to) }
+        }
+        try? fm.removeItem(at: aside)
+    }
+
     /// Does this phone still have the recording's per-frame logs?
     func canRefinish(_ id: String) -> Bool {
         guard let job = job(id), job.state == .done else { return false }
@@ -449,10 +465,18 @@ final class DeviceJobs: ObservableObject {
         defer { refinishing = nil }
         refinishStatus[id] = "重跑后处理" + (why.isEmpty ? "" : "（\(why)）")
         let a = analyser(job, video: "no-video")
+        // The analysis empties the results folder before it writes. What came from the video (rally
+        // videos, cover and frame pictures) and the AI report cannot be made again without the video:
+        // set the old folder aside and put back whatever the new one lacks.
+        restoreSetAside(job)
+        let results = resultsDir(job), aside = setAsideDir(job)
+        try? fm.moveItem(at: results, to: aside)
+        defer { restoreSetAside(job) }
         do {
             let files = try await Task.detached(priority: .userInitiated) {
                 try await a.refinish { p in Task { @MainActor in DeviceJobs.shared.refinishStatus[id] = "重跑后处理：\(p.step.label) · \(p.detail)" } }
             }.value
+            restoreSetAside(job)
             update(id) { $0.needsRefinish = nil; $0.resultsVersion = ($0.resultsVersion ?? 0) + 1 }
             refinishStatus[id] = "重跑后处理完成，\(files.count) 个结果已更新"
         } catch {
