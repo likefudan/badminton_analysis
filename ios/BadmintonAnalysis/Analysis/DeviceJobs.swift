@@ -48,6 +48,9 @@ final class DeviceJobs: ObservableObject {
         var finished: Date?
         var uploaded: [String] = []
         var needsCourt: Bool?       // automatic calibration found no court: waits for ManualCourtView
+        var redoOf: String?         // 「在手机上重新分析」 of this video on the website (its results are replaced)
+        var region: String?         // the analysis region, JSON {"keep": [...], "drop": [...]} (normalised)
+        var redoSent: Bool?         // the website has dropped the old results for the new ones
 
         var active: Bool { state == .queued || state == .running || state == .paused || state == .uploading }
         var displayTitle: String { title.isEmpty ? filename : title }
@@ -123,6 +126,33 @@ final class DeviceJobs: ObservableObject {
             save()
         }
         for job in items where job.videoId == nil && job.active { await createVideo(job.id) }
+        pump()
+    }
+
+    /// 「在手机上重新分析」: the recording picked again from the photo library, with another mode or an
+    /// analysis region. The old results stay on the website until the new ones are ready to go up.
+    func redo(_ clip: UploadManager.Picked, video: Video, mode: String, region: [String: Any]?) async {
+        UploadManager.shared.requestNotificationPermission()
+        let size = (try? fm.attributesOfItem(atPath: clip.url.path)[.size] as? Int) ?? 0
+        let ext = (clip.filename as NSString).pathExtension.isEmpty ? "mov" : (clip.filename as NSString).pathExtension
+        var job = Job(id: UUID().uuidString, order: Date().timeIntervalSince1970, filename: video.filename, title: video.displayTitle,
+                      mode: mode, size: size, meta: [:], source: "source.\(ext)")
+        job.videoId = video.id
+        job.redoOf = video.id
+        job.region = region.flatMap { try? JSONSerialization.data(withJSONObject: $0) }.flatMap { String(data: $0, encoding: .utf8) }
+        do {
+            try fm.createDirectory(at: dir(job), withIntermediateDirectories: true)
+            try fm.moveItem(at: clip.url, to: dir(job).appendingPathComponent(job.source))
+        } catch {
+            job.state = .failed
+            job.error = "拷不进 App：\(error.localizedDescription)"
+        }
+        job.meta = await UploadManager.probe(dir(job).appendingPathComponent(job.source))
+        for s in DeviceStep.allCases { job.steps[s.rawValue] = "pending" }
+        items.append(job)
+        save()
+        _ = try? await api.data("/videos/\(video.id)/device-status", method: "POST",
+                                json: ["status": "processing", "stage": "手机上重新分析（结果出来前先看旧的）"])
         pump()
     }
 
@@ -204,6 +234,7 @@ final class DeviceJobs: ObservableObject {
 
     private func analyse(_ job: Job) {
         let a = DeviceAnalysis(dir: dir(job), video: dir(job).appendingPathComponent(job.source), filename: job.filename, singles: job.singles)
+        a.region = job.region.flatMap { try? JSON.parse($0) }.flatMap(Region.from)
         analysis = a
         let id = job.id
         Task.detached(priority: .userInitiated) { [weak self] in
@@ -334,6 +365,19 @@ final class DeviceJobs: ObservableObject {
             update(id) { $0.note = "没有网络，等有网时再传（打开 App 会自动重试）" }
             finishBackground(success: false)
             return
+        }
+        if job.redoOf != nil && job.redoSent != true {  // a new analysis of a video on the website: drop the old results
+            var options: [String: Any] = ["mode": job.mode]
+            if let r = job.region, let d = r.data(using: .utf8), let o = try? JSONSerialization.jsonObject(with: d) { options["region"] = o }
+            do {
+                _ = try await withRetry { try await self.api.data("/videos/\(vid)/device-redo", method: "POST", json: ["options": options]) }
+                update(id) { $0.redoSent = true; $0.uploaded = [] }
+                job = items.first(where: { $0.id == id }) ?? job
+            } catch {
+                update(id) { $0.note = "上传没成功（\(error.localizedDescription)），打开 App 会接着传" }
+                finishBackground(success: false)
+                return
+            }
         }
         let stem = (job.filename as NSString).deletingPathExtension
         let results = dir(job).appendingPathComponent("results", isDirectory: true)

@@ -252,6 +252,13 @@ test("App 登录：Apple 和 Google 验签、令牌、等批准、删除账号�
   assert.deepEqual([labels.changedAt, labels.labels["90"].winner], [changedAt, "near"]);
   assert.equal((await ming.send("POST", `/videos/${mine.id}/rally-labels/synced`, { changedAt })).status, 200);
   assert.equal((await (await ming.get(`/videos/${mine.id}`)).json()).rallyLabels.syncedAt, changedAt);
+  // 手机上重新分析（改双打、画分析区域）：换选项、删旧结果，标注留着
+  r = await ming.send("POST", `/videos/${mine.id}/device-redo`, { options: { mode: "doubles", region: { keep: [[[0, 0], [1, 0], [1, 1]]] } } });
+  assert.equal(r.status, 200);
+  const redone = await r.json();
+  assert.deepEqual([redone.options.mode, redone.options.region.keep.length, redone.results.length, redone.job.status], ["doubles", 1, 0, "processing"]);
+  assert.equal(redone.rallyLabels.count, 1);
+  assert.equal((await boss.send("POST", `/videos/${macVideo.id}/device-redo`, {})).status, 404); // 删掉了；Mac 的录像也不行
   r = await ming.send("POST", `/videos/${mine.id}/job/retry`, { only: "cards" });
   assert.equal(r.status, 409);
   assert.match((await r.json()).error, /在手机上重跑后处理/);

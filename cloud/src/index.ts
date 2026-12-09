@@ -316,6 +316,23 @@ async function createDeviceVideo(env: Env, body: Record<string, unknown>, upload
   return json(await describe(env, await getVideo(env, id)), 201);
 }
 
+// 手机上重新分析（改单打/双打、改分析区域，从相册重选原片）：手机分析完、传新结果之前调用。
+// 换成新的选项，旧结果全部删掉（包括 AI 报告，传完后手机会再请网站写）；球员名字、回合胜负标注留着。
+async function deviceRedo(req: Request, env: Env, id: string): Promise<Response> {
+  const v = await getVideo(env, id);
+  if (v.source !== "device") throw new HttpError(409, "这段录像不是在手机上分析的");
+  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  const options = cleanOptions(body?.options ?? JSON.parse(v.options || "{}"));
+  await deleteResults(env, id);
+  const now = new Date().toISOString();
+  await env.DB.prepare(
+    "UPDATE videos SET options = ?, job_status = 'processing', job_stage = '手机上重新分析，在传新结果', job_error = '', job_progress = '', job_updated_at = ? WHERE id = ?",
+  )
+    .bind(JSON.stringify(options), now, id)
+    .run();
+  return json(await describe(env, await getVideo(env, id)));
+}
+
 // 手机分析的录像的状态：processing（在传结果 / 重新分析中）、done（结果传完）、failed（带 error）。
 // 可选 stage、progress（和 Mac 节点的一样，网页显示）。
 async function deviceStatus(req: Request, env: Env, id: string): Promise<Response> {
@@ -1760,6 +1777,7 @@ async function analystApi(req: Request, env: Env, path: string, who: Who): Promi
   // 自己在手机上分析的录像：传结果、改状态
   if (v.source === "device") {
     if (rest === "/device-status" && m === "POST") return deviceStatus(req, env, id);
+    if (rest === "/device-redo" && m === "POST") return deviceRedo(req, env, id);
     // 手机上重跑后处理：读回合胜负标注，重算完告诉网站同步到哪一次
     if (rest === "/rally-labels" && m === "GET") return getRallyLabels(env, id);
     if (rest === "/rally-labels/synced" && m === "POST") return rallyLabelsSynced(req, env, id);
@@ -1836,6 +1854,8 @@ async function api(req: Request, env: Env, path: string, url: URL): Promise<Resp
   if (match && m === "POST") return askReview(req, env, match[1], who);
   match = path.match(/^\/videos\/([0-9a-f-]{36})\/device-status$/);
   if (match && m === "POST") return deviceStatus(req, env, match[1]);
+  match = path.match(/^\/videos\/([0-9a-f-]{36})\/device-redo$/);
+  if (match && m === "POST") return deviceRedo(req, env, match[1]);
   match = path.match(/^\/videos\/([0-9a-f-]{36})\/original\/release$/);
   if (match && m === "POST") return releaseOriginal(env, match[1]);
   match = path.match(/^\/videos\/([0-9a-f-]{36})\/results\/([A-Za-z0-9][A-Za-z0-9._-]{0,119})$/);

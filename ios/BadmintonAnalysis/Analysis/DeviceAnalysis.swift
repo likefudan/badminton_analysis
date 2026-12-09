@@ -39,6 +39,9 @@ final class DeviceAnalysis {
     var names: [Int: String] = [:]
     /// rally winners set by hand on the result page (points.apply_labels)
     var rallyLabels: [(frame: Int, winner: String)] = []
+    /// the analysis region (只看这里 / 抹掉这里): people whose feet are outside it and shuttle points
+    /// outside it are not counted (`analyze --region`, `shuttle --region`)
+    var region: Region?
     private let lock = NSLock()
     private var stopFlag = false
     private var cp: Checkpoint
@@ -241,6 +244,7 @@ final class DeviceAnalysis {
     private func newPeople(calib: CourtCalibration, fps: Double, size: (Int, Int)) throws -> PeopleAnalysis {
         var o = PeopleAnalysis.Options()
         o.singles = singles
+        o.region = region
         return try PeopleAnalysis(calib: calib, fps: fps, frameSize: size, options: o)
     }
 
@@ -447,13 +451,18 @@ final class DeviceAnalysis {
         // shuttle path
         progress(Progress(step: .shuttle, fraction: 0.1, detail: "从每帧的候选点连出球路"))
         let data = st.people.skeleton
+        var peaks = st.peaks, candidates = st.candidates
+        if let region {  // heatmap pixels of the full frame (512 x 288), like shuttle --region
+            peaks = peaks.map { $0.filter { region.containsPx($0.0, $0.1, size: (512, 288)) } }
+            candidates = candidates.map { $0.filter { $0.count >= 2 && region.containsPx($0[0], $0[1], size: (512, 288)) } }
+        }
         let rows: [ShuttleRow], measured: [Bool]
         if ShuttleTracks.judgesCourts(calib) {
             let hands = ShuttleTracks.hands(data, calib: calib, frames: n)
-            (rows, measured) = ShuttleTracks.rowsFromPeaks(st.peaks, frameSize: st.size, calib: calib, fps: fps, frameStep: 1,
+            (rows, measured) = ShuttleTracks.rowsFromPeaks(peaks, frameSize: st.size, calib: calib, fps: fps, frameStep: 1,
                                                            frames: n, hands: hands)
         } else {
-            let cands = st.candidates.map { $0.map { ShuttleCandidate($0[0], $0[1], $0[2]) } }
+            let cands = candidates.map { $0.map { ShuttleCandidate($0[0], $0[1], $0[2]) } }
             (rows, measured) = ShuttlePath.rowsFromCandidates(cands, frameSize: st.size, calib: calib, fps: fps, frames: n)
         }
         files["\(stem).shuttle.csv"] = Data(ShuttleCSV.write(rows, measured: measured).utf8)

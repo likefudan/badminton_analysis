@@ -5,12 +5,14 @@ struct ProcessTab: View {
     let video: Video
     @EnvironmentObject var store: VideoStore
     @EnvironmentObject var model: ResultModel
+    @EnvironmentObject var app: AppState
     @Environment(\.dismiss) private var dismiss
     @State private var message: String?
     @State private var renaming = false
     @State private var newTitle = ""
     @State private var confirmDelete = false
     @ObservedObject private var refinish = DeviceRefinish.shared
+    @State private var redoing = false
 
     private var device: Bool { video.source == "device" }
 
@@ -47,7 +49,14 @@ struct ProcessTab: View {
                         .font(.footnote).foregroundStyle(.secondary)
                     if let s = refinish.status[video.id] { Text(s).font(.footnote) }
                 } else {
-                    Text("这段录像是在手机上分析的，云端和 Mac 上都没有原片；这台手机上也没有它的逐帧结果。要重跑请在手机上重新分析。").font(.footnote).foregroundStyle(.secondary)
+                    Text("这段录像是在手机上分析的，云端和 Mac 上都没有原片；这台手机上也没有它的逐帧结果。").font(.footnote).foregroundStyle(.secondary)
+                }
+                if video.uploader == nil || video.uploader == app.me?.email {
+                    Button("在手机上重新分析（改单/双打、画分析区域）") { redoing = true }
+                        .buttonStyle(.soft)
+                        .controlSize(.small)
+                        .disabled(video.isBusy)
+                        .sheet(isPresented: $redoing) { RedoSheet(video: video) }
                 }
             }
             if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
