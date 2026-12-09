@@ -15,7 +15,8 @@ struct RootView: View {
             case .signedOut:
                 LoginView()
             case .signedIn:
-                if app.me?.isActive == true { main } else { PendingView() }
+                // 等批准的账号也进主界面：能在手机上分析自己的录像，批准后才看得到别人分享的
+                if app.me?.isActive == true || app.me?.canAnalyzeOnPhone == true { main } else { PendingView() }
             }
         }
         .task { await app.start() }
@@ -39,7 +40,8 @@ struct RootView: View {
 
     private var main: some View {
         TabView {
-            VideoListView().tabItem { Label("录像", systemImage: "video") }
+            VideoListView()
+                .tabItem { Label("录像", systemImage: "video") }
             SettingsView().tabItem { Label("设置", systemImage: "gearshape") }
         }
     }

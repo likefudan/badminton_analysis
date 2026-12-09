@@ -90,7 +90,7 @@ badminton,match analysis,video,footwork,positioning,doubles,singles,shuttle,smas
 ```
 Thank you for reviewing Badminton Analysis.
 
-New accounts (Sign in with Apple / Google) must be approved by the operator before they can see shared results, so please use the demo account:
+Any new account (Sign in with Apple / Google) can analyse its own videos on the device right away. Seeing matches shared by the operator needs the operator's approval, so to see a finished example please use the demo account:
 1. On the sign-in screen, tap "演示账号登录" (Demo account sign-in) below the Apple and Google buttons.
 2. Email: appreview@ba.llmat.dev  Password: (see the Sign-In Information fields)
 3. The demo account shows a sample doubles match that has already been analysed (read-only), and can also analyse its own videos on the device. Open it to see the tabs: 数据概览 (overview), 逐拍分析 (shot by shot), 跑位分析 (movement & positioning), AI 报告 (AI report), 视频 (videos).
@@ -182,8 +182,8 @@ PNG 不能带透明通道（模拟器截图没有）。英文版可以用同一�
 
 ## 送审前要注意的风险
 
-- **已处理（2026-12-08，为上架改了权限，验收时可以改回）**：PR #99 之后「分析录像」只给你和「能用 Mac 分析」的人，普通用户和审核员体验不到核心功能，很可能按 2.1 / 4.2 被拒。现在**所有批准过的账号（包括审核员的演示账号）都能在自己手机上分析**，结果传到自己账号下（只有自己和你看得到），每人最多留 30 段，AI 报告按每月次数（10 次报告、30 次追问）；「上传给 Mac」和「交给 Mac」仍然只给你开的人。改回：`cloud/src/index.ts` 里 `deviceUser` 返回 false。
-- **审核规则 5.1.1（不能强制登录）**：如果手机分析（不需要服务器）也要求先登录、先等管理员批准，Apple 可能以「功能不依赖账号却强制注册」拒绝。建议：没登录或等批准时也能在手机上分析、看自己的结果，登录只用来上传、看网页结果和 AI 报告。
+- **已处理（2026-12-08，为上架改了权限，验收时可以改回）**：PR #99 之后「分析录像」只给你和「能用 Mac 分析」的人，普通用户和审核员体验不到核心功能，很可能按 2.1 / 4.2 被拒。现在**所有登录的账号（2026-12-09 用户定：包括还没批准的新账号，以及审核员的演示账号）都能在自己手机上分析**，等批准的账号只看得到自己的录像，结果传到自己账号下（只有自己和你看得到），每人最多留 30 段，AI 报告按每月次数（10 次报告、30 次追问）；「上传给 Mac」和「交给 Mac」仍然只给你开的人。改回：`cloud/src/index.ts` 里 `deviceUser` 返回 false。
+- **审核规则 5.1.1（不能强制登录）**：手机分析现在登录后马上能用（不用等批准），但仍然要先登录（结果存在账号下、模型从服务器下载）。如果审核员仍然提出「不登录也要能用」，再考虑不登录时只在本机分析、不上传。
 - **审核规则 2.1 / 4.2**：审核员要能体验到核心功能。演示账号只能看示例结果；手机分析要审核员自己有羽毛球录像（大多数审核员没有），备注里已经说明，并建议附一段演示录屏。也可以考虑在 App 里内置一段 10 秒的示例录像（要用自己拍、所有人同意的画面）。
 - **模型许可证**：App 下载的模型里不能有 DShuttleNet 训练的模型（侧别、物理、双打击球类型）和 BFMD 训练的 `hit_classifier.json`（见 `NOTICE`）。`hit_side_model.json` 和 `hit_classifier.json` 必须是 FineBadminton 训练的 `_fb` 版本，`publish_app_models.py` 只发这两个。**还没查清的**：人体检测 YOLOX-m（HumanArt + COCO 训练）和骨架 RTMPose-m（body7 七个数据集训练）的权重是 OpenMMLab 按 Apache-2.0 发的，但训练数据里有据报道是非商用许可的数据集（Human-Art 据称 CC BY-NC-SA 4.0，AI Challenger 等）。上架前要决定：接受这个风险，还是换成只用 COCO 训练的检测模型 / Apple Vision 自带的人体和骨架检测。
 - **下载模型要登录**：模型接口只给批准过的账号（`cloud/src/models.ts`）。如果以后为了 5.1.1 让没登录的人也能在手机上分析，要把 `GET /models/*` 放开给所有人。
