@@ -29,7 +29,7 @@ const LEGACY_COOKIE = "ba_session";
 const SESSION_MS = 30 * 24 * 3600 * 1000;
 export const TASK_LEASE_MS = 2 * 3600 * 1000;  // 领了任务这么久没有保存，任务放回大厅
 const MAX_HELD = 3;                            // 标注员同时最多领几个任务
-const MAX_PENDING = 100;                       // 等批准的账号最多记这么多个
+const MAX_PENDING = 5000;                      // 等批准的账号最多记这么多个（登录就能在手机上分析，所以放宽；防刷）
 const STROKES_PER_TASK = 20;
 
 const superAdmin = (env: Env) => (env.ADMIN_GOOGLE_EMAIL ?? "").trim().toLowerCase();
@@ -96,7 +96,7 @@ export const isAnalyst = (who: Who) => !who.owner && who.status === "active" && 
 
 export const meJson = (who: Who) => ({ email: who.email, name: who.name, picture: who.picture, role: who.role, status: who.status, via: who.via, owner: who.owner, canAnalyze: who.canAnalyze,
   // 能在自己手机上分析（见 index.ts 的 deviceUser）：批准过、有账号的人都能
-  deviceAnalysis: who.status === "active" && (who.owner || Boolean(who.email)), ...(who.demo ? { demo: true } : {}) });
+  deviceAnalysis: who.owner || (who.status !== "disabled" && Boolean(who.email)), ...(who.demo ? { demo: true } : {}) });
 
 // 标注记在谁名下：用口令登录的算第一个管理员
 async function annotatorOf(env: Env, who: Who): Promise<string> {

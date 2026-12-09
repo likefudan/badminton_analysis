@@ -155,7 +155,20 @@ test("App 登录：Apple 和 Google 验签、令牌、等批准、删除账号�
   const me = await (await ming.get("/me")).json();
   assert.equal(me.status, "pending");
   assert.equal(me.via, "apple");
-  assert.equal((await ming.get("/videos")).status, 403); // 等批准
+  // 等批准：看不到分享的录像，但登录就能在自己手机上分析（2026-12-09 用户定），只看得到自己的
+  assert.equal(me.deviceAnalysis, true);
+  assert.deepEqual((await (await ming.get("/videos")).json()).videos, []);
+  assert.equal((await ming.get("/tasks")).status, 403);
+  assert.equal((await ming.send("POST", "/videos", { filename: "a.mov", size: 10 })).status, 403); // 不能传原片给 Mac
+  let pv = await ming.send("POST", "/videos", { source: "device", filename: "IMG_1.MOV" });
+  assert.equal(pv.status, 201);
+  const pid = (await pv.json()).id;
+  assert.equal((await ming.put(`/videos/${pid}/results/review.summary.json`, "{}")).status, 200);
+  assert.equal((await ming.send("POST", `/videos/${pid}/device-status`, { status: "done" })).status, 200);
+  assert.deepEqual((await (await ming.get("/videos")).json()).videos.map((v) => v.id), [pid]);
+  assert.equal((await ming.get(`/videos/${pid}/results/review.summary.json`)).status, 200);
+  assert.equal((await (await ming.get("/ai")).json()).quota.reports.limit, 10);
+  assert.equal((await ming.send("DELETE", `/videos/${pid}`)).status, 200);
 
   // 以后再登录：token 里没有邮箱、也没有名字，按 sub 认出是同一个人，名字不被清掉
   r = await appleLogin("apple-sub-1");

@@ -166,6 +166,7 @@ export async function getVideo(env: Env, id: string): Promise<VideoRow> {
 async function getVideoFor(env: Env, who: Who, id: string): Promise<VideoRow> {
   const v = await getVideo(env, id);
   if (!who.owner && v.uploader && v.uploader !== who.email) throw new HttpError(404, "没有这个录像");
+  if (!who.owner && who.status !== "active" && v.uploader !== who.email) throw new HttpError(404, "没有这个录像"); // 等批准的：只有自己的
   // 审核员的演示账号：只有勾了「给审核员看」的，和它自己在手机上分析的
   if (who.demo && v.demo !== 1 && !(v.uploader && v.uploader === who.email)) throw new HttpError(404, "没有这个录像");
   return v;
@@ -1503,7 +1504,7 @@ const forViewer = <T extends { ai: unknown[] }>(v: T): T => ({ ...v, ai: [] });
 async function listVideos(env: Env, who: Who): Promise<Response> {
   const viewer = !who.owner;
   const rows = await env.DB.prepare(
-    `SELECT * FROM videos WHERE user_id = ? ${viewer ? "AND (uploader = '' OR uploader = ?)" : ""} ${who.demo ? "AND (demo = 1 OR uploader <> '')" : ""} ORDER BY created_at DESC LIMIT 100`,
+    `SELECT * FROM videos WHERE user_id = ? ${viewer ? "AND (uploader = '' OR uploader = ?)" : ""} ${who.demo ? "AND (demo = 1 OR uploader <> '')" : ""} ${!who.owner && who.status !== "active" ? "AND uploader <> ''" : ""} ORDER BY created_at DESC LIMIT 100`,
   )
     .bind(USER_ID, ...(viewer ? [who.email || "-"] : []))
     .all<VideoRow>();
@@ -1712,9 +1713,10 @@ async function analystAiInfo(env: Env, who: Who): Promise<Response> {
 
 // 所有批准过的成员（包括普通用户和 App 审核员的演示账号）都能在自己手机上分析：建 source = device 的录像、传结果、
 // 管自己的这些录像（和上面一样的权限，AI 报告也按每月次数）。传原片给 Mac 仍然只给开了「能用 Mac 分析」的人。
-// 2026-12-08 为了上架加的（审核员要能用到核心功能）：想收回就让 deviceUser 返回 false。
+// 2026-12-08 为了上架加的（审核员要能用到核心功能）；2026-12-09 用户定：登录就能分析，等批准（pending）的账号也行，
+// 它们只看得到自己的录像。停用的不行。想收回就让 deviceUser 返回 false。
 const DEVICE_VIDEOS_PER_USER = 30; // 没开「能用 Mac 分析」的人最多保留这么多段手机分析的录像
-const deviceUser = (who: Who) => !who.owner && who.status === "active" && Boolean(who.email);
+const deviceUser = (who: Who) => !who.owner && who.status !== "disabled" && Boolean(who.email);
 
 async function analystApi(req: Request, env: Env, path: string, who: Who): Promise<Response | null> {
   if (!isAnalyst(who) && !deviceUser(who)) return null;
@@ -1784,6 +1786,11 @@ async function api(req: Request, env: Env, path: string, url: URL): Promise<Resp
   if (!who.owner) {
     // 不是超级管理员：分析结果只能看；标注员和管理员另外有标注这一边。
     // 管理员能看所有录像的标注材料和进度，标注员只能读自己领过任务的录像的
+    // 等批准的账号：只能在手机上分析、看和管自己分析的录像（getVideoFor / listVideos 只给它自己的）
+    if (who.status === "pending") {
+      const own = (await analystApi(req, env, path, who)) ?? (await readOnlyApi(req, env, path, who));
+      if (own) return own;
+    }
     if (who.status !== "active") throw new HttpError(403, "需要管理员批准，请等几分钟或者联系管理员");
     const own = await analystApi(req, env, path, who);
     if (own) return own;

@@ -149,7 +149,7 @@ test("Google 登录、白名单、领任务、标注归属、超时放回、重�
   let me = await (await alice.get("/me")).json();
   assert.deepEqual([me.email, me.name, me.role, me.status, me.via], ["alice@example.com", "Alice", "viewer", "pending", "google"]);
   assert.equal((await alice.get("/tasks")).status, 403);
-  assert.equal((await alice.get("/videos")).status, 403);
+  assert.deepEqual((await (await alice.get("/videos")).json()).videos, []); // 等批准：只看得到自己在手机上分析的（还没有）
   assert.equal((await alice.post("/auth/claim-admin", { password: "nope" })).status, 403);
   // 没有 x-ba 头的写请求不认 cookie（别的网站借不了登录状态）
   assert.equal((await fetch(BASE + "/auth/claim-admin", { method: "POST", headers: { cookie: a.cookie, ...json }, body: JSON.stringify({ password: TOKEN }) })).status, 401);

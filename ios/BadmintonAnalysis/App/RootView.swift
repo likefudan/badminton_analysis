@@ -15,7 +15,8 @@ struct RootView: View {
             case .signedOut:
                 LoginView()
             case .signedIn:
-                if app.me?.isActive == true { main } else { PendingView() }
+                // 等批准的账号也进主界面：能在手机上分析自己的录像，批准后才看得到别人分享的
+                if app.me?.isActive == true || app.me?.canAnalyzeOnPhone == true { main } else { PendingView() }
             }
         }
         .task { await app.start() }
@@ -39,9 +40,29 @@ struct RootView: View {
 
     private var main: some View {
         TabView {
-            VideoListView().tabItem { Label("录像", systemImage: "video") }
+            VideoListView()
+                .safeAreaInset(edge: .top) { if app.me?.isPending == true { PendingBanner() } }
+                .tabItem { Label("录像", systemImage: "video") }
             SettingsView().tabItem { Label("设置", systemImage: "gearshape") }
         }
+    }
+}
+
+/// Shown above the list while the account waits for approval: it can already analyse on this iPhone.
+struct PendingBanner: View {
+    @EnvironmentObject var app: AppState
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "hourglass").foregroundStyle(.secondary)
+            Text("可以先在这台手机上分析自己的录像。管理员批准后，还能看到别人分享给你的录像。")
+                .font(.footnote).foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            Button { Task { await app.refreshMe() } } label: { Image(systemName: "arrow.clockwise") }
+                .font(.footnote)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .background(.bar)
     }
 }
 

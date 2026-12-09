@@ -23,11 +23,13 @@ struct Me: Codable, Equatable {
     var isAnalyst: Bool { isActive && !isOwner && canAnalyze == true }
     var canUpload: Bool { isOwner || isAnalyst }
     /// 「分析录像」 at all: on this iPhone (every approved account; the models are downloaded first) or on the Mac (canUpload).
-    var canAnalyzeOnPhone: Bool { isActive && (isOwner || deviceAnalysis == true) }
+    /// Since 2026-12-09 also accounts still waiting for approval (they see only their own clips).
+    var canAnalyzeOnPhone: Bool { isOwner || (status != "disabled" && deviceAnalysis == true) }
+    var isPending: Bool { status == "pending" }
     var canStartAnalysis: Bool { canUpload || canAnalyzeOnPhone }
     /// A clip this account may manage (rename, delete, AI report): its own upload.
     func owns(_ v: Video) -> Bool {
-        guard isActive, let e = email, !e.isEmpty, v.uploader == e else { return false }
+        guard status != "disabled", let e = email, !e.isEmpty, v.uploader == e else { return false }
         return isAnalyst || v.source == "device"
     }
 

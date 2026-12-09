@@ -148,7 +148,7 @@ test("分析模型：发布、下载、断点续传、谁能用", async () => {
   const c = (await login("boss@example.com")).cookie; // 第一个登录的 = 超级管理员
   const boss = as(c);
   const vic = as((await login("vic@example.com")).cookie);
-  assert.equal((await vic.get("/models/manifest")).status, 403);
+  assert.equal((await vic.get("/models/manifest")).status, 200); // 等批准的也能下（登录就能在手机上分析）
   assert.equal((await boss.post("/admin/users", { email: "vic@example.com", status: "active", role: "viewer" })).status, 200);
   assert.equal((await vic.get("/models/manifest")).status, 200);
   assert.equal((await vic.get(`/models/files/${v}/${files[1].path}`)).status, 200);
