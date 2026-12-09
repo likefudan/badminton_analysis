@@ -25,7 +25,7 @@ struct RootView: View {
             if p == .active {
                 uploads.resume()
                 jobs.appBecameActive()
-                Task { await app.refreshMe(); await store.refresh() }
+                Task { await app.refreshMe(); await store.refresh(); await DeviceRefinish.shared.checkAll(); await store.refresh() }
             } else if p == .background {
                 store.stop()
                 jobs.appWentToBackground()

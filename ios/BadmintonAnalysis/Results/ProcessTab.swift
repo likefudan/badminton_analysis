@@ -5,11 +5,14 @@ struct ProcessTab: View {
     let video: Video
     @EnvironmentObject var store: VideoStore
     @EnvironmentObject var model: ResultModel
+    @EnvironmentObject var app: AppState
     @Environment(\.dismiss) private var dismiss
     @State private var message: String?
     @State private var renaming = false
     @State private var newTitle = ""
     @State private var confirmDelete = false
+    @ObservedObject private var refinish = DeviceRefinish.shared
+    @State private var redoing = false
 
     private var device: Bool { video.source == "device" }
 
@@ -34,7 +37,28 @@ struct ProcessTab: View {
                 .buttonStyle(.soft)
                 .controlSize(.small)
             }
-            if device { Text("这段录像是在手机上分析的，云端和 Mac 上都没有原片，要重跑请在手机上重新分析。").font(.footnote).foregroundStyle(.secondary) }
+            if device {
+                if refinish.has(video.id) {
+                    Button(refinish.running == video.id ? "正在重跑后处理…" : "在手机上重跑后处理") {
+                        Task { await refinish.run(video); await store.refresh() }
+                    }
+                    .buttonStyle(.soft)
+                    .controlSize(.small)
+                    .disabled(refinish.running != nil)
+                    Text("用这台手机留着的逐帧结果重算卡片、统计、击球和得失分（新名字、手动标的回合胜负都会用上），不用原片；视频、截图和 AI 报告不动。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    if let s = refinish.status[video.id] { Text(s).font(.footnote) }
+                } else {
+                    Text("这段录像是在手机上分析的，云端和 Mac 上都没有原片；这台手机上也没有它的逐帧结果。").font(.footnote).foregroundStyle(.secondary)
+                }
+                if video.uploader == nil || video.uploader == app.me?.email {
+                    Button("在手机上重新分析（改单/双打、画分析区域）") { redoing = true }
+                        .buttonStyle(.soft)
+                        .controlSize(.small)
+                        .disabled(video.isBusy)
+                        .sheet(isPresented: $redoing) { RedoSheet(video: video) }
+                }
+            }
             if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
 
             if renaming {

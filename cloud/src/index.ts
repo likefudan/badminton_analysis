@@ -291,6 +291,7 @@ async function createVideo(req: Request, env: Env, uploader = ""): Promise<Respo
 // 再用 PUT /videos/{id}/results/<name>（大文件用 .../multipart）传结果文件，最后 POST /videos/{id}/device-status
 // {status: "done"} 变成完成。网页和球友看到的和 Mac 分析的一样。Mac 不会领这种录像，也不能重跑（没有原片）。
 
+const DEVICE_REFINISH = "这段录像是在手机上分析的：请在分析它的那台手机上打开 App，在「处理」里点「在手机上重跑后处理」";
 const DEVICE_NO_ORIGINAL = "这段录像是在手机上分析的，云端和 Mac 上都没有原片：请在手机上重新分析";
 
 async function createDeviceVideo(env: Env, body: Record<string, unknown>, uploader: string): Promise<Response> {
@@ -314,6 +315,23 @@ async function createDeviceVideo(env: Env, body: Record<string, unknown>, upload
     .bind(id, USER_ID, filename, size, contentType, PART_SIZE, meta, options, title, uploader, now, now, now, node, now, now)
     .run();
   return json(await describe(env, await getVideo(env, id)), 201);
+}
+
+// 手机上重新分析（改单打/双打、改分析区域，从相册重选原片）：手机分析完、传新结果之前调用。
+// 换成新的选项，旧结果全部删掉（包括 AI 报告，传完后手机会再请网站写）；球员名字、回合胜负标注留着。
+async function deviceRedo(req: Request, env: Env, id: string): Promise<Response> {
+  const v = await getVideo(env, id);
+  if (v.source !== "device") throw new HttpError(409, "这段录像不是在手机上分析的");
+  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  const options = cleanOptions(body?.options ?? JSON.parse(v.options || "{}"));
+  await deleteResults(env, id);
+  const now = new Date().toISOString();
+  await env.DB.prepare(
+    "UPDATE videos SET options = ?, job_status = 'processing', job_stage = '手机上重新分析，在传新结果', job_error = '', job_progress = '', job_updated_at = ? WHERE id = ?",
+  )
+    .bind(JSON.stringify(options), now, id)
+    .run();
+  return json(await describe(env, await getVideo(env, id)));
 }
 
 // 手机分析的录像的状态：processing（在传结果 / 重新分析中）、done（结果传完）、failed（带 error）。
@@ -655,9 +673,10 @@ async function claimJob(req: Request, env: Env): Promise<Response> {
     if (l) return json({ video: await describe(env, l), task: "stroke-labels" });
   }
   if (tasks.includes("rally-labels")) {
-    // 和击球类型标注一样，停手一会儿再同步：一个个点回合时不用每一下都重算
+    // 和击球类型标注一样，停手一会儿再同步：一个个点回合时不用每一下都重算。
+    // 手机分析的录像由分析它的手机重算（App 打开时看 rallyLabels.changedAt / syncedAt）
     const l = await env.DB.prepare(
-      `SELECT * FROM videos WHERE user_id = ? AND rally_labels_changed_at IS NOT NULL
+      `SELECT * FROM videos WHERE user_id = ? AND source = 'mac' AND rally_labels_changed_at IS NOT NULL
          AND (rally_labels_synced_at IS NULL OR rally_labels_synced_at < rally_labels_changed_at) AND rally_labels_changed_at < ?
        ORDER BY rally_labels_changed_at LIMIT 1`,
     )
@@ -722,8 +741,8 @@ async function updateJob(req: Request, env: Env, id: string): Promise<Response> 
 async function retryJob(req: Request, env: Env, id: string): Promise<Response> {
   const v = await getVideo(env, id);
   if (v.status !== "uploaded") throw new HttpError(409, "还没传完");
-  if (v.source === "device") throw new HttpError(409, DEVICE_NO_ORIGINAL);
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  if (v.source === "device") throw new HttpError(409, body?.only === "cards" ? DEVICE_REFINISH : DEVICE_NO_ORIGINAL);
   // only 只管这一次：每次都从干净的选项重新写，不会留到下一次重新处理
   const options: Record<string, unknown> = cleanOptions(body?.options ?? JSON.parse(v.options || "{}"));
   if (body?.only === "cards") {
@@ -1760,6 +1779,10 @@ async function analystApi(req: Request, env: Env, path: string, who: Who): Promi
   // 自己在手机上分析的录像：传结果、改状态
   if (v.source === "device") {
     if (rest === "/device-status" && m === "POST") return deviceStatus(req, env, id);
+    if (rest === "/device-redo" && m === "POST") return deviceRedo(req, env, id);
+    // 手机上重跑后处理：读回合胜负标注，重算完告诉网站同步到哪一次
+    if (rest === "/rally-labels" && m === "GET") return getRallyLabels(env, id);
+    if (rest === "/rally-labels/synced" && m === "POST") return rallyLabelsSynced(req, env, id);
     const result = rest.match(/^\/results\/([A-Za-z0-9][A-Za-z0-9._-]{0,119})(\/multipart)?$/);
     if (result && m === "PUT" && !result[2]) return putResult(req, env, id, result[1]);
     if (result && result[2] && (m === "POST" || m === "PUT")) return resultMultipart(req, env, id, result[1], new URL(req.url));
@@ -1838,6 +1861,8 @@ async function api(req: Request, env: Env, path: string, url: URL): Promise<Resp
   if (match && m === "POST") return askReview(req, env, match[1], who);
   match = path.match(/^\/videos\/([0-9a-f-]{36})\/device-status$/);
   if (match && m === "POST") return deviceStatus(req, env, match[1]);
+  match = path.match(/^\/videos\/([0-9a-f-]{36})\/device-redo$/);
+  if (match && m === "POST") return deviceRedo(req, env, match[1]);
   match = path.match(/^\/videos\/([0-9a-f-]{36})\/original\/release$/);
   if (match && m === "POST") return releaseOriginal(env, match[1]);
   match = path.match(/^\/videos\/([0-9a-f-]{36})\/results\/([A-Za-z0-9][A-Za-z0-9._-]{0,119})$/);

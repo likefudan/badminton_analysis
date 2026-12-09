@@ -178,7 +178,7 @@ enum NumPy {
 public struct AutoCalibrationError: Error, CustomStringConvertible {
     public let description: String
     public var result: AutoCalibration? = nil
-    init(_ d: String, result: AutoCalibration? = nil) { description = d; self.result = result }
+    public init(_ d: String, result: AutoCalibration? = nil) { description = d; self.result = result }
 }
 
 public struct AutoCalibration {
