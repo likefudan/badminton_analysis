@@ -95,6 +95,19 @@ def raw_output_names(model) -> tuple[str, str] | None:
     return walk_back(nms_nodes[0].input[0]), walk_back(nms_nodes[0].input[1])
 
 
+def already_cut(path: str | os.PathLike) -> bool:
+    """A detector graph without NMS whose outputs are already the per-anchor (boxes, scores)."""
+    try:
+        import onnx
+
+        model = onnx.load(str(path), load_external_data=False)
+    except Exception:  # noqa: BLE001
+        return False
+    if any(n.op_type == "NonMaxSuppression" for n in model.graph.node):
+        return False
+    return [o.name for o in model.graph.output] == ["boxes", "scores"]
+
+
 def cut_before_nms(path: str | os.PathLike) -> str | None:
     """Write `<model>_nonms.onnx` next to `path` (once) and return its path.
 
@@ -102,6 +115,8 @@ def cut_before_nms(path: str | os.PathLike) -> str | None:
     `onnx` is missing; the caller then keeps the full model.
     """
     src = Path(path)
+    if already_cut(src):  # e.g. the COCO YOLOX from scripts/export_yolox_coco_coreml.py
+        return str(src)
     dst = src.with_name(src.stem + "_nonms.onnx")
     if dst.exists() and dst.stat().st_mtime >= src.stat().st_mtime:
         return str(dst)

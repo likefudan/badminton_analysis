@@ -51,7 +51,8 @@ Models shipped in the iPhone app (checked 2026-12-08)
 The App Store build may contain only models whose terms allow commercial use:
 
   YOLOX-m person detector, COCO only        Apache-2.0, trained on COCO     ships (replaces the
-  (Megvii YOLOX release yolox_m)                                             Human-Art one)
+  (Megvii YOLOX release yolox_m, converted                                   Human-Art one)
+  by scripts/export_yolox_coco_coreml.py)
   YOLOX-m person detector (rtmlib,          trained on Human-Art: official  must NOT ship
   yolox_m_8xb8-300e_humanart)                repo says "use Human-Art for
                                              non-commercial purposes"

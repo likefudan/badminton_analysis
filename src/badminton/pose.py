@@ -12,9 +12,11 @@ list that was actually applied is reported for every model.
 
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 
@@ -40,6 +42,10 @@ MODES = {
         (288, 384),
     ),
 }
+
+
+# COCO-only YOLOX-m (Megvii, Apache-2.0), decoded to rtmlib's cut-before-NMS interface
+COCO_DET = Path(os.environ.get("BADMINTON_CACHE", Path.home() / ".cache" / "badminton")) / "yolox_m_coco.onnx"
 
 
 def available_providers() -> list[str]:
@@ -158,6 +164,10 @@ class PoseEstimator:
         self.device = resolve_device(device)
         # rtmlib builds CPU sessions; they are swapped for sessions with the
         # chosen provider (and its options) right after.
+        if det_model == "coco":  # COCO-only YOLOX-m (scripts/export_yolox_coco_coreml.py)
+            det_model = str(COCO_DET)
+            if mode != "balanced" or not COCO_DET.exists():
+                raise RuntimeError(f"--det-model coco 只配 balanced，且要先运行 scripts/export_yolox_coco_coreml.py（{COCO_DET}）")
         self.det = YOLOX(det_model or det_url, model_input_size=det_size, score_thr=det_score_thr, device="cpu")
         self.pose = RTMPose(pose_model or pose_url, model_input_size=pose_size, device="cpu")
         native = self.device == "coremlnative"
