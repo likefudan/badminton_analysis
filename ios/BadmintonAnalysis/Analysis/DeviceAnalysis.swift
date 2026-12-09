@@ -53,10 +53,6 @@ final class DeviceAnalysis {
     private var peopleURL: URL { dir.appendingPathComponent("people.log") }
     private var shuttleURL: URL { dir.appendingPathComponent("shuttle.log") }
     private var metaURL: URL { dir.appendingPathComponent("frames.json") }
-    /// strokes.mp4, strokes.state.json, skeleton.npz, strokes.json for the website's stroke labelling (StrokePack)
-    var labelPackDir: URL { dir.appendingPathComponent("labelpack", isDirectory: true) }
-    /// Settings 「分析时做击球类型标注材料」 (on unless turned off)
-    static var makeLabelPack: Bool { UserDefaults.standard.object(forKey: "makeLabelPack") as? Bool ?? true }
     /// What `refinish` needs besides the logs and the court (DeviceJobs keeps these after the upload).
     static let refinishInputs = ["checkpoint.json", "people.log", "shuttle.log", "frames.json"]
 
@@ -477,7 +473,6 @@ final class DeviceAnalysis {
         var pointsDoc: JSON? = nil
         var techniqueDoc: JSON? = nil
         var techniqueStrokes: [Technique.Stroke] = []
-        var strokesDoc: JSON? = nil
         let perSide = result.playersPerSide
         progress(Progress(step: .strokes, fraction: 0.1, detail: "找击球"))
         var hitOpts = Hits.Options()
@@ -497,7 +492,6 @@ final class DeviceAnalysis {
             let strokes = Strokes.classify(prep, probs: probs, data: data, fps: fps)
             let doc = Strokes.json(strokes, fps: fps, video: filename, weights: ["bst_CG_AP_JnB_bone.pt"])
             files["\(stem).strokes.json"] = Data(doc.serialized(indent: 1).utf8)
-            strokesDoc = doc
             strokeNote = "\(strokes.count) 拍"
             progress(Progress(step: .points, fraction: 0.3, detail: "判断每个回合谁得分"))
             let tracking = PlayerTracker.track(data, calib: calib, playersPerSide: perSide)
@@ -569,21 +563,6 @@ final class DeviceAnalysis {
             }
             out += shots
         }
-        // the website's stroke-type labelling material (stroke_pack.py), while the video is here
-        if hasVideo, Self.makeLabelPack, let doc = strokesDoc, !(doc["strokes"]?.array ?? []).isEmpty {
-            progress(Progress(step: .labels, fraction: 0, detail: "切每一拍的标注小视频"))
-            let packDir = labelPackDir
-            try? FileManager.default.removeItem(at: packDir)
-            try FileManager.default.createDirectory(at: packDir, withIntermediateDirectories: true)
-            let made = try await StrokePack.make(video: video, strokesDoc: doc, data: data, tracking: result.tracking, fps: fps, nFrames: n,
-                                                 dir: packDir, filename: filename, stop: { self.stopped }) { f in
-                progress(Progress(step: .labels, fraction: f, detail: "切每一拍的标注小视频"))
-            }
-            if !made.isEmpty {  // what training on the labels needs besides them (the Mac has no video of it)
-                try data.npz().write(to: packDir.appendingPathComponent("skeleton.npz"))
-                try Data(doc.serialized(indent: 1).utf8).write(to: packDir.appendingPathComponent("strokes.json"))
-            }
-        }
         progress(Progress(step: .pictures, fraction: 1, detail: "\(out.count) 个结果文件"))
         return out
     }
@@ -643,7 +622,7 @@ final class DeviceAnalysis {
 
 /// The steps the app shows (and sends to the website as the job's progress, like the Mac node's).
 enum DeviceStep: String, CaseIterable, Codable {
-    case calibrate, background, frames, people, shuttle, strokes, points, technique, shots, labels, pictures, video, upload
+    case calibrate, background, frames, people, shuttle, strokes, points, technique, shots, pictures, video, upload
 
     var label: String {
         switch self {
@@ -656,7 +635,6 @@ enum DeviceStep: String, CaseIterable, Codable {
         case .points: return "回合得失分"
         case .technique: return "击球动作"
         case .shots: return "逐拍截图"
-        case .labels: return "击球标注材料"
         case .pictures: return "封面和卡片"
         case .video: return "剪回合视频"
         case .upload: return "上传结果"
