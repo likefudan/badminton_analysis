@@ -35,7 +35,7 @@ final class RallyVideoWriter {
 
     /// Writes the clips (times in the recording, from RallyCut.plan) to `out`, replacing it.
     /// `progress` gets 0…1 of the output's length.
-    func write(_ clips: [RallyCut.Clip], totalRallies: Int, to out: URL, progress: (Double) -> Void) async throws {
+    func write(_ clips: [RallyCut.Clip], totalRallies: Int, to out: URL, progress: @escaping (Double) -> Void) async throws {
         guard !clips.isEmpty else { throw AnalysisError("没有可剪的回合") }
         let asset = AVURLAsset(url: video)
         guard let vTrack = try await asset.loadTracks(withMediaType: .video).first else { throw AnalysisError("录像里没有视频轨") }
@@ -91,59 +91,49 @@ final class RallyVideoWriter {
         var finished = false
         defer { if !finished { writer.cancelWriting(); try? fm.removeItem(at: tmp) } }
 
-        var transfer: VTPixelTransferSession?
-        VTPixelTransferSessionCreate(allocator: nil, pixelTransferSessionOut: &transfer)
-        defer { if let s = transfer { VTPixelTransferSessionInvalidate(s) } }
-        var rotated: CVPixelBuffer?
-        if rotation != 0 {
-            CVPixelBufferCreate(nil, W, H, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey as String: [:]] as CFDictionary, &rotated)
-        }
-        var labels: [Int: CGImage] = [:]
         let margin = (Double(outH) * 0.03).rounded()
-
         let total = clips.reduce(0) { $0 + $1.durationS }
-        var offset = 0.0            // where this clip starts in the output
-        var lastVideo = -1.0, audioEnd = 0.0
-        var lastReport = Date.distantPast
-        for clip in clips {
-            let start = firstPTS + clip.startS
-            let reader = try AVAssetReader(asset: asset)
-            reader.timeRange = CMTimeRange(start: CMTime(seconds: start, preferredTimescale: 600),
-                                           duration: CMTime(seconds: clip.durationS, preferredTimescale: 600))
-            let vOut = AVAssetReaderTrackOutput(track: vTrack, outputSettings: [
-                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-                AVVideoColorPropertiesKey: color,  // HDR tone-mapped to SDR, as FrameReader reads it
-            ])
-            vOut.alwaysCopiesSampleData = false
-            reader.add(vOut)
-            var aOut: AVAssetReaderTrackOutput?
-            if let at = aTrack, aIn != nil {
-                let o = AVAssetReaderTrackOutput(track: at, outputSettings: Self.pcm)
-                o.alwaysCopiesSampleData = false
-                reader.add(o)
-                aOut = o
-            }
-            guard reader.startReading() else { throw reader.error ?? AnalysisError("无法读取录像") }
-            defer { reader.cancelReading() }
-
-            func nextVideo() -> CMSampleBuffer? {
-                while let sb = vOut.copyNextSampleBuffer() { if CMSampleBufferGetImageBuffer(sb) != nil { return sb } }
-                return nil
-            }
-            var v = nextVideo(), a = aOut?.copyNextSampleBuffer()
-            while v != nil || a != nil {
-                if stopped() { throw CancellationError() }
-                let vt = v.map { CMSampleBufferGetPresentationTimeStamp($0).seconds } ?? .infinity
-                let at = a.map { CMSampleBufferGetPresentationTimeStamp($0).seconds } ?? .infinity
-                if vt <= at, let sb = v {
-                    let local = max(0, vt - start)
-                    let outT = offset + local
-                    if outT > lastVideo + 1e-4 && local < clip.durationS {
-                        try await waitReady(vIn, writer)
+        // Video and audio are fed by two loops running side by side, each reading its own track: the
+        // writer interleaves the file in chunks and holds one input back until the other has caught up
+        // to the chunk's end, so one loop feeding both in time order stalls when that point lies ahead.
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            group.addTask {
+                var transfer: VTPixelTransferSession?
+                VTPixelTransferSessionCreate(allocator: nil, pixelTransferSessionOut: &transfer)
+                defer { if let s = transfer { VTPixelTransferSessionInvalidate(s) } }
+                var rotated: CVPixelBuffer?
+                if rotation != 0 {
+                    CVPixelBufferCreate(nil, W, H, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey as String: [:]] as CFDictionary, &rotated)
+                }
+                var labels: [Int: CGImage] = [:]
+                var offset = 0.0            // where this clip starts in the output
+                var lastVideo = -1.0
+                var lastReport = Date.distantPast
+                for clip in clips {
+                    let start = self.firstPTS + clip.startS
+                    let reader = try AVAssetReader(asset: asset)
+                    reader.timeRange = CMTimeRange(start: CMTime(seconds: start, preferredTimescale: 600),
+                                                   duration: CMTime(seconds: clip.durationS, preferredTimescale: 600))
+                    let vOut = AVAssetReaderTrackOutput(track: vTrack, outputSettings: [
+                        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                        AVVideoColorPropertiesKey: color,  // HDR tone-mapped to SDR, as FrameReader reads it
+                    ])
+                    vOut.alwaysCopiesSampleData = false
+                    reader.add(vOut)
+                    guard reader.startReading() else { throw reader.error ?? AnalysisError("无法读取录像") }
+                    defer { reader.cancelReading() }
+                    while let sb = vOut.copyNextSampleBuffer() {
+                        if self.stopped() { throw CancellationError() }
+                        try Task.checkCancellation()
+                        guard let src = CMSampleBufferGetImageBuffer(sb) else { continue }
+                        let local = max(0, CMSampleBufferGetPresentationTimeStamp(sb).seconds - start)
+                        let outT = offset + local
+                        guard outT > lastVideo + 1e-4 && local < clip.durationS else { continue }
+                        try await self.waitReady(vIn, writer)
                         guard let pool = adaptor.pixelBufferPool else { throw writer.error ?? AnalysisError("写视频失败") }
                         var dst: CVPixelBuffer?
                         CVPixelBufferPoolCreatePixelBuffer(nil, pool, &dst)
-                        guard let dst, let src = CMSampleBufferGetImageBuffer(sb) else { throw AnalysisError("内存不足") }
+                        guard let dst else { throw AnalysisError("内存不足") }
                         let upright = rotation == 0 ? src : try Self.rotate(src, into: rotated!, rotation: rotation)
                         try Self.scale(upright, into: dst, session: transfer)
                         // the label of the rally playing now: the last one whose time has come
@@ -157,33 +147,50 @@ final class RallyVideoWriter {
                         let pts = CMTime(seconds: outT, preferredTimescale: 60_000)
                         guard adaptor.append(dst, withPresentationTime: pts) else { throw writer.error ?? AnalysisError("写视频帧失败") }
                         lastVideo = outT
+                        if Date().timeIntervalSince(lastReport) > 0.5 {
+                            lastReport = Date()
+                            progress(min(1, max(lastVideo, 0) / max(total, 0.001)))
+                        }
                     }
-                    v = nextVideo()
-                } else if let sb = a, let aIn {
-                    let pts = CMSampleBufferGetPresentationTimeStamp(sb).seconds
-                    let dur = CMSampleBufferGetDuration(sb).seconds
-                    let outT = offset + (pts - start)
-                    // keep the audio in order: drop what overlaps the previous clip's tail or lies outside this clip
-                    if outT >= audioEnd - 1e-3 && pts - start < clip.durationS && outT >= 0,
-                       let moved = Self.retimed(sb, by: offset - start) {
-                        try await waitReady(aIn, writer)
-                        guard aIn.append(moved) else { throw writer.error ?? AnalysisError("写声音失败") }
-                        audioEnd = outT + (dur.isFinite ? dur : 0)
-                    }
-                    a = aOut?.copyNextSampleBuffer()
-                } else {
-                    a = nil
+                    if reader.status == .failed { throw reader.error ?? AnalysisError("解码失败") }
+                    offset += clip.durationS
                 }
-                if Date().timeIntervalSince(lastReport) > 0.5 {
-                    lastReport = Date()
-                    progress(min(1, max(lastVideo, 0) / max(total, 0.001)))
+                vIn.markAsFinished()
+            }
+            if let aTrack, let aIn {
+                group.addTask {
+                    var offset = 0.0, audioEnd = 0.0
+                    for clip in clips {
+                        let start = self.firstPTS + clip.startS
+                        let reader = try AVAssetReader(asset: asset)
+                        reader.timeRange = CMTimeRange(start: CMTime(seconds: start, preferredTimescale: 600),
+                                                       duration: CMTime(seconds: clip.durationS, preferredTimescale: 600))
+                        let aOut = AVAssetReaderTrackOutput(track: aTrack, outputSettings: Self.pcm)
+                        aOut.alwaysCopiesSampleData = false
+                        reader.add(aOut)
+                        guard reader.startReading() else { throw reader.error ?? AnalysisError("无法读取录像") }
+                        defer { reader.cancelReading() }
+                        while let sb = aOut.copyNextSampleBuffer() {
+                            if self.stopped() { throw CancellationError() }
+                            try Task.checkCancellation()
+                            let pts = CMSampleBufferGetPresentationTimeStamp(sb).seconds
+                            let dur = CMSampleBufferGetDuration(sb).seconds
+                            let outT = offset + (pts - start)
+                            // keep the audio in order: drop what overlaps the previous clip's tail or lies outside this clip
+                            guard outT >= audioEnd - 1e-3 && pts - start < clip.durationS && outT >= 0,
+                                  let moved = Self.retimed(sb, by: offset - start) else { continue }
+                            try await self.waitReady(aIn, writer)
+                            guard aIn.append(moved) else { throw writer.error ?? AnalysisError("写声音失败") }
+                            audioEnd = outT + (dur.isFinite ? dur : 0)
+                        }
+                        if reader.status == .failed { throw reader.error ?? AnalysisError("解码失败") }
+                        offset += clip.durationS
+                    }
+                    aIn.markAsFinished()
                 }
             }
-            if reader.status == .failed { throw reader.error ?? AnalysisError("解码失败") }
-            offset += clip.durationS
+            try await group.waitForAll()
         }
-        vIn.markAsFinished()
-        aIn?.markAsFinished()
         await writer.finishWriting()
         guard writer.status == .completed else { throw writer.error ?? AnalysisError("写视频失败") }
         finished = true
