@@ -1,0 +1,211 @@
+import AVKit
+import SwiftUI
+
+/// 补标回合：一次只看一个没判出谁赢的回合，自动播它的最后几秒，点「近端赢」或「远端赢」就存下并跳到下一个。
+struct NightRallyLabelView: View {
+    let video: Video
+    @EnvironmentObject var model: ResultModel
+    @Environment(\.dismiss) private var dismiss
+    /// 正在看的回合（用最后一拍的帧号认）。
+    @State private var at: Int?
+    /// 这次跳过的回合。
+    @State private var skipped: Set<Int> = []
+    @State private var error: String?
+    @State private var saving = false
+    @State private var started = false
+    @State private var stopper: Any?
+    @State private var stopperOwner: AVPlayer?
+
+    private var table: RallyTable? { model.points.map { RallyTable(doc: $0, labels: model.rallyLabels) } }
+    private var fps: Double { model.points?["fps"].double ?? 30 }
+
+    private func judged(_ r: RallyTable.Row) -> Bool {
+        r.deadBall || (r.winnerSide != nil && RallyTable.counted.contains(r.confidence ?? ""))
+    }
+
+    /// 还要标的：程序没判出来、也不是程序认定的死球。
+    private func todo(_ t: RallyTable) -> [RallyTable.Row] {
+        t.rows.filter { !judged($0) && !($0.programDead && $0.labelFrame == nil) }
+    }
+
+    var body: some View {
+        Group {
+            if let t = table {
+                let rest = todo(t)
+                if let r = t.rows.first(where: { $0.lastFrame == at }) {
+                    page(t, r, left: rest.count)
+                } else if started {
+                    done(t)
+                } else {
+                    ProgressView().tint(Night.secondary)
+                }
+            } else {
+                ProgressView().tint(Night.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Night.bg.ignoresSafeArea())
+        .navigationTitle("谁赢了这一分")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Night.bg, for: .navigationBar)
+        .task(id: model.points == nil) {
+            if !started, let t = table { started = true; go(next(t, after: nil)) }
+        }
+        .onDisappear { clearStopper(); model.pauseAll() }
+    }
+
+    private func page(_ t: RallyTable, _ r: RallyTable.Row, left: Int) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let name = model.mainVideo(video) {
+                VideoPlayer(player: model.player(video, name))
+                    .aspectRatio(16 / 9, contentMode: .fit)
+                    .background(Color.black)
+                    .overlay(alignment: .bottomTrailing) {
+                        Button { replay(r) } label: {
+                            Image(systemName: "arrow.counterclockwise").font(.system(size: 16, weight: .semibold)).foregroundStyle(Night.text)
+                                .frame(width: 44, height: 44).background(Night.bg.opacity(0.72), in: Circle())
+                        }
+                        .padding(8)
+                        .accessibilityLabel("再看一遍")
+                    }
+            }
+            RallyStrip(table: t, height: 22, legend: false, current: r.lastFrame) { go($0.lastFrame) }
+                .padding(.horizontal, 16).padding(.top, 12)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("回合 \(r.n) · \(Fmt.clock(r.startS)) 开始" + (left > 0 ? " · 还剩 \(left) 个没判" : ""))
+                    .font(.system(size: 13)).foregroundStyle(Night.secondary)
+                Text(headline(t, r)).font(.system(size: 24, weight: .bold)).foregroundStyle(Night.text)
+                Text(why(r)).font(.system(size: 14)).foregroundStyle(Night.secondary)
+            }
+            .padding(.horizontal, 16).padding(.top, 22)
+            HStack(spacing: 12) {
+                winner(t, r, "near", "近端赢", Night.yellow)
+                winner(t, r, "far", "远端赢", Night.blue)
+            }
+            .padding(.horizontal, 16).padding(.top, 22)
+            HStack(spacing: 12) {
+                plain(r.labelWinner == "none" ? "已标成不算" : "这不算一个回合") { Task { await label(t, r, "none") } }
+                plain("跳过，看下一个") { skipped.insert(r.lastFrame); go(next(t, after: r.lastFrame)) }
+            }
+            .padding(.horizontal, 16).padding(.top, 12)
+            if let error { Text(error).font(.footnote).foregroundStyle(Night.red).padding(.horizontal, 16).padding(.top, 12) }
+            Spacer(minLength: 0)
+        }
+        .disabled(saving)
+    }
+
+    private func done(_ t: RallyTable) -> some View {
+        VStack(spacing: 14) {
+            Spacer()
+            Image(systemName: "checkmark.circle.fill").font(.system(size: 54)).foregroundStyle(Night.green)
+            Text(todo(t).isEmpty ? "都标完了" : "这一轮看完了").font(.system(size: 24, weight: .bold)).foregroundStyle(Night.text)
+            HStack(spacing: 0) {
+                Text("\(t.sides["near"] ?? 0)").foregroundStyle(Night.yellow)
+                Text(" : ").foregroundStyle(Night.dim)
+                Text("\(t.sides["far"] ?? 0)").foregroundStyle(Night.blue)
+            }
+            .font(Night.num(44))
+            Text("\(t.total) 个回合里判出 \(t.judged) 个" + (todo(t).isEmpty ? "" : "，还有 \(todo(t).count) 个跳过了"))
+                .font(.system(size: 14)).foregroundStyle(Night.secondary)
+            Spacer()
+            if !todo(t).isEmpty {
+                Button("再看一遍跳过的") { skipped = []; go(next(t, after: nil)) }.buttonStyle(NightOutlineButtonStyle(height: 52))
+            }
+            Button("完成") { dismiss() }.buttonStyle(NightPrimaryButtonStyle()).padding(.horizontal, 20).padding(.bottom, 20)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func winner(_ t: RallyTable, _ r: RallyTable.Row, _ side: String, _ title: String, _ color: Color) -> some View {
+        let on = r.labelWinner == side
+        let names = t.players.filter { $0.side == side }.map { model.names(video)[$0.id] ?? "球员 \($0.id)" }
+        return Button { Task { await label(t, r, side) } } label: {
+            VStack(spacing: 2) {
+                Text(title).font(.system(size: 18, weight: .bold)).foregroundStyle(on ? Night.onYellow : color)
+                if !names.isEmpty {
+                    Text(names.joined(separator: "、")).font(.system(size: 13)).foregroundStyle(on ? Night.onYellow.opacity(0.8) : Night.secondary).lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 76)
+            .background(on ? color : Color.clear, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(color, lineWidth: 1.5))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func plain(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.text)
+                .frame(maxWidth: .infinity, minHeight: 52)
+                .background(Night.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func headline(_ t: RallyTable, _ r: RallyTable.Row) -> String {
+        var s = "\(r.hits) 拍"
+        if let id = r.lastPlayer {
+            let who = model.names(video)[id] ?? "球员 \(id)"
+            s += "，最后一拍是\(who)" + (r.lastNeedsReview || r.lastType.isEmpty ? "打的" : "的\(r.lastType)")
+        }
+        return s
+    }
+
+    private func why(_ r: RallyTable.Row) -> String {
+        if r.labelFrame != nil { return "这个回合你标过了，可以改。" }
+        if r.winnerSide != nil { return "程序猜了一个结果，但把握不大，所以没算进比分。" }
+        return "程序没看到有人捡球，所以没判。"
+    }
+
+    // MARK: moving and playing
+
+    /// 下一个要标的回合：先找这个回合后面的，没有再从头找。
+    private func next(_ t: RallyTable, after: Int?) -> Int? {
+        let rest = todo(t).filter { !skipped.contains($0.lastFrame) && $0.lastFrame != after }
+        if let a = after, let r = rest.first(where: { $0.lastFrame > a }) { return r.lastFrame }
+        return rest.first?.lastFrame
+    }
+
+    private func go(_ frame: Int?) {
+        at = frame
+        error = nil
+        guard let frame, let r = table?.rows.first(where: { $0.lastFrame == frame }) else { clearStopper(); model.pauseAll(); return }
+        replay(r)
+    }
+
+    /// 播这个回合的最后 4 秒，到最后一拍后 2 秒停下。
+    private func replay(_ r: RallyTable.Row) {
+        guard let name = model.mainVideo(video) else { return }
+        let p = model.player(video, name)
+        let end = Double(r.lastFrame) / max(1, fps)
+        clearStopper()
+        let stop = CMTime(seconds: end + 2, preferredTimescale: 600)
+        stopper = p.addBoundaryTimeObserver(forTimes: [NSValue(time: stop)], queue: .main) { [weak p] in p?.pause() }
+        stopperOwner = p
+        p.seek(to: CMTime(seconds: max(r.startS, end - 4), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        p.play()
+    }
+
+    private func clearStopper() {
+        if let s = stopper, let p = stopperOwner { p.removeTimeObserver(s) }
+        stopper = nil
+        stopperOwner = nil
+    }
+
+    private func label(_ t: RallyTable, _ r: RallyTable.Row, _ winner: String) async {
+        let frame = r.labelFrame ?? r.lastFrame
+        let before = model.rallyLabels
+        saving = true
+        defer { saving = false }
+        model.rallyLabels[String(frame)] = winner
+        do {
+            try await APIClient.shared.data("/videos/\(video.id)/rally-labels", method: "PUT", json: ["items": [["frame": frame, "winner": winner]]])
+            error = nil
+            if let t2 = table { go(next(t2, after: r.lastFrame)) }
+        } catch {
+            model.rallyLabels = before
+            self.error = "没存上：" + error.localizedDescription
+        }
+    }
+}

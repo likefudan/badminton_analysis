@@ -30,6 +30,8 @@ final class ResultModel: ObservableObject {
     @Published var answers: String?
     @Published var ai: AIInfo?
     @Published var message: String?
+    /// 夜场风格：每次「跳到视频」加一，结果页滚回顶部的播放器。
+    @Published var seekTick = 0
     private var loadedKey = ""
     private var reviewKey = ""
     private var players: [String: AVPlayer] = [:]
@@ -105,7 +107,7 @@ final class ResultModel: ObservableObject {
     /// 「点时间跳到视频」: open the 视频 tab and play the track+skeleton video from 1.5 s earlier.
     func seek(_ v: Video, _ t: Double) {
         guard let name = ["combined.mp4", "skeleton.mp4"].first(where: v.has) ?? v.results.first(where: { $0.name.hasSuffix(".mp4") && !$0.name.hasPrefix("shot.") })?.name else { return }
-        tab = .videos
+        if Theme.isNight { seekTick += 1 } else { tab = .videos }
         let p = player(v, name)
         p.seek(to: CMTime(seconds: max(0, t - 1.5), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         p.play()

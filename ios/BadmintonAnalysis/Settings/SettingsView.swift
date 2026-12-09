@@ -5,7 +5,7 @@ struct SettingsView: View {
     @EnvironmentObject var uploads: UploadManager
     @AppStorage("uploadOnCellular") private var cellular = true
     @State private var showBench = false
-    @AppStorage("uiStyle") private var style = "court"
+    @AppStorage("uiStyle") private var style = "night"
 
     #if DEBUG
     static let isDebugBuild = true
@@ -19,11 +19,12 @@ struct SettingsView: View {
                 AccountSection()
                 Section {
                     Picker("界面风格", selection: $style) {
+                        Text("夜场").tag("night")
                         Text("球场绿").tag("court")
                         Text("苹果原生").tag("native")
                     }
                     .pickerStyle(.segmented)
-                } header: { Text("界面风格") } footer: { Text("球场绿用 logo 的绿色和大封面卡片；苹果原生用系统蓝和分组列表。") }
+                } header: { Text("界面风格") } footer: { Text("夜场是新设计：深色、视频放最上面。另外两种是旧界面，夜场做完后会去掉。") }
                 if app.me?.canUpload == true {
                     Section {
                         Toggle("用蜂窝数据上传", isOn: $cellular)

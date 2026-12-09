@@ -39,7 +39,12 @@ struct RootView: View {
         }
     }
 
+    @ViewBuilder
     private var main: some View {
+        if Theme.isNight { NightHomeView() } else { tabs }
+    }
+
+    private var tabs: some View {
         TabView(selection: $rootTab) {
             VideoListView().tabItem { Label("录像", systemImage: "video") }.tag("videos")
             SettingsView().tabItem { Label("设置", systemImage: "gearshape") }.tag("settings")
