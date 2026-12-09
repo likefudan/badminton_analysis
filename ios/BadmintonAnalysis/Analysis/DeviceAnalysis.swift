@@ -14,8 +14,9 @@ import UniformTypeIdentifiers
 /// 2. TrackNet's background picture (median of 300 frames, shuttle.median_background);
 /// 3. one pass over the frames: detection + pose every 2nd frame (`analyze`), TrackNet on every frame
 ///    (`shuttle`), both from the same decoded frame;
-/// 4. tracking, movement, positioning and the cards; the shuttle path; hits, stroke types (BST) and
-///    who won each rally (`strokes`, `points`); cover pictures.
+/// 4. tracking, movement, positioning and the cards; the shuttle path; hits, stroke types (BST),
+///    who won each rally and how each stroke was played (`strokes`, `points`, `technique`); cover
+///    pictures; pictures and clips of the strokes with a note (`stroke_shots`, a second pass over the video).
 ///
 /// Everything it has done is written to the job folder as it goes (Checkpoint, people.log,
 /// shuttle.log), so a run that is cut off goes on where it stopped instead of starting again.
@@ -424,6 +425,8 @@ final class DeviceAnalysis {
         // hits, stroke types, points
         var strokeNote = ""
         var pointsDoc: JSON? = nil
+        var techniqueDoc: JSON? = nil
+        var techniqueStrokes: [Technique.Stroke] = []
         let perSide = result.playersPerSide
         progress(Progress(step: .strokes, fraction: 0.1, detail: "找击球"))
         var hitOpts = Hits.Options()
@@ -450,6 +453,17 @@ final class DeviceAnalysis {
                                  court: calib, playersPerSide: perSide, video: filename)
             files["\(stem).points.json"] = Data(pts.serialized(indent: 1).utf8)
             pointsDoc = pts
+            // 逐拍分析 (`badminton technique`): the near-court player's strokes against the pro reference
+            progress(Progress(step: .technique, fraction: 0.2, detail: "量每一拍的动作，和职业比"))
+            let reference = Technique.bundledReference()
+            let tq = Technique.analyse(data, tracking: tracking, strokes: doc["strokes"]?.array ?? [], fps: fps,
+                                       reference: reference, shuttle: shuttle)
+            let tqDoc = Technique.json(tq, fps: fps, video: filename, inputs: .object([("strokes", .string("\(stem).strokes.json"))]),
+                                       reference: reference, referenceName: reference == nil ? nil : Technique.referenceFileName)
+            files["\(stem).technique.json"] = Data(tqDoc.serialized(indent: 1).utf8)
+            techniqueDoc = tqDoc
+            techniqueStrokes = tq
+            strokeNote += "，\(tq.filter { $0.m.ok }.count) 拍算出了动作，\(StrokeShots.picked(tq).count) 拍有提示"
         } else {
             strokeNote = "App 里没有击球类型模型，跳过"
         }
@@ -459,7 +473,8 @@ final class DeviceAnalysis {
         if !result.positioning.isEmpty { extras.append(("positioning", .array(result.positioning.map(\.json)))) }
         let rallies = (result.movement["rallies"]?.array ?? []).map { ($0["start_s"]?.double ?? 0, $0["end_s"]?.double ?? 0) }
         let summary = Review.buildSummary(movement: result.movement, source: stem, extras: extras, calib: calib,
-                                          shuttle: Review.shuttleStats(rows, fps: fps, rallies: rallies), points: pointsDoc.map(Review.pointsDigest))
+                                          shuttle: Review.shuttleStats(rows, fps: fps, rallies: rallies), points: pointsDoc.map(Review.pointsDigest),
+                                          technique: techniqueDoc.map { Technique.digest($0) })
         files["\(stem).review.summary.json"] = Data(summary.serialized(indent: 1).utf8)
         files["\(stem).review.request.json"] = Data(Review.requestJSON(summary).serialized(indent: 1).utf8)
 
@@ -491,6 +506,16 @@ final class DeviceAnalysis {
             let u = resultsDir.appendingPathComponent(name)
             try d.write(to: u)
             out.append(u)
+        }
+        // the pictures and slow-motion clips of the strokes with a note (stroke_shots.py): one more pass over the video
+        let noted = StrokeShots.picked(techniqueStrokes).count
+        if noted > 0 {
+            progress(Progress(step: .shots, fraction: 0, detail: "从视频里截出有提示的 \(noted) 拍"))
+            let shots = try await StrokeShots.make(video: video, strokes: techniqueStrokes, fps: fps, nFrames: n, dir: resultsDir, stem: stem,
+                                                   stop: { self.stopped }) { f in
+                progress(Progress(step: .shots, fraction: f, detail: "截出有提示的 \(noted) 拍"))
+            }
+            out += shots
         }
         progress(Progress(step: .pictures, fraction: 1, detail: "\(out.count) 个结果文件"))
         return out
@@ -551,7 +576,7 @@ final class DeviceAnalysis {
 
 /// The steps the app shows (and sends to the website as the job's progress, like the Mac node's).
 enum DeviceStep: String, CaseIterable, Codable {
-    case calibrate, background, frames, people, shuttle, strokes, points, pictures, video, upload
+    case calibrate, background, frames, people, shuttle, strokes, points, technique, shots, pictures, video, upload
 
     var label: String {
         switch self {
@@ -562,6 +587,8 @@ enum DeviceStep: String, CaseIterable, Codable {
         case .shuttle: return "球的轨迹"
         case .strokes: return "击球和类型"
         case .points: return "回合得失分"
+        case .technique: return "击球动作"
+        case .shots: return "逐拍截图"
         case .pictures: return "封面和卡片"
         case .video: return "剪回合视频"
         case .upload: return "上传结果"
@@ -598,10 +625,10 @@ func jpeg(_ img: CGImage, width: Int) -> Data? {
 
 
 extension DeviceAnalysis {
-    /// A tree model bundled by ios/scripts/copy_models.sh (Models/<name>.json, trained on FineBadminton-20K, Apache-2.0);
-    /// nil when the file is not in the app or does not fit, and then Hits runs without it, as on the Mac.
+    /// A tree model of the downloaded models (ModelStore: <name>.json, trained on FineBadminton-20K, Apache-2.0);
+    /// nil when the version has none or it does not fit, and then Hits runs without it, as on the Mac.
     static func bundledTrees(_ name: String, features: [String]) -> TreeModel? {
-        guard let url = Bundle.main.url(forResource: name, withExtension: "json"),
+        guard let url = ModelStore.installedDir?.appendingPathComponent(name + ".json"),
               let text = try? String(contentsOf: url, encoding: .utf8),
               let doc = try? JSON.parse(text) else { return nil }
         return try? TreeModel(json: doc, features: features)

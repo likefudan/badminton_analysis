@@ -18,6 +18,8 @@ on:
       - "src/badminton/movement.py"
       - "src/badminton/positioning.py"
       - "scripts/export_golden_shuttle.py"
+      - "scripts/export_golden_technique.py"
+      - "scripts/export_golden_review.py"
       - "src/badminton/camera.py"
       - "src/badminton/shuttle.py"
       - "src/badminton/shuttle_path.py"
@@ -25,6 +27,9 @@ on:
       - "src/badminton/hits.py"
       - "src/badminton/strokes.py"
       - "src/badminton/points.py"
+      - "src/badminton/technique.py"
+      - "src/badminton/technique_ref_pro_near.json"
+      - "src/badminton/review.py"
       - ".github/workflows/ios-analysiskit.yml"
   workflow_dispatch:
 
@@ -53,6 +58,8 @@ jobs:
           python scripts/export_golden_shuttle.py units $F/shuttle_units.json
           python scripts/export_golden_shuttle.py scene $F/shuttle_scene.json
           python scripts/export_golden_shuttle.py match $F/shuttle_match.json
+          python scripts/export_golden_technique.py fixtures $F/technique.json
+          python scripts/export_golden_review.py fixtures $F/review.json
           git status --short $F
       - name: swift test
         run: docker run --rm -v "$PWD/ios/AnalysisKit:/pkg" -w /pkg swift:6.2-noble swift test

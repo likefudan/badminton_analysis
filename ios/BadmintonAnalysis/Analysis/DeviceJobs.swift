@@ -54,8 +54,9 @@ final class DeviceJobs: ObservableObject {
 
         /// Whole job 0…1 (the frame pass is most of the time).
         var overall: Double {
-            let weight: [DeviceStep: Double] = [.calibrate: 0.03, .background: 0.07, .frames: 0.70, .people: 0.02, .shuttle: 0.02,
-                                                .strokes: 0.03, .points: 0.01, .pictures: 0.02, .video: 0.06, .upload: 0.04]
+            let weight: [DeviceStep: Double] = [.calibrate: 0.03, .background: 0.07, .frames: 0.68, .people: 0.02, .shuttle: 0.02,
+                                                .strokes: 0.03, .points: 0.01, .technique: 0.01, .shots: 0.03, .pictures: 0.02, .video: 0.05,
+                                                .upload: 0.03]
             if state == .done { return 1 }
             var p = 0.0
             for s in DeviceStep.allCases {
@@ -68,6 +69,7 @@ final class DeviceJobs: ObservableObject {
 
     @Published private(set) var items: [Job] = []
     private var analysis: DeviceAnalysis?
+    private var modelTask: Task<Void, Never>?   // downloading the models before the analysis
     private var runningId: String?
     private var lastServerReport = Date.distantPast
     private var continued: AnyObject?         // BGContinuedProcessingTask (iOS 26+)
@@ -91,13 +93,6 @@ final class DeviceJobs: ObservableObject {
             items[i].note = "App 关掉时停在这里，接着分析"
         }
         save()
-    }
-
-    /// The app has every model the analysis needs (copy_models.sh was run before building).
-    static var modelsPresent: Bool {
-        let all = ModelCatalog.all()
-        return all.contains { $0.kind == .detector && $0.size == "m" } && all.contains { $0.kind == .pose && $0.size == "m" }
-            && all.contains { $0.kind == .trackNet }
     }
 
     var hasActive: Bool { items.contains { $0.active } }
@@ -162,8 +157,6 @@ final class DeviceJobs: ObservableObject {
     }
 
     private func run(_ job: Job) {
-        let a = DeviceAnalysis(dir: dir(job), video: dir(job).appendingPathComponent(job.source), filename: job.filename, singles: job.singles)
-        analysis = a
         runningId = job.id
         update(job.id) {
             $0.state = .running
@@ -172,6 +165,45 @@ final class DeviceJobs: ObservableObject {
         }
         UIApplication.shared.isIdleTimerDisabled = appActive
         beginContinued(job)
+        // the app has no models: download them first (ModelStore). A new analysis also takes a newer
+        // version from the server; one that already started goes on with the models it has.
+        let fresh = !fm.fileExists(atPath: dir(job).appendingPathComponent("checkpoint.json").path)
+        let store = ModelStore.shared
+        if !store.isReady || fresh {
+            let id = job.id
+            modelTask = Task { [weak self] in
+                guard let self else { return }
+                let watch = Task { @MainActor [weak self] in
+                    while !Task.isCancelled {
+                        if store.phase == .downloading || store.phase == .installing {
+                            let text = store.phase == .installing ? "在手机上准备分析模型（只有第一次）"
+                                : "下载分析模型 \(Int(store.fraction * 100))%（\(store.received / 1_048_576)/\(store.total / 1_048_576) MB）"
+                            self?.update(id, persist: false) { $0.detail = text; $0.stepDetail[$0.step.rawValue] = text }
+                            self?.updateContinued()
+                        }
+                        try? await Task.sleep(for: .seconds(1))
+                    }
+                }
+                var failure: Error?
+                do { try await store.ensureReady(update: fresh) } catch { failure = error }
+                watch.cancel()
+                self.modelTask = nil
+                if let failure {
+                    if failure is CancellationError || self.pausedByUser.contains(id) { self.stopped(id) }
+                    else { await self.failed(id, failure.localizedDescription) }
+                    return
+                }
+                guard self.runningId == id, let job = self.items.first(where: { $0.id == id }) else { return }
+                self.analyse(job)
+            }
+            return
+        }
+        analyse(job)
+    }
+
+    private func analyse(_ job: Job) {
+        let a = DeviceAnalysis(dir: dir(job), video: dir(job).appendingPathComponent(job.source), filename: job.filename, singles: job.singles)
+        analysis = a
         let id = job.id
         Task.detached(priority: .userInitiated) { [weak self] in
             do {
@@ -419,10 +451,10 @@ final class DeviceJobs: ObservableObject {
     private var pausedByUser: Set<String> = []
 
     func pause(_ id: String) {
-        guard runningId == id, let a = analysis else { return }
+        guard runningId == id, analysis != nil || modelTask != nil else { return }
         pausedByUser.insert(id)
         update(id) { $0.note = "已暂停" }
-        a.stop()
+        stopWork()
     }
 
     func resume(_ id: String) {
@@ -433,7 +465,7 @@ final class DeviceJobs: ObservableObject {
     /// Stop and forget a job; its record on the website is deleted too (nothing was uploaded yet) or kept (done).
     func remove(_ id: String) async {
         guard let job = items.first(where: { $0.id == id }) else { return }
-        if runningId == id { pausedByUser.insert(id); analysis?.stop(); try? await Task.sleep(for: .milliseconds(500)) }
+        if runningId == id { pausedByUser.insert(id); stopWork(); try? await Task.sleep(for: .milliseconds(500)) }
         if job.state != .done, let vid = job.videoId { _ = try? await api.data("/videos/\(vid)", method: "DELETE") }
         try? fm.removeItem(at: dir(job))
         items.removeAll { $0.id == id }
@@ -452,7 +484,7 @@ final class DeviceJobs: ObservableObject {
         guard let job = items.first(where: { $0.id == id }) else { return }
         let src = dir(job).appendingPathComponent(job.source)
         guard fm.fileExists(atPath: src.path) else { return }
-        if runningId == id { pausedByUser.insert(id); analysis?.stop(); try? await Task.sleep(for: .milliseconds(800)) }
+        if runningId == id { pausedByUser.insert(id); stopWork(); try? await Task.sleep(for: .milliseconds(800)) }
         let tmp = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try? fm.createDirectory(at: tmp, withIntermediateDirectories: true)
         let moved = tmp.appendingPathComponent(job.filename)
@@ -483,7 +515,7 @@ final class DeviceJobs: ObservableObject {
     static func scheduleLater() {
         let r = BGProcessingTaskRequest(identifier: laterTask)
         r.requiresExternalPower = true
-        r.requiresNetworkConnectivity = false
+        r.requiresNetworkConnectivity = ModelStore.installedDir == nil  // the models are still to be downloaded
         r.earliestBeginDate = Date(timeIntervalSinceNow: 60)
         try? BGTaskScheduler.shared.submit(r)
     }
@@ -495,7 +527,7 @@ final class DeviceJobs: ObservableObject {
             Task { @MainActor in
                 guard let self else { return }
                 if let id = self.runningId { self.update(id) { $0.note = "充电时的后台时间用完了，下次接着分析" } }
-                self.analysis?.stop()
+                self.stopWork()
                 Self.scheduleLater()
             }
         }
@@ -528,7 +560,7 @@ final class DeviceJobs: ObservableObject {
                     Task { @MainActor in
                         guard let self else { return }
                         if let id = self.runningId { self.update(id) { $0.note = "iOS 停了后台分析，打开 App 会接着分析" } }
-                        self.analysis?.stop()
+                        self.stopWork()
                         Self.scheduleLater()
                     }
                 }
@@ -554,6 +586,12 @@ final class DeviceJobs: ObservableObject {
     }
 
     // MARK: helpers
+
+    /// Stops the running analysis, or the model download before it (the job is then paused).
+    private func stopWork() {
+        if let a = analysis { a.stop(); return }
+        if modelTask != nil { ModelStore.shared.cancel() }
+    }
 
     private func update(_ id: String, persist: Bool = true, _ change: (inout Job) -> Void) {
         guard let i = items.firstIndex(where: { $0.id == id }) else { return }

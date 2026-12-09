@@ -304,7 +304,7 @@ def _model_args(s: argparse.ArgumentParser) -> None:
     s.add_argument("--mode", default="balanced", choices=["lightweight", "balanced", "performance"],
                    help="模型大小；远端球员小、姿态不准时用 performance")
     s.add_argument("--device", default="auto", help="auto（默认）、coreml、cuda、tensorrt、cpu")
-    s.add_argument("--det-model", help="自定义检测模型 .onnx 或 .zip")
+    s.add_argument("--det-model", help="自定义检测模型 .onnx 或 .zip；coco = 只用 COCO 训练的 YOLOX-m（先运行 scripts/export_yolox_coco_coreml.py）")
     s.add_argument("--pose-model", help="自定义姿态模型 .onnx 或 .zip")
 
 

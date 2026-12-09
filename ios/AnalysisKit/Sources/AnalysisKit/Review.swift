@@ -202,7 +202,7 @@ public enum Review {
     /// build_summary(): `extras` = other analysis JSONs by name (positioning), `shuttle` = shuttleStats,
     /// `points` = pointsDigest.
     public static func buildSummary(movement: JSON, source: String, extras: [(String, JSON)] = [], calib: CourtCalibration? = nil,
-                                    shuttle: JSON? = nil, points: JSON? = nil) -> JSON {
+                                    shuttle: JSON? = nil, points: JSON? = nil, technique: JSON? = nil) -> JSON {
         let inPlay = num(movement["in_play_s"]), duration = num(movement["duration_s"])
         let raw = movement["rallies"]?.array ?? []
         let lengths = raw.map { PyMath.round(num($0["end_s"]) - num($0["start_s"]), 2) }
@@ -281,6 +281,7 @@ public enum Review {
         if let sc = movement["shuttle_check"], sc != .null, sc != .object([]) { s["shuttle_check"] = sc }
         if let shuttle { s["shuttle"] = .object(obj(shuttle).filter { $0.0 != "per_rally" }) }
         if !extras.isEmpty { s["extras"] = .object(extras.map { ($0.0, compact($0.1)) }) }
+        if let technique, !(technique["players"]?.array ?? []).isEmpty { s["technique"] = technique }
         if let points, !(points["players"]?.array ?? []).isEmpty { s["points"] = points }
         s["caveats"] = .array(caveats(s.json).map { .string($0) })
         return s.json
@@ -458,6 +459,7 @@ public enum Review {
                 lines.append(t)
             }
         }
+        if let t = s["technique"] { lines += techniqueText(t) }
         if let pts = s["points"] { lines += pointsText(pts) }
         for (name, extra) in obj(s["extras"]) {
             lines.append("【其他分析：\(name)】")
@@ -498,6 +500,43 @@ public enum Review {
     逐条列出哪些数字不可靠、为什么、对上面哪些结论有影响；再用一句话说，要让下一次点评更准，录像或数据上最该补什么。
     """
 
+    static let techniqueRequest = """
+    数据里有「【击球动作】」。在「三个练习建议」之前加一个二级标题「## 击球动作」：每位有数据的球员两三句，只谈超出职业范围的拍数多的那几项（击球点、两脚间距、膝角、躯干前倾、吊球像不像杀球），引用一两个例子的时间，说这在动作上可能意味着什么。要说明击球类型是模型认的、业余和职业单打转播的机位不同，所以这些只是提示，不是定论；拍数少于 3 的组不要下结论。
+    """
+
+    /// technique_text(): 【击球动作】, per player and stroke group the noted numbers next to the pros.
+    static func techniqueText(_ t: JSON) -> [String] {
+        let names = obj(t["metric_names"])
+        var lines = ["【击球动作】程序认出的击球类型（模型判断，可能有错）和每一拍的动作数字。只分析近端球员；"
+            + "长度单位是「躯干长」（两肩中点到两髋中点），角度是画面里看到的角度。"
+            + (t["has_reference"]?.bool == true
+                ? "「职业」是 FineBadminton 14 场职业单打转播里近端球员的中位数；「超出职业范围」= 低于职业第 10 或高于第 90 百分位。"
+                : "没有职业参考。")]
+        for p in t["players"]?.array ?? [] {
+            let name = p["name"]?.string ?? ""
+            let who = name.isEmpty ? "\(pyStr(p["id"])) 号" : name
+            lines.append("- \(who)：")
+            for (g, gd) in obj(p["groups"]) {
+                var parts: [String] = []
+                for (k, m) in obj(gd["metrics"]) {
+                    guard let med = m["median"], med != .null else { continue }
+                    var txt = "\(names.first { $0.0 == k }?.1.string ?? k) 中位数 \(f(num(med), 2))"
+                    if let pm = m["pro_median"], pm != .null { txt += "（职业 \(f(num(pm), 2))）" }
+                    let out = m["outside_pro_range"]?.int ?? 0
+                    if out != 0 { txt += "，\(out) 拍超出职业范围" }
+                    parts.append(txt)
+                }
+                lines.append("  - \(g) \(gj(gd["n"])) 拍" + (parts.isEmpty ? "" : "：" + parts.joined(separator: "；")))
+            }
+            for e in p["examples"]?.array ?? [] {
+                let notes = (e["notes"]?.array ?? []).map { $0.string ?? "" }
+                lines.append("  - 例：\(f(num(e["time_s"]))) 秒 \(pyStr(e["type"]))：" + notes.joined(separator: "；"))
+            }
+        }
+        if let sk = t["skipped"]?.int, sk != 0 { lines.append("- 另有 \(sk) 拍关节看不清或类型可能判错，没有算。") }
+        return lines
+    }
+
     static let pointsRequest = """
     数据里有「【回合和得失分】」。在「三个练习建议」之前加一个二级标题「## 得失分」：先说一共多少回合、其中多少个判出了谁赢；再说每位球员各类击球的次数（先说有把握的；没把握的拍按猜的大类另说一句，明确说是猜的，不要和有把握的加在一起）、制胜球和失误（主动、受迫）各几次，引用回合编号和时间。判出的回合少于一半时要明说这些数只是一部分回合，不能代表整场，也不要据此说谁赢。失误记在「程序找到的最后一拍」的人头上，最后一拍漏掉时会记错人，这一点要提一句。
     """
@@ -508,9 +547,10 @@ public enum Review {
     追问：{question}
     """
 
-    /// build_prompt(): (system, user), without an earlier session or technique.
+    /// build_prompt(): (system, user), without an earlier session.
     public static func prompt(_ summary: JSON) -> (String, String) {
         var parts = ["下面是这场比赛的统计摘要（程序计算，不含视频和图片）。", "", summaryText(summary), "", reportRequest]
+        if summary["technique"] != nil { parts += ["", techniqueRequest] }
         if summary["points"] != nil { parts += ["", pointsRequest] }
         return (systemPrompt, parts.joined(separator: "\n"))
     }
