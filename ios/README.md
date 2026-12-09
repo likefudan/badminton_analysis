@@ -19,12 +19,25 @@ Needs Xcode 26 or newer, signed in with the Apple Developer account.
 
 ```bash
 cd ~/codebase/badminton_analysis
-ios/scripts/copy_models.sh      # models from ~/.cache/badminton into ios/BadmintonAnalysis/Models
 open ios/BadmintonAnalysis.xcodeproj
 ```
 
 In Xcode pick the team under Signing & Capabilities (once), choose the iPhone
-as destination and press Run. The models are not in git (see `.gitignore`).
+as destination and press Run.
+
+The app contains no models: before the first analysis on the phone it downloads
+the current version from ba.llmat.dev (`Analysis/ModelStore.swift`, server side
+`cloud/src/models.ts`), checks each file's sha256 and compiles the Core ML
+packages on the phone. To publish a new version from the Mac's model cache
+(only commercially usable models, see `NOTICE`):
+
+```bash
+python scripts/publish_app_models.py --dry-run   # what would go up
+python scripts/publish_app_models.py             # upload + make it current
+```
+
+Simulator self-test without network or login: `python scripts/publish_app_models.py --out ~/ba-models`,
+then launch with `-modelsDir ~/ba-models` (installs from that folder).
 
 From the command line (TEAM = the 10-character Team ID):
 

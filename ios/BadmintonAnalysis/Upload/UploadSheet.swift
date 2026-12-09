@@ -5,11 +5,12 @@ import SwiftUI
 struct UploadSheet: View {
     @EnvironmentObject var uploads: UploadManager
     @EnvironmentObject var jobs: DeviceJobs
+    @ObservedObject private var models = ModelStore.shared
     @Environment(\.dismiss) private var dismiss
     /// 「能用 Mac 分析」 (or the owner): may upload originals to the Mac. Everyone else analyses on this iPhone only.
     var macAllowed = true
     @State private var placeChoice = UserDefaults.standard.string(forKey: "analyzePlace") ?? "phone"
-    private var place: String { !DeviceJobs.modelsPresent ? "mac" : (macAllowed ? placeChoice : "phone") }
+    private var place: String { macAllowed ? placeChoice : "phone" }
     @State private var picked: [PhotosPickerItem] = []
     @State private var mode = UserDefaults.standard.string(forKey: "uploadMode") ?? "doubles"
     @State private var busy: String?
@@ -34,13 +35,10 @@ struct UploadSheet: View {
                         Text("Mac").tag("mac")
                     }
                     .pickerStyle(.segmented)
-                    .disabled(!DeviceJobs.modelsPresent)
                 } header: {
                     Text("在哪里分析")
                 } footer: {
-                    if !DeviceJobs.modelsPresent {
-                        Text("这个版本的 App 里没有分析模型，只能交给 Mac。")
-                    } else if place == "phone" {
+                    if place == "phone" {
                         Text("10 分钟的 4K60 录像大约要 30 分钟，手机会发热。离开 App 或锁屏后 iOS 一般会让它继续（锁屏上能看到进度）；被系统停下的话，回到 App 或者充电时会从停下的地方接着分析。")
                     } else {
                         Text("上传原片，Mac 排队处理，结果一样。")
@@ -51,6 +49,7 @@ struct UploadSheet: View {
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
+                if place == "phone" && !models.isReady { modelSection }
                 Section("打法") {
                     Picker("打法", selection: $mode) {
                         Text("双打").tag("doubles")
@@ -70,6 +69,30 @@ struct UploadSheet: View {
                 }
             }
             .interactiveDismissDisabled(busy != nil)
+            .task { if !models.isReady { await models.check() } }
+        }
+    }
+
+    /// The app comes without the analysis models: the first analysis on this iPhone downloads them (ModelStore).
+    private var modelSection: some View {
+        Section {
+            switch models.phase {
+            case .downloading, .installing:
+                VStack(alignment: .leading, spacing: 6) {
+                    ProgressView(value: models.fraction)
+                    Text(models.phase == .installing ? "在手机上准备模型…"
+                         : "已下载 \(models.received / 1_048_576)/\(models.total / 1_048_576) MB")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            case .failed(let message):
+                Text(message).font(.footnote).foregroundStyle(.red)
+            default:
+                EmptyView()
+            }
+        } header: {
+            Text("分析模型")
+        } footer: {
+            Text("第一次在手机上分析要先下载分析模型\(models.pendingBytes.map { $0 > 0 ? "（约 \(max(1, $0 / 1_048_576)) MB，建议连 Wi‑Fi）" : "" } ?? "（约 200 MB，建议连 Wi‑Fi）")，下载完自动开始分析；断了会从断的地方接着下。以后不用再下。")
         }
     }
 

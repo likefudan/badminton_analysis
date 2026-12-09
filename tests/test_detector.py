@@ -43,3 +43,22 @@ def test_raw_outputs_found_through_gathers():
     g = helper.make_graph(nodes, "g", [vi("x", [1, 8, 4])], [helper.make_tensor_value_info("sel", TensorProto.INT64, None)],
                           [helper.make_tensor("idx", TensorProto.INT64, [2], [0, 1])])
     assert raw_output_names(helper.make_model(g)) == ("boxes", "scores")
+
+
+def test_already_cut_graph_is_used_as_is(tmp_path):
+    """A detector that already ends in (boxes, scores), like the COCO YOLOX export, is not cut again."""
+    import onnx
+    from onnx import TensorProto, helper
+
+    from badminton.detector import already_cut, cut_before_nms
+
+    x = helper.make_tensor_value_info("input", TensorProto.FLOAT, [1, 3, 8, 8])
+    outs = [helper.make_tensor_value_info("boxes", TensorProto.FLOAT, [1, 3, 8, 8]),
+            helper.make_tensor_value_info("scores", TensorProto.FLOAT, [1, 3, 8, 8])]
+    g = helper.make_graph([helper.make_node("Identity", ["input"], ["boxes"]),
+                           helper.make_node("Identity", ["input"], ["scores"])], "g", [x], outs)
+    path = tmp_path / "det.onnx"
+    onnx.save(helper.make_model(g), str(path))
+    assert already_cut(path)
+    assert cut_before_nms(path) == str(path)
+    assert not (tmp_path / "det_nonms.onnx").exists()

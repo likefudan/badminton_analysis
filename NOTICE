@@ -50,6 +50,15 @@ Models shipped in the iPhone app (checked 2026-12-08)
 
 The App Store build may contain only models whose terms allow commercial use:
 
+  YOLOX-m person detector, COCO only        Apache-2.0, trained on COCO     ships (replaces the
+  (Megvii YOLOX release yolox_m, converted                                   Human-Art one)
+  by scripts/export_yolox_coco_coreml.py)
+  YOLOX-m person detector (rtmlib,          trained on Human-Art: official  must NOT ship
+  yolox_m_8xb8-300e_humanart)                repo says "use Human-Art for
+                                             non-commercial purposes"
+  RTMPose-m (rtmpose-m_simcc-body7)          weights Apache-2.0 (OpenMMLab); ships for now,
+                                             trained on 7 datasets, several  OPEN QUESTION
+                                             research / non-commercial only
   TrackNet (TrackNetV3 weights, fine-tuned)  MIT, covers the checkpoints   ships
   BST-CG-AP (ShuttleSet weights)             MIT (repository)              ships
   InpaintNet (TrackNetV3)                    MIT                           not needed: the
@@ -68,8 +77,29 @@ The App Store build may contain only models whose terms allow commercial use:
                                              (FineBadminton + ShuttleSet) did not help on
                                              doubles; waits for the user's own labels
 
-ios/scripts/copy_models.sh copies only the *_fb.json files. ios/AnalysisKit
+The app itself contains no models: it downloads them from ba.llmat.dev before the
+first on-device analysis. scripts/publish_app_models.py publishes only the models
+above that ship, and of the tree models only the *_fb.json files. ios/AnalysisKit
 runs without the optional tree models (the steps that use them are skipped).
+
+Training data of the person detector and pose models (checked 2026-12-08)
+-------------------------------------------------------------------------
+
+The weights are released by OpenMMLab under Apache-2.0, but the datasets they were
+trained on carry their own terms. Whether such terms reach a trained model is not
+settled law; this is a record of the terms, not legal advice.
+
+  Human-Art (YOLOX-m)   github.com/IDEA-Research/HumanArt: "request authorization to
+                        use Human-Art for non-commercial purposes" (CC licence)
+  COCO                  annotations CC BY 4.0; images keep their Flickr licences
+                        (some NC); COCO does not own the images
+  MPII                  Simplified BSD, but commercial use not allowed (the authors do
+                        not own the images) - per the download page, quoted by mirrors
+  CrowdPose             cited as "academic research only ... non-commercial"; no licence
+                        file in the official repository
+  Halpe-FullBody        no licence stated; images from HICO-DET and COCO
+  AI Challenger         terms not found
+  PoseTrack18, sub-JHMDB terms not found (sites not reachable from where this was checked)
 
 FineBadminton-20K
 -----------------

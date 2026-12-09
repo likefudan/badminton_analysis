@@ -8,7 +8,8 @@ import Foundation
 /// runs DeviceAnalysis on the file into Documents/selftest/<name>/ (results/ holds the result files,
 /// named like the Mac's) and prints "SELFTEST …" lines. With -selfTestStopAfter N it stops after N seconds,
 /// like iOS ending the background time: launching again without it goes on from the checkpoint.
-/// Nothing is uploaded and no login is needed.
+/// Nothing is uploaded and no login is needed. The models: those installed already, or with
+/// `-modelsDir <folder>` (scripts/publish_app_models.py --out <folder>) installed from that folder first.
 enum SelfTest {
     static func startIfAsked() {
         let args = ProcessInfo.processInfo.arguments
@@ -28,6 +29,8 @@ enum SelfTest {
             let t0 = Date()
             var last = ""
             do {
+                try await ModelStore.shared.ensureReady()
+                print("SELFTEST models \(ModelStore.installedVersion ?? "-") \(ModelCatalog.all().map(\.id).joined(separator: ", "))")
                 let files = try await a.run { p in
                     let line = "\(p.step.rawValue) \(Int(p.fraction * 100))% \(p.detail)"
                     if line != last { last = line; print("SELFTEST \(line)") }

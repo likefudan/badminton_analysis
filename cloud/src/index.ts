@@ -1,4 +1,5 @@
 import { appPublicApi, appAccountApi, appOwnerApi } from "./app";
+import { modelsApi } from "./models";
 import { identify, publicApi, teamApi, requireTaskOn, guardLabelWrite, isAdmin, isAnalyst, isViewer, meJson, type Who } from "./team";
 
 // ba.llmat.dev 后端。阶段 0：录像分片上传到 R2，可断点续传。
@@ -1774,6 +1775,8 @@ async function api(req: Request, env: Env, path: string, url: URL): Promise<Resp
   if (!who || (who.mediaOnly && path === "/me")) throw new HttpError(401, "没有登录");
   const m = req.method;
   if (path === "/me" && m === "GET") return json({ user: USER_ID, partSize: PART_SIZE, review: Boolean(aiKey(env)), ...meJson(who) });
+  const models = await modelsApi(req, env, path, who);
+  if (models) return models;
   const account = await appAccountApi(req, env, path, who);
   if (account) return account;
   const team = await teamApi(req, env, path, who);
