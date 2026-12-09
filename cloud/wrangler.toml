@@ -21,6 +21,12 @@ database_name = "ba-db"
 database_id = "d6bf17a9-b0f3-4dd1-80b2-1bba2d6a5ee1"
 migrations_dir = "migrations"
 
+# iPhone App 下载分析模型不用登录，按 IP 限速：每个 IP 每分钟最多 600 个请求（一套模型几十个文件，断点续传会多几次）
+[[ratelimits]]
+name = "MODEL_LIMITER"
+namespace_id = "1001"
+simple = { limit = 600, period = 60 }
+
 # 口令用 `wrangler secret put ACCESS_TOKEN` 设置，本地开发写在 .dev.vars
 
 # AI 报告用的模型：Azure AI Foundry 上的部署。key 是 secret AI_API_KEY（部署流程从仓库的 AI_API_KEY 或
