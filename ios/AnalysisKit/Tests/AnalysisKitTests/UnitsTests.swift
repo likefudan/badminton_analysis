@@ -127,3 +127,21 @@ final class UnitsTests: XCTestCase {
         XCTAssertEqual(try JSON.parse(j.serialized()), j)
     }
 }
+
+final class NPZTests: XCTestCase {
+    /// The zip layout np.load reads: local headers, central directory, end record; the .npy header padded to 64.
+    func testLayout() throws {
+        var z = NPZ()
+        z.add("a", [1.5, -2], shape: [2])
+        z.add("b", [3], shape: [])
+        z.add("c", [true, false, true, true], shape: [2, 2])
+        let d = z.data()
+        XCTAssertEqual(Array(d.prefix(4)), [0x50, 0x4b, 0x03, 0x04])
+        XCTAssertEqual(Array(d.suffix(22).prefix(4)), [0x50, 0x4b, 0x05, 0x06])
+        XCTAssertEqual(CRC32.of(Data("123456789".utf8)), 0xCBF4_3926)
+        let npy = NPZ.npy(.init(name: "c", kind: .b1, shape: [2, 2], bytes: Data([1, 0, 1, 1])))
+        let hlen = Int(npy[8]) | Int(npy[9]) << 8
+        XCTAssertEqual((10 + hlen) % 64, 0)
+        XCTAssertTrue(String(decoding: npy[10..<(10 + hlen)], as: UTF8.self).contains("'shape': (2, 2)"))
+    }
+}

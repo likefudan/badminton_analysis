@@ -246,6 +246,29 @@ test("App 登录：Apple 和 Google 验签、令牌、等批准、删除账号�
   assert.equal(mine.uploader, relay);
   assert.equal((await ming.put(`/videos/${mine.id}/results/review.summary.json`, summary)).status, 200);
   assert.equal((await ming.send("POST", `/videos/${mine.id}/device-status`, { status: "done" })).status, 200);
+  // 手机上重跑后处理：读回合胜负标注、记下同步到哪一次；网页的「重跑后处理」指到手机
+  const { changedAt } = await (await ming.send("PUT", `/videos/${mine.id}/rally-labels`, { items: [{ frame: 90, winner: "near" }] })).json();
+  const labels = await (await ming.get(`/videos/${mine.id}/rally-labels`)).json();
+  assert.deepEqual([labels.changedAt, labels.labels["90"].winner], [changedAt, "near"]);
+  assert.equal((await ming.send("POST", `/videos/${mine.id}/rally-labels/synced`, { changedAt })).status, 200);
+  assert.equal((await (await ming.get(`/videos/${mine.id}`)).json()).rallyLabels.syncedAt, changedAt);
+  // 手机上重新分析（改双打、画分析区域）：换选项、删旧结果，标注留着
+  r = await ming.send("POST", `/videos/${mine.id}/device-redo`, { options: { mode: "doubles", region: { keep: [[[0, 0], [1, 0], [1, 1]]] } } });
+  assert.equal(r.status, 200);
+  const redone = await r.json();
+  assert.deepEqual([redone.options.mode, redone.options.region.keep.length, redone.results.length, redone.job.status], ["doubles", 1, 0, "processing"]);
+  assert.equal(redone.rallyLabels.count, 1);
+  assert.equal((await boss.send("POST", `/videos/${macVideo.id}/device-redo`, {})).status, 404); // 删掉了；Mac 的录像也不行
+  // 手机分析时切好的击球类型标注材料：传文件、设成 ready；网页上不能再请 Mac 做
+  assert.equal((await ming.put(`/videos/${mine.id}/strokes/files/strokes.state.json`, "{}")).status, 200);
+  assert.equal((await ming.send("POST", `/videos/${mine.id}/strokes/device`, { status: "nope" })).status, 400);
+  r = await ming.send("POST", `/videos/${mine.id}/strokes/device`, { status: "ready", stage: "12 拍，其中 3 拍模型没把握" });
+  assert.equal(r.status, 200);
+  assert.deepEqual([(await r.json()).strokes.status, (await (await ming.get(`/videos/${mine.id}`)).json()).strokes.stage], ["ready", "12 拍，其中 3 拍模型没把握"]);
+  assert.equal((await ming.put(`/videos/${dv.id}/strokes/files/x.json`, "{}")).status, 403);
+  r = await ming.send("POST", `/videos/${mine.id}/job/retry`, { only: "cards" });
+  assert.equal(r.status, 409);
+  assert.match((await r.json()).error, /在手机上重跑后处理/);
   // 但不能往超级管理员的录像里传结果
   assert.equal((await ming.put(`/videos/${dv.id}/results/x.json`, "{}")).status, 403);
 

@@ -48,6 +48,9 @@ final class DeviceJobs: ObservableObject {
         var finished: Date?
         var uploaded: [String] = []
         var needsCourt: Bool?       // automatic calibration found no court: waits for ManualCourtView
+        var redoOf: String?         // 「在手机上重新分析」 of this video on the website (its results are replaced)
+        var region: String?         // the analysis region, JSON {"keep": [...], "drop": [...]} (normalised)
+        var redoSent: Bool?         // the website has dropped the old results for the new ones
 
         var active: Bool { state == .queued || state == .running || state == .paused || state == .uploading }
         var displayTitle: String { title.isEmpty ? filename : title }
@@ -123,6 +126,33 @@ final class DeviceJobs: ObservableObject {
             save()
         }
         for job in items where job.videoId == nil && job.active { await createVideo(job.id) }
+        pump()
+    }
+
+    /// 「在手机上重新分析」: the recording picked again from the photo library, with another mode or an
+    /// analysis region. The old results stay on the website until the new ones are ready to go up.
+    func redo(_ clip: UploadManager.Picked, video: Video, mode: String, region: [String: Any]?) async {
+        UploadManager.shared.requestNotificationPermission()
+        let size = (try? fm.attributesOfItem(atPath: clip.url.path)[.size] as? Int) ?? 0
+        let ext = (clip.filename as NSString).pathExtension.isEmpty ? "mov" : (clip.filename as NSString).pathExtension
+        var job = Job(id: UUID().uuidString, order: Date().timeIntervalSince1970, filename: video.filename, title: video.displayTitle,
+                      mode: mode, size: size, meta: [:], source: "source.\(ext)")
+        job.videoId = video.id
+        job.redoOf = video.id
+        job.region = region.flatMap { try? JSONSerialization.data(withJSONObject: $0) }.flatMap { String(data: $0, encoding: .utf8) }
+        do {
+            try fm.createDirectory(at: dir(job), withIntermediateDirectories: true)
+            try fm.moveItem(at: clip.url, to: dir(job).appendingPathComponent(job.source))
+        } catch {
+            job.state = .failed
+            job.error = "拷不进 App：\(error.localizedDescription)"
+        }
+        job.meta = await UploadManager.probe(dir(job).appendingPathComponent(job.source))
+        for s in DeviceStep.allCases { job.steps[s.rawValue] = "pending" }
+        items.append(job)
+        save()
+        _ = try? await api.data("/videos/\(video.id)/device-status", method: "POST",
+                                json: ["status": "processing", "stage": "手机上重新分析（结果出来前先看旧的）"])
         pump()
     }
 
@@ -204,6 +234,7 @@ final class DeviceJobs: ObservableObject {
 
     private func analyse(_ job: Job) {
         let a = DeviceAnalysis(dir: dir(job), video: dir(job).appendingPathComponent(job.source), filename: job.filename, singles: job.singles)
+        a.region = job.region.flatMap { try? JSON.parse($0) }.flatMap(Region.from)
         analysis = a
         let id = job.id
         Task.detached(priority: .userInitiated) { [weak self] in
@@ -335,6 +366,19 @@ final class DeviceJobs: ObservableObject {
             finishBackground(success: false)
             return
         }
+        if job.redoOf != nil && job.redoSent != true {  // a new analysis of a video on the website: drop the old results
+            var options: [String: Any] = ["mode": job.mode]
+            if let r = job.region, let d = r.data(using: .utf8), let o = try? JSONSerialization.jsonObject(with: d) { options["region"] = o }
+            do {
+                _ = try await withRetry { try await self.api.data("/videos/\(vid)/device-redo", method: "POST", json: ["options": options]) }
+                update(id) { $0.redoSent = true; $0.uploaded = [] }
+                job = items.first(where: { $0.id == id }) ?? job
+            } catch {
+                update(id) { $0.note = "上传没成功（\(error.localizedDescription)），打开 App 会接着传" }
+                finishBackground(success: false)
+                return
+            }
+        }
         let stem = (job.filename as NSString).deletingPathExtension
         let results = dir(job).appendingPathComponent("results", isDirectory: true)
         let files = ((try? fm.contentsOfDirectory(at: results, includingPropertiesForKeys: nil)) ?? [])
@@ -383,6 +427,7 @@ final class DeviceJobs: ObservableObject {
                 r.timeoutInterval = 600
                 _ = try? await api.send(r)
             }
+            await uploadLabelPack(id, vid: vid)
         } catch {
             update(id) { $0.note = "上传没成功（\(error.localizedDescription)），打开 App 会接着传" }
             finishBackground(success: false)
@@ -396,12 +441,49 @@ final class DeviceJobs: ObservableObject {
             $0.detail = "\(files.count) 个结果文件已上传"
             $0.note = nil
         }
-        // the copy of the recording and the working files are big: keep only the results
+        // the copy of the recording and the working files are big: keep only the results, and what
+        // 「重跑后处理」 on this phone needs (the per-frame logs, tens of MB; DeviceRefinish)
         let d = dir(job)
+        DeviceRefinish.shared.keep(from: d, videoId: vid, filename: job.filename, title: job.displayTitle, singles: job.singles)
         for name in [job.source, "people.log", "shuttle.log", "background.rgb"] { try? fm.removeItem(at: d.appendingPathComponent(name)) }
         UploadManager.shared.notify(title: "手机分析完成", body: "\(job.displayTitle) 的分析结果出来了")
         runningId = nil
         pump()
+    }
+
+    /// The stroke-type labelling material (StrokePack) to /videos/{id}/strokes/files/, then ready on the website.
+    /// Best effort: the results are what counts; a failure is noted on the job and on the website.
+    private func uploadLabelPack(_ id: String, vid: String) async {
+        guard let job = items.first(where: { $0.id == id }) else { return }
+        let pack = dir(job).appendingPathComponent("labelpack", isDirectory: true)
+        let names = ["skeleton.npz", "strokes.json", StrokePack.clipName, StrokePack.stateName]  // state last: the page sees a complete set
+        guard names.allSatisfy({ fm.fileExists(atPath: pack.appendingPathComponent($0).path) }) else { return }
+        do {
+            for name in names {
+                let f = pack.appendingPathComponent(name)
+                let size = (try? fm.attributesOfItem(atPath: f.path)[.size] as? Int) ?? 0
+                update(id, persist: false) { $0.detail = "上传击球标注材料：\(name)（\(size / 1_000_000) MB）" }
+                if size > Self.singlePutLimit {
+                    try await uploadInParts(f, to: "/videos/\(vid)/strokes/files/\(name)", size: size) { _ in }
+                } else {
+                    var r = api.request("/videos/\(vid)/strokes/files/\(name)", method: "PUT")
+                    r.httpBody = try Data(contentsOf: f)
+                    r.setValue(name.hasSuffix(".mp4") ? "video/mp4" : name.hasSuffix(".json") ? "application/json" : "application/octet-stream",
+                               forHTTPHeaderField: "Content-Type")
+                    r.timeoutInterval = 600
+                    _ = try await withRetry { try await self.api.send(r) }
+                }
+            }
+            var stage = ""
+            if let d = try? Data(contentsOf: pack.appendingPathComponent(StrokePack.stateName)),
+               let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let rows = o["strokes"] as? [[String: Any]] {
+                stage = "\(rows.count) 拍，其中 \(rows.filter { ($0["needs_review"] as? Bool) == true }.count) 拍模型没把握"
+            }
+            _ = try await withRetry { try await self.api.data("/videos/\(vid)/strokes/device", method: "POST", json: ["status": "ready", "stage": stage]) }
+            try? fm.removeItem(at: pack)
+        } catch {
+            _ = try? await api.data("/videos/\(vid)/strokes/device", method: "POST", json: ["status": "failed", "error": error.localizedDescription])
+        }
     }
 
     static let singlePutLimit = 64 * 1024 * 1024  // as the Mac node: larger results go up in parts

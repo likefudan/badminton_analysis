@@ -91,7 +91,15 @@ struct PlayersBox: View {
         defer { saving = false }
         do {
             try await APIClient.shared.data("/videos/\(video.id)/players", method: "PUT", json: body)
-            note = "已保存。卡片图片上的名字没有变，想换的话点「处理」里的「重跑后处理」。"
+            if video.source == "device" && DeviceRefinish.shared.has(video.id) {
+                note = "已保存，这台手机正在用新名字重画卡片。"
+                await store.refresh()
+                if let v = store.videos.first(where: { $0.id == video.id }) { await DeviceRefinish.shared.run(v, why: "球员名字改了") }
+                note = DeviceRefinish.shared.status[video.id]
+            } else {
+                note = video.source == "device" ? "已保存。卡片上的名字要在分析这段录像的手机上「重跑后处理」才会变。"
+                    : "已保存。卡片图片上的名字没有变，想换的话点「处理」里的「重跑后处理」。"
+            }
             await store.refresh()
         } catch {
             note = "保存失败：" + error.localizedDescription

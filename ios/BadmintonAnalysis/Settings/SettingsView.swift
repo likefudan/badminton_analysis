@@ -6,6 +6,7 @@ struct SettingsView: View {
     @AppStorage("uploadOnCellular") private var cellular = true
     @State private var showBench = false
     @AppStorage("uiStyle") private var style = "court"
+    @AppStorage("makeLabelPack") private var labelPack = true
 
     #if DEBUG
     static let isDebugBuild = true
@@ -30,6 +31,11 @@ struct SettingsView: View {
                     } header: { Text("上传") } footer: {
                         Text("4K60 原片每分钟约 600 MB。关掉后只在 Wi‑Fi 下传（下次打开 App 起生效）。")
                     }
+                }
+                Section {
+                    Toggle("分析时做击球类型标注材料", isOn: $labelPack)
+                } header: { Text("手机分析") } footer: {
+                    Text("每一拍切一段小视频传到网站，可以在网页上标每一拍是什么球，用来训练类型模型。10 分钟的录像多花几分钟、多传约 100 MB。")
                 }
                 Section("关于") {
                     Link("网页版 ba.llmat.dev", destination: APIClient.site)
