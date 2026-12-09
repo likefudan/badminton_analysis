@@ -5,13 +5,15 @@ import Foundation
 ///
 ///     xcrun simctl launch --console-pty booted dev.llmat.badmintonanalysis \
 ///         -selfTestVideo /path/IMG_1234.MOV [-selfTestSingles] [-selfTestStopAfter 60] [-selfTestFresh]
-///         [-selfTestManualCourt] [-selfTestCourtPoints "near_left_corner=100,900;..."]
+///         [-selfTestManualCourt] [-selfTestCourtPoints "near_left_corner=100,900;..."] [-selfTestRefinish]
 ///
 /// runs DeviceAnalysis on the file into Documents/selftest/<name>/ (results/ holds the result files,
 /// named like the Mac's) and prints "SELFTEST …" lines. With -selfTestStopAfter N it stops after N seconds,
 /// like iOS ending the background time: launching again without it goes on from the checkpoint.
 /// -selfTestManualCourt treats every automatic fit as unsure (the calibration-by-hand path); the
 /// markers are then taken from -selfTestCourtPoints, or else from the near miss's guess, as if placed by hand.
+/// -selfTestRefinish then runs the post-processing again (DeviceAnalysis.refinish, no video) with player 1
+/// named 甲 and checks that the new movement.json carries the name.
 /// Nothing is uploaded and no login is needed. The models: those installed already, or with
 /// `-modelsDir <folder>` (scripts/publish_app_models.py --out <folder>) installed from that folder first.
 enum SelfTest {
@@ -55,6 +57,15 @@ enum SelfTest {
                 }
                 print("SELFTEST DONE \(String(format: "%.1f", Date().timeIntervalSince(t0))) s, \(files.count) files in \(a.resultsDir.path)")
                 for f in files { print("SELFTEST file \(f.lastPathComponent)") }
+                if args.contains("-selfTestRefinish") {
+                    let t1 = Date()
+                    let r = DeviceAnalysis(dir: dir, video: video, filename: video.lastPathComponent, singles: singles)
+                    r.names = [1: "甲"]
+                    let again = try await r.refinish(progress: report)
+                    let movement = again.first { $0.lastPathComponent.hasSuffix(".movement.json") }
+                    let named = movement.flatMap { try? String(contentsOf: $0, encoding: .utf8) }?.contains("甲") ?? false
+                    print("SELFTEST REFINISH \(String(format: "%.1f", Date().timeIntervalSince(t1))) s, \(again.count) files, movement.json \(named ? "has" : "LACKS") 甲")
+                }
             } catch is CancellationError {
                 print("SELFTEST STOPPED at stage \(a.checkpoint.stage.rawValue), decoded \(a.checkpoint.decoded), shuttle frames \(a.checkpoint.merged)")
             } catch {
