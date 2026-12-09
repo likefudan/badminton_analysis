@@ -1,5 +1,5 @@
 // iPhone App 的 AI 报告（POST /app/review）用的系统提示和追问模板。
-// 和 ios/AnalysisKit/Sources/AnalysisKit/Review.swift 的 systemPrompt / askRequest 一字不差（test/app-review.test.mjs 会核对；
+// 和 ios/AnalysisKit/Sources/AnalysisKit/Review.swift 的 systemPrompt / askRequest 一字不差（test/models.test.mjs 会核对；
 // 源头是 Python 的 badminton/review.py）。放在服务器上，App 只交统计摘要和问题，这个接口就不能被当成随便问的模型用。
 
 export const APP_REVIEW_SYSTEM = `你是一位羽毛球教练，帮业余球友复盘比赛。你看不到视频，手里只有程序从视频里算出来的数字（跑动、速度、站位、回合时间）。请只根据这些数字写点评，用简体中文，语气像球友之间说话，直接、具体。
