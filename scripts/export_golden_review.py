@@ -2,10 +2,11 @@
 
     python scripts/export_golden_review.py fixtures ios/AnalysisKit/Tests/AnalysisKitTests/Fixtures/review.json
     python scripts/export_golden_review.py real <stem>.movement.json <court.json> <shuttle.csv> <fps> out.json \
-        [--positioning <stem>.positioning.json] [--points <stem>.points.json]
+        [--positioning <stem>.positioning.json] [--points <stem>.points.json] [--technique <stem>.technique.json]
 
 `fixtures`: the synthetic doubles match of synthetic.json (movement, positioning, calibration) with the
-shuttle rows and points of shuttle_match.json, with and without calibration / shuttle / points.
+shuttle rows and points of shuttle_match.json, with and without calibration / shuttle / points, and with
+the technique.json of technique.json's matches (逐拍分析).
 Each case holds the inputs (court.json text, shuttle rows, the JSON files) and what review.py makes:
 review.summary.json (json.dumps indent=1) and review.request.json.
 """
@@ -20,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from badminton import points as PT  # noqa: E402
 from badminton import review as rv  # noqa: E402
+from badminton import technique as TQ  # noqa: E402
 from badminton.court import CourtCalibration  # noqa: E402
 
 FIX = Path(__file__).resolve().parents[1] / "ios/AnalysisKit/Tests/AnalysisKitTests/Fixtures"
@@ -32,7 +34,7 @@ def court_text(calib_dict: dict) -> str:
     return json.dumps(d)
 
 
-def case(name, movement, source, court_json=None, rows=None, fps=None, positioning=None, points=None):
+def case(name, movement, source, court_json=None, rows=None, fps=None, positioning=None, points=None, technique=None):
     calib = None
     if court_json:
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
@@ -45,9 +47,11 @@ def case(name, movement, source, court_json=None, rows=None, fps=None, positioni
         shuttle = rv.shuttle_stats(f.name, fps, movement.get("rallies", []))
     digest = PT.digest(points) if points else None
     extras = {"positioning": positioning} if positioning else {}
-    summary = rv.build_summary(movement, source=source, extras=extras, calib=calib, shuttle=shuttle, points=digest)
+    tq = TQ.digest(technique) if technique else None
+    summary = rv.build_summary(movement, source=source, extras=extras, calib=calib, shuttle=shuttle, points=digest,
+                               technique=tq)
     return {"name": name, "source": source, "movement": movement, "court_json": court_json, "rows": rows, "fps": fps,
-            "positioning": positioning, "points": points,
+            "positioning": positioning, "points": points, "technique": technique,
             "summary": json.dumps(summary, ensure_ascii=False, indent=1),
             "request": json.dumps(rv.request_json(summary), ensure_ascii=False, indent=1)}
 
@@ -64,6 +68,13 @@ def main() -> int:
                  case("calib", mv, "IMG_0001", court_json=court, positioning=pos),
                  case("full", mv, "IMG_0002_sdr", court_json=court, rows=rows, fps=float(match["fps"]), positioning=pos,
                       points=match["points"])]
+        tech = FIX / "technique.json"  # export_golden_technique.py fixtures, run before this
+        if tech.exists():
+            for m in json.loads(tech.read_text())["matches"]:
+                if m["name"] in ("lots", "lots_no_reference"):
+                    cases.append(case("technique_" + m["name"], mv, "IMG_0003", court_json=court, rows=rows,
+                                      fps=float(match["fps"]), positioning=pos, points=match["points"],
+                                      technique=json.loads(m["technique"])))
         Path(sys.argv[2]).write_text(json.dumps({"cases": cases}, ensure_ascii=False))
     else:
         mv_path, court_path, csv_path, fps, out = sys.argv[2:7]
@@ -74,8 +85,10 @@ def main() -> int:
             rows = [[int(r["Frame"]), int(r["Visibility"]), int(r["X"]), int(r["Y"])] for r in csv.DictReader(f)]
         pos = json.loads(Path(opts["--positioning"]).read_text()) if "--positioning" in opts else None
         pts = json.loads(Path(opts["--points"]).read_text()) if "--points" in opts else None
+        tq = json.loads(Path(opts["--technique"]).read_text()) if "--technique" in opts else None
         c = case(Path(mv_path).name, json.loads(Path(mv_path).read_text()), rv.stem_of(Path(mv_path)),
-                 court_json=Path(court_path).read_text(), rows=rows, fps=float(fps), positioning=pos, points=pts)
+                 court_json=Path(court_path).read_text(), rows=rows, fps=float(fps), positioning=pos, points=pts,
+                 technique=tq)
         Path(out).write_text(json.dumps({"cases": [c]}, ensure_ascii=False))
     return 0
 
