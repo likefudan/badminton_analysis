@@ -205,6 +205,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = U7KRQHKSH9;
 				ENABLE_PREVIEWS = YES;
+				EXCLUDED_SOURCE_FILE_NAMES = "$(SRCROOT)/BadmintonAnalysis/Models/*";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "BadmintonAnalysis-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Badminton Analysis";
@@ -240,6 +241,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = U7KRQHKSH9;
 				ENABLE_PREVIEWS = YES;
+				EXCLUDED_SOURCE_FILE_NAMES = "$(SRCROOT)/BadmintonAnalysis/Models/*";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "BadmintonAnalysis-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Badminton Analysis";
