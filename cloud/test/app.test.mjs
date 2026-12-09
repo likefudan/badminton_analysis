@@ -246,6 +246,15 @@ test("App 登录：Apple 和 Google 验签、令牌、等批准、删除账号�
   assert.equal(mine.uploader, relay);
   assert.equal((await ming.put(`/videos/${mine.id}/results/review.summary.json`, summary)).status, 200);
   assert.equal((await ming.send("POST", `/videos/${mine.id}/device-status`, { status: "done" })).status, 200);
+  // 手机上重跑后处理：读回合胜负标注、记下同步到哪一次；网页的「重跑后处理」指到手机
+  const { changedAt } = await (await ming.send("PUT", `/videos/${mine.id}/rally-labels`, { items: [{ frame: 90, winner: "near" }] })).json();
+  const labels = await (await ming.get(`/videos/${mine.id}/rally-labels`)).json();
+  assert.deepEqual([labels.changedAt, labels.labels["90"].winner], [changedAt, "near"]);
+  assert.equal((await ming.send("POST", `/videos/${mine.id}/rally-labels/synced`, { changedAt })).status, 200);
+  assert.equal((await (await ming.get(`/videos/${mine.id}`)).json()).rallyLabels.syncedAt, changedAt);
+  r = await ming.send("POST", `/videos/${mine.id}/job/retry`, { only: "cards" });
+  assert.equal(r.status, 409);
+  assert.match((await r.json()).error, /在手机上重跑后处理/);
   // 但不能往超级管理员的录像里传结果
   assert.equal((await ming.put(`/videos/${dv.id}/results/x.json`, "{}")).status, 403);
 

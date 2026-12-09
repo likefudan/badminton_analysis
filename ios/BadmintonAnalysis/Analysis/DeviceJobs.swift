@@ -396,8 +396,10 @@ final class DeviceJobs: ObservableObject {
             $0.detail = "\(files.count) 个结果文件已上传"
             $0.note = nil
         }
-        // the copy of the recording and the working files are big: keep only the results
+        // the copy of the recording and the working files are big: keep only the results, and what
+        // 「重跑后处理」 on this phone needs (the per-frame logs, tens of MB; DeviceRefinish)
         let d = dir(job)
+        DeviceRefinish.shared.keep(from: d, videoId: vid, filename: job.filename, title: job.displayTitle, singles: job.singles)
         for name in [job.source, "people.log", "shuttle.log", "background.rgb"] { try? fm.removeItem(at: d.appendingPathComponent(name)) }
         UploadManager.shared.notify(title: "手机分析完成", body: "\(job.displayTitle) 的分析结果出来了")
         runningId = nil

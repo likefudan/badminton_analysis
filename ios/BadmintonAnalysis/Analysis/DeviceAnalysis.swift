@@ -35,6 +35,10 @@ final class DeviceAnalysis {
     let stem: String
     let filename: String
     let singles: Bool
+    /// player id -> name (the result page's names), for the cards and statistics
+    var names: [Int: String] = [:]
+    /// rally winners set by hand on the result page (points.apply_labels)
+    var rallyLabels: [(frame: Int, winner: String)] = []
     private let lock = NSLock()
     private var stopFlag = false
     private var cp: Checkpoint
@@ -45,6 +49,9 @@ final class DeviceAnalysis {
     private var backgroundURL: URL { dir.appendingPathComponent("background.rgb") }
     private var peopleURL: URL { dir.appendingPathComponent("people.log") }
     private var shuttleURL: URL { dir.appendingPathComponent("shuttle.log") }
+    private var metaURL: URL { dir.appendingPathComponent("frames.json") }
+    /// What `refinish` needs besides the logs and the court (DeviceJobs keeps these after the upload).
+    static let refinishInputs = ["checkpoint.json", "people.log", "shuttle.log", "frames.json"]
 
     init(dir: URL, video: URL, filename: String, singles: Bool) {
         self.dir = dir
@@ -64,6 +71,20 @@ final class DeviceAnalysis {
     private func save() { try? cp.save(cpURL) }
 
     /// Runs (or goes on with) the analysis; returns the result files to upload.
+    /// 「重跑后处理」 on the phone, without the video: tracking, cards, hits, stroke types, points, technique
+    /// and the AI report's inputs again from people.log / shuttle.log, with `names` and `rallyLabels`
+    /// (like the Mac's `analyze --no-cut` + rally-label sync). Pictures from the video are not redone.
+    /// Returns the result files (in resultsDir).
+    func refinish(progress: @escaping (Progress) -> Void) async throws -> [URL] {
+        guard let courtJSON = try? Data(contentsOf: courtURL), let calib = try? CourtCalibration.load(json: courtJSON) else {
+            throw AnalysisError("这台手机上没有这段录像的球场标定")
+        }
+        guard cp.totalFrames != nil, FileManager.default.fileExists(atPath: metaURL.path) else {
+            throw AnalysisError("这台手机上没有这段录像的逐帧结果")
+        }
+        return try await finish(calib: calib, courtJSON: courtJSON, state: nil, progress: progress)
+    }
+
     func run(progress: @escaping (Progress) -> Void) async throws -> [URL] {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         cp.runs += 1
@@ -390,9 +411,14 @@ final class DeviceAnalysis {
         var st = given
         if st == nil {  // a new run: read the logs back
             progress(Progress(step: .people, fraction: 0, detail: "读回上次的结果"))
-            let probe = try await FrameReader(url: video)
-            let fps = probe.fps > 0 ? probe.fps : 30, size = (probe.width, probe.height)
-            probe.cancel()
+            let fps: Double, size: (Int, Int)
+            if let m = FrameMeta.load(metaURL) {
+                (fps, size) = (m.fps, (m.width, m.height))
+            } else {
+                let probe = try await FrameReader(url: video)
+                (fps, size) = (probe.fps > 0 ? probe.fps : 30, (probe.width, probe.height))
+                probe.cancel()
+            }
             let people = try newPeople(calib: calib, fps: fps, size: size)
             var pr = LogReader(url: peopleURL, length: cp.peopleBytes)
             _ = PeopleLog.replay(&pr, into: people)
@@ -402,6 +428,8 @@ final class DeviceAnalysis {
         }
         guard let st else { throw AnalysisError("没有逐帧分析的结果") }
         guard st.people.skeleton.count > 0 else { throw AnalysisError("录像里没有找到球员") }
+        try? FrameMeta(fps: st.fps, width: st.size.0, height: st.size.1, frames: st.frames).save(metaURL)
+        let hasVideo = FileManager.default.fileExists(atPath: video.path)
         let fm = FileManager.default
         try? fm.removeItem(at: resultsDir)
         try fm.createDirectory(at: resultsDir, withIntermediateDirectories: true)
@@ -410,7 +438,7 @@ final class DeviceAnalysis {
 
         // people: tracking, movement, positioning, cards
         progress(Progress(step: .people, fraction: 0.1, detail: "跟踪球员、算跑动和站位"))
-        let result = st.people.finish(names: [:])
+        let result = st.people.finish(names: names)
         files.merge(PeopleAnalysis.files(result, stem: stem, video: filename, court: "\(stem).court.json")) { a, _ in a }
         progress(Progress(step: .people, fraction: 0.6, detail: "画跑动和站位卡片"))
         for (name, png) in Cards.render(result, stem: stem) { files[name] = png }
@@ -459,7 +487,7 @@ final class DeviceAnalysis {
             progress(Progress(step: .points, fraction: 0.3, detail: "判断每个回合谁得分"))
             let tracking = PlayerTracker.track(data, calib: calib, playersPerSide: perSide)
             let pts = Points.run(strokes: doc["strokes"]?.array ?? [], fps: fps, shuttle: shuttle, data: data, tracking: tracking,
-                                 court: calib, playersPerSide: perSide, video: filename)
+                                 court: calib, playersPerSide: perSide, labels: rallyLabels, video: filename)
             files["\(stem).points.json"] = Data(pts.serialized(indent: 1).utf8)
             pointsDoc = pts
             // 逐拍分析 (`badminton technique`): the near-court player's strokes against the pro reference
@@ -490,7 +518,7 @@ final class DeviceAnalysis {
         // pictures: cover (list), frame (the web's analysis-region editor), court, numbered players
         progress(Progress(step: .pictures, fraction: 0.2, detail: "封面和球员编号图"))
         let duration = Double(n) / fps
-        if let img = try? await Self.frameImage(video, at: duration * 0.1) {
+        if hasVideo, let img = try? await Self.frameImage(video, at: duration * 0.1) {
             if let j = jpeg(img, width: 640) { files["cover.jpg"] = j }
             if let j = jpeg(img, width: 1280) { files["frame.jpg"] = j }
         }
@@ -498,7 +526,7 @@ final class DeviceAnalysis {
            let img = CGImageSourceCreateImageAtIndex(src, 0, nil), let j = jpeg(img, width: 1280) {
             files["court.jpg"] = j
         }
-        if let pic = try? await playersPicture(result.tracking, data: data, fps: fps), let j = jpeg(pic, width: 1280) {
+        if hasVideo, let pic = try? await playersPicture(result.tracking, data: data, fps: fps), let j = jpeg(pic, width: 1280) {
             files["players.jpg"] = j
         }
 
@@ -518,7 +546,7 @@ final class DeviceAnalysis {
         }
         // the pictures and slow-motion clips of the strokes with a note (stroke_shots.py): one more pass over the video
         let noted = StrokeShots.picked(techniqueStrokes).count
-        if noted > 0 {
+        if noted > 0 && hasVideo {
             progress(Progress(step: .shots, fraction: 0, detail: "从视频里截出有提示的 \(noted) 拍"))
             let shots = try await StrokeShots.make(video: video, strokes: techniqueStrokes, fps: fps, nFrames: n, dir: resultsDir, stem: stem,
                                                    stop: { self.stopped }) { f in
@@ -603,6 +631,16 @@ enum DeviceStep: String, CaseIterable, Codable {
         case .upload: return "上传结果"
         }
     }
+}
+
+/// The frames' rate and size, kept for `refinish` (which has no video to ask).
+struct FrameMeta: Codable {
+    var fps: Double
+    var width: Int
+    var height: Int
+    var frames: Int
+    static func load(_ url: URL) -> FrameMeta? { (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(FrameMeta.self, from: $0) } }
+    func save(_ url: URL) throws { try JSONEncoder().encode(self).write(to: url) }
 }
 
 /// Calls `body` with the frame's pixels (BGRA), locked for reading.

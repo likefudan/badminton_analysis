@@ -103,6 +103,13 @@ struct AIUsage: Codable, Equatable {
     var createdAt: String?
 }
 
+/// Rally winners set by hand: how many, when they last changed, up to when the results follow them.
+struct RallyLabelsInfo: Codable, Equatable {
+    var count: Int?
+    var changedAt: String?
+    var syncedAt: String?
+}
+
 struct Video: Codable, Identifiable, Equatable {
     var id: String
     var title: String?
@@ -122,6 +129,7 @@ struct Video: Codable, Identifiable, Equatable {
     var results: [ResultFile]
     var playerNames: [String: String]?
     var playerNamesWas: [String: [String]]?
+    var rallyLabels: RallyLabelsInfo?
     var ai: [AIUsage]?
     var originalDeleted: Bool?
 

@@ -506,6 +506,12 @@ test("回合谁赢：存、改回程序的判断、节点同步", async () => {
   assert.equal(sync.video.id, v.id);
   await post(`/videos/${v.id}/rally-labels/synced`, { changedAt });
   assert.equal((await (await post("/node/claim", { node: "mac", tasks })).json()).video, null);
+  // 手机分析的录像：回合胜负由分析它的手机重算，Mac 不领
+  const dv = await (await post("/videos", { source: "device", filename: "phone.mov" })).json();
+  await call(`/videos/${dv.id}/rally-labels`, { method: "PUT", headers: json, body: JSON.stringify({ items: [{ frame: 5, winner: "far" }] }) });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal((await (await post("/node/claim", { node: "mac", tasks })).json()).video, null);
+  assert.equal((await call(`/videos/${dv.id}`, { method: "DELETE" })).status, 200);
   assert.equal((await call(`/videos/${v.id}`, { method: "DELETE" })).status, 200);
 });
 
