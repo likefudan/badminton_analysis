@@ -7,7 +7,8 @@ struct NativeVideoListView: View {
     @EnvironmentObject var store: VideoStore
     @EnvironmentObject var uploads: UploadManager
     @State private var filter = "all"
-    @State private var showUpload = false
+    @State private var showUpload = DemoData.arg("-demoSheet") == "upload"
+    @State private var path: [String] = DemoData.arg("-demoOpen").map { [$0] } ?? []
 
     private var me: Me? { app.me }
 
@@ -24,7 +25,7 @@ struct NativeVideoListView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 AnalysisJobsSection()
                 if !uploads.items.isEmpty {

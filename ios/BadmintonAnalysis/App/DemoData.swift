@@ -17,6 +17,15 @@ enum DemoData {
     static let dir: URL? = nil
     #endif
 
+    /// 截图用：`-demoOpen <录像 id>` 直接打开结果页，`-demoTab <overview|strokes|cards|review|videos|process>` 选标签，
+    /// `-demoRoot settings` 打开「设置」，`-demoSheet upload` 打开「分析录像」。
+    static func arg(_ name: String) -> String? {
+        guard dir != nil else { return nil }
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: name), i + 1 < args.count else { return nil }
+        return args[i + 1]
+    }
+
     static func resultFile(_ videoId: String, _ name: String) -> URL? {
         dir?.appendingPathComponent("videos").appendingPathComponent(videoId).appendingPathComponent(name)
     }

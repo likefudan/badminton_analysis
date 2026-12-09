@@ -6,6 +6,7 @@ struct RootView: View {
     @EnvironmentObject var uploads: UploadManager
     @EnvironmentObject var jobs: DeviceJobs
     @Environment(\.scenePhase) private var phase
+    @State private var rootTab = DemoData.arg("-demoRoot") ?? "videos"
 
     var body: some View {
         Group {
@@ -38,9 +39,9 @@ struct RootView: View {
     }
 
     private var main: some View {
-        TabView {
-            VideoListView().tabItem { Label("录像", systemImage: "video") }
-            SettingsView().tabItem { Label("设置", systemImage: "gearshape") }
+        TabView(selection: $rootTab) {
+            VideoListView().tabItem { Label("录像", systemImage: "video") }.tag("videos")
+            SettingsView().tabItem { Label("设置", systemImage: "gearshape") }.tag("settings")
         }
     }
 }

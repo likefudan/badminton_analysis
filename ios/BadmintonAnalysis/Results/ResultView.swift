@@ -69,6 +69,7 @@ struct ResultView: View {
                 chosen = true
                 // Still processing or failed: show 处理 first; results ready: show the overview.
                 model.tab = (v.isDone || !edit) ? .overview : .process
+                if let t = DemoData.arg("-demoTab").flatMap(ResultModel.Tab.init(rawValue:)) { model.tab = t }
             }
             await model.load(v, canEdit: edit)
         }
