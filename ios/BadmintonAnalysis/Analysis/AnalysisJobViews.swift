@@ -7,6 +7,7 @@ struct AnalysisJobRow: View {
     let job: DeviceJobs.Job
     @State private var confirmMac = false
     @State private var confirmRemove = false
+    @State private var placingCourt = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -31,7 +32,11 @@ struct AnalysisJobRow: View {
             HStack(spacing: 8) {
                 Spacer()
                 if job.state == .running { Button("暂停") { jobs.pause(job.id) }.buttonStyle(.bordered) }
-                if job.state == .paused || job.state == .failed { Button(job.state == .failed ? "重试" : "继续") { jobs.resume(job.id) }.buttonStyle(.bordered) }
+                if job.needsCourt == true {
+                    Button("手动标定") { placingCourt = true }.buttonStyle(.borderedProminent)
+                } else if job.state == .paused || job.state == .failed {
+                    Button(job.state == .failed ? "重试" : "继续") { jobs.resume(job.id) }.buttonStyle(.bordered)
+                }
                 if job.state != .done && job.state != .uploading && app.me?.canUpload == true {
                     Button("交给 Mac") { confirmMac = true }.buttonStyle(.bordered)
                 }
@@ -43,6 +48,9 @@ struct AnalysisJobRow: View {
                 }
             }
             .controlSize(.small)
+        }
+        .sheet(isPresented: $placingCourt) {
+            ManualCourtView(dir: jobs.dir(job), stem: (job.filename as NSString).deletingPathExtension) { jobs.courtPlaced(job.id) }
         }
         .confirmationDialog("改成交给 Mac 分析？", isPresented: $confirmMac, titleVisibility: .visible) {
             Button("上传原片给 Mac") { Task { await jobs.sendToMac(job.id) } }

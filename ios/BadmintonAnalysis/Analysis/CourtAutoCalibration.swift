@@ -14,6 +14,8 @@ import Foundation
 final class CourtAutoCalibration {
     static let fractions = [0.5, 0.25, 0.75, 0.1, 0.9]
     static let goodConfidence = 85
+    /// SelfTest -selfTestManualCourt: treat every fit as unsure, to exercise the calibration by hand.
+    static var forceManual = false
 
     struct Attempt {
         var timeS: Double
@@ -49,6 +51,9 @@ final class CourtAutoCalibration {
         var attempts: [Attempt] = []
         var best: (pct: Int, res: AutoCalibration, t: Double, first: ByteImage)?
         var lastError = ""
+        // for placing the points by hand when nothing passes: the median picture (players walked
+        // away) of the most promising moment, and the court it nearly found there
+        var forHand: (pct: Int, median: ByteImage, guess: CourtCalibration?, t: Double)?
         for (n, t) in times.enumerated() {
             if cancelled { throw CancellationError() }
             let note = best.map { "；目前最好 \($0.pct)%" } ?? ""
@@ -58,12 +63,16 @@ final class CourtAutoCalibration {
             let wanted = (0..<5).map { idx + Int((Double($0) * 0.5 * fps).rounded(.toNearestOrEven)) }.filter { $0 <= last }
             let images = try await readFrames(wanted, fps: fps)
             if images.isEmpty { lastError = "读不到第 \(fmt(t)) 秒的画面"; continue }
-            let outcome: Swift.Result<AutoCalibration, Error> = await Task.detached(priority: .userInitiated) {
+            let (outcome, med): (Swift.Result<AutoCalibration, Error>, ByteImage) = await Task.detached(priority: .userInitiated) {
                 let med = AutoCalImage.medianFrame(images)
-                return Swift.Result { try AutoCal.calibrate(med) }
+                return (Swift.Result { try AutoCal.calibrate(med) }, med)
             }.value
             let secs = Date().timeIntervalSince(t0)
-            switch outcome {
+            var result = outcome
+            if Self.forceManual, case .success(let res) = outcome {
+                result = .failure(AutoCalibrationError("（测试）当作没把握", result: res))
+            }
+            switch result {
             case .success(let res):
                 let pct = Int((res.confidence * 100).rounded(.toNearestOrEven))
                 attempts.append(Attempt(timeS: t, confidencePct: pct,
@@ -74,12 +83,19 @@ final class CourtAutoCalibration {
                 if pct >= Self.goodConfidence { break }
             case .failure(let e):
                 lastError = "自动标定失败：\(e)"
+                let near = (e as? AutoCalibrationError)?.result
+                let pct = near.map { Int(($0.confidence * 100).rounded(.toNearestOrEven)) } ?? -1
+                if forHand == nil || pct > forHand!.pct { forHand = (pct, med, near?.calib, t) }
                 attempts.append(Attempt(timeS: t, confidencePct: nil, message: lastError, seconds: secs))
             }
             if let b = best, b.pct >= Self.goodConfidence { break }
         }
         guard let best else {
-            throw AnalysisError("自动标定球场失败（试了录像里的 \(times.count) 个时刻）。\(lastError)\n请确认整片球场（四条边线和两条底线）都在画面里，或者用 Mac 上的 court.json。")
+            if let h = forHand {
+                throw ManualCourtNeeded(message: "自动标定球场失败（试了录像里的 \(times.count) 个时刻）。\(lastError)",
+                                        frame: h.median, guess: h.guess, timeS: h.t)
+            }
+            throw AnalysisError("自动标定球场失败（试了录像里的 \(times.count) 个时刻）。\(lastError)\n请确认整片球场（四条边线和两条底线）都在画面里。")
         }
         let json = Data(best.res.calib.jsonValue().serialized(indent: 2).utf8)
         return Result(calibration: best.res, courtJSON: json, timeS: best.t, confidencePct: best.pct, attempts: attempts,
@@ -131,6 +147,16 @@ final class CourtAutoCalibration {
         ctx.strokePath()
         return ctx.makeImage()
     }
+}
+
+/// Automatic calibration found no court: the person places the markers by hand (ManualCourtView)
+/// on this picture, starting from `guess` when there is one.
+struct ManualCourtNeeded: Error, LocalizedError {
+    var message: String
+    var frame: ByteImage
+    var guess: CourtCalibration?
+    var timeS: Double
+    var errorDescription: String? { message }
 }
 
 private func fmt(_ t: Double) -> String { t == t.rounded() ? String(Int(t)) : String(format: "%.1f", t) }

@@ -164,11 +164,20 @@ final class DeviceAnalysis {
     // MARK: 1. court
 
     private func calibrate(_ progress: @escaping (Progress) -> Void) async throws {
-        if FileManager.default.fileExists(atPath: courtURL.path) { return }
+        if FileManager.default.fileExists(atPath: courtURL.path) {
+            if cp.calibration == nil { cp.calibration = ManualCourt.note(dir: dir) }  // placed by hand
+            return
+        }
         let cal = CourtAutoCalibration(video: video)
         let watcher = Task { while !Task.isCancelled { if stopped { cal.cancel() }; try? await Task.sleep(for: .milliseconds(300)) } }
         defer { watcher.cancel() }
-        let res = try await cal.run { text, f in progress(Progress(step: .calibrate, fraction: f, detail: text)) }
+        let res: CourtAutoCalibration.Result
+        do {
+            res = try await cal.run { text, f in progress(Progress(step: .calibrate, fraction: f, detail: text)) }
+        } catch let need as ManualCourtNeeded {
+            try ManualCourt.prepare(dir: dir, need)  // the picture and the near miss for ManualCourtView
+            throw need
+        }
         if let img = res.preview, let png = pngData(img) { try png.write(to: courtPNG) }
         try res.courtJSON.write(to: courtURL)
         cp.calibration = res.summary

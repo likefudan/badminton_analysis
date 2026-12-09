@@ -47,6 +47,7 @@ final class DeviceJobs: ObservableObject {
         var started: Date?
         var finished: Date?
         var uploaded: [String] = []
+        var needsCourt: Bool?       // automatic calibration found no court: waits for ManualCourtView
 
         var active: Bool { state == .queued || state == .running || state == .paused || state == .uploading }
         var displayTitle: String { title.isEmpty ? filename : title }
@@ -148,7 +149,7 @@ final class DeviceJobs: ObservableObject {
     /// Starts the next job when nothing runs. Jobs run one at a time, in the order they were added.
     func pump() {
         guard runningId == nil, APIClient.shared.token != nil else { return }
-        guard let job = items.sorted(by: { $0.order < $1.order }).first(where: { $0.state == .queued || $0.state == .paused || $0.state == .uploading }) else {
+        guard let job = items.sorted(by: { $0.order < $1.order }).first(where: { ($0.state == .queued || $0.state == .paused || $0.state == .uploading) && $0.needsCourt != true }) else {
             finishBackground(success: true)
             return
         }
@@ -211,6 +212,8 @@ final class DeviceJobs: ObservableObject {
                 await self?.analysed(id, files: files)
             } catch is CancellationError {
                 await self?.stopped(id)
+            } catch let need as ManualCourtNeeded {
+                await self?.courtNeeded(id, need.message)
             } catch {
                 await self?.failed(id, error.localizedDescription)
             }
@@ -263,6 +266,35 @@ final class DeviceJobs: ObservableObject {
         finishBackground(success: false)
         // paused by the user: stays paused; stopped by iOS: goes on when the app is opened again
         if pausedByUser.remove(id) == nil && appActive { pump() }
+    }
+
+    /// The automatic calibration found no court: wait for the person to place it (ManualCourtView);
+    /// the next recording goes on meanwhile.
+    private func courtNeeded(_ id: String, _ message: String) async {
+        analysis = nil
+        runningId = nil
+        UIApplication.shared.isIdleTimerDisabled = false
+        update(id) {
+            $0.state = .paused
+            $0.needsCourt = true
+            $0.note = "自动标定没找到球场，请点「手动标定」，把球场的角点出来。"
+            $0.detail = message
+        }
+        if let job = items.first(where: { $0.id == id }) {
+            UploadManager.shared.notify(title: "需要手动标定球场", body: "\(job.displayTitle)：自动标定没找到球场，打开 App 点「手动标定」")
+            if let vid = job.videoId {
+                _ = try? await api.data("/videos/\(vid)/device-status", method: "POST",
+                                        json: ["status": "processing", "stage": "手机上等手动标定球场"])
+            }
+        }
+        finishBackground(success: false)
+        pump()
+    }
+
+    /// ManualCourtView saved the court: go on with the analysis.
+    func courtPlaced(_ id: String) {
+        update(id) { $0.needsCourt = nil; $0.note = nil; if $0.state == .paused || $0.state == .failed { $0.state = .queued; $0.error = nil } }
+        pump()
     }
 
     private func failed(_ id: String, _ message: String) async {
