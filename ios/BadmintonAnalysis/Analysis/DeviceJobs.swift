@@ -54,8 +54,9 @@ final class DeviceJobs: ObservableObject {
 
         /// Whole job 0…1 (the frame pass is most of the time).
         var overall: Double {
-            let weight: [DeviceStep: Double] = [.calibrate: 0.03, .background: 0.07, .frames: 0.74, .people: 0.02, .shuttle: 0.02,
-                                                .strokes: 0.03, .points: 0.01, .technique: 0.01, .shots: 0.03, .pictures: 0.02, .upload: 0.02]
+            let weight: [DeviceStep: Double] = [.calibrate: 0.03, .background: 0.07, .frames: 0.68, .people: 0.02, .shuttle: 0.02,
+                                                .strokes: 0.03, .points: 0.01, .technique: 0.01, .shots: 0.03, .pictures: 0.02, .video: 0.05,
+                                                .upload: 0.03]
             if state == .done { return 1 }
             var p = 0.0
             for s in DeviceStep.allCases {
@@ -305,12 +306,26 @@ final class DeviceJobs: ObservableObject {
         let stem = (job.filename as NSString).deletingPathExtension
         let results = dir(job).appendingPathComponent("results", isDirectory: true)
         let files = ((try? fm.contentsOfDirectory(at: results, includingPropertiesForKeys: nil)) ?? [])
-            .filter { !$0.lastPathComponent.hasSuffix(".device_timing.txt") }
+            .filter { !$0.lastPathComponent.hasSuffix(".device_timing.txt") && !$0.lastPathComponent.hasPrefix(".") }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
         do {
             for (k, f) in files.enumerated() {
                 var name = webName(f, stem: stem)
                 if job.uploaded.contains(name) { continue }
+                let size = (try? fm.attributesOfItem(atPath: f.path)[.size] as? Int) ?? 0
+                if size > Self.singlePutLimit {  // the rally videos: in parts, never the whole file in memory
+                    let label = "第 \(k + 1)/\(files.count) 个：\(name)"
+                    try await uploadInParts(f, to: "/videos/\(vid)/results/\(name)", size: size) { done in
+                        self.update(id, persist: false) {
+                            $0.fraction = (Double(k) + done) / Double(max(1, files.count))
+                            $0.detail = label + String(format: "（%.0f/%.0f MB）", done * Double(size) / 1e6, Double(size) / 1e6)
+                        }
+                    }
+                    let sent = name
+                    update(id) { $0.uploaded.append(sent) }
+                    job = items.first(where: { $0.id == id }) ?? job
+                    continue
+                }
                 var body = try Data(contentsOf: f)
                 if name.hasSuffix(".png"), let src = CGImageSourceCreateWithData(body as CFData, nil),
                    let img = CGImageSourceCreateImageAtIndex(src, 0, nil), let j = jpeg(img, width: 2400) {
@@ -355,6 +370,39 @@ final class DeviceJobs: ObservableObject {
         UploadManager.shared.notify(title: "手机分析完成", body: "\(job.displayTitle) 的分析结果出来了")
         runningId = nil
         pump()
+    }
+
+    static let singlePutLimit = 64 * 1024 * 1024  // as the Mac node: larger results go up in parts
+    static let partSize = 16 * 1024 * 1024        // R2: every part but the last the same size, at least 5 MiB
+
+    /// `POST …/multipart` → uploadId, `PUT …/multipart?uploadId=…&part=N` per 16 MiB, `POST …/multipart?uploadId=…`
+    /// with the parts (cloud/README.md). A cut-off upload starts the file again.
+    private func uploadInParts(_ file: URL, to base: String, size: Int, progress: @escaping (Double) -> Void) async throws {
+        let created = try await withRetry { try await self.api.data(base + "/multipart", method: "POST", json: [String: Any]()) }
+        guard let obj = try? JSONSerialization.jsonObject(with: created) as? [String: Any], let uploadId = obj["uploadId"] as? String else {
+            throw APIError(status: 0, message: "分片上传没开始")
+        }
+        let q = uploadId.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? uploadId
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        var parts: [[String: Any]] = []
+        var n = 0
+        while let chunk = try handle.read(upToCount: Self.partSize), !chunk.isEmpty {
+            n += 1
+            var r = api.request("\(base)/multipart?uploadId=\(q)&part=\(n)", method: "PUT")
+            r.httpBody = chunk
+            r.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+            r.timeoutInterval = 300
+            let res = try await withRetry { try await self.api.send(r) }
+            guard let p = try? JSONSerialization.jsonObject(with: res) as? [String: Any], let etag = p["etag"] as? String else {
+                throw APIError(status: 0, message: "第 \(n) 片没传成")
+            }
+            parts.append(["partNumber": n, "etag": etag])
+            progress(min(1, Double(n * Self.partSize) / Double(max(size, 1))))
+        }
+        var done = api.request("\(base)/multipart?uploadId=\(q)", method: "POST", json: ["parts": parts])
+        done.timeoutInterval = 300
+        _ = try await withRetry { try await self.api.send(done) }
     }
 
     private func withRetry<T>(_ body: @escaping () async throws -> T) async throws -> T {

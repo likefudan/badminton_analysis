@@ -92,13 +92,73 @@ final class DeviceAnalysis {
         }
         if cp.stage == .finish || cp.stage == .done {
             let t0 = Date()
-            let files = try await finish(calib: calib, courtJSON: courtJSON, state: state, progress: progress)
+            _ = try await finish(calib: calib, courtJSON: courtJSON, state: state, progress: progress)
             cp.seconds["finish"] = Date().timeIntervalSince(t0)
+            cp.stage = .video
+            save()
+        }
+        if cp.stage == .video {
+            let t0 = Date()
+            try await rallyVideos(progress)
+            cp.seconds["video"] = (cp.seconds["video"] ?? 0) + Date().timeIntervalSince(t0)
             cp.stage = .done
             save()
-            return files
         }
-        return []
+        return ((try? FileManager.default.contentsOfDirectory(at: resultsDir, includingPropertiesForKeys: nil)) ?? [])
+            .filter { !$0.lastPathComponent.hasPrefix(".") }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    // MARK: 5. the rally videos
+
+    /// rallies.mp4 and longest.mp4 (`badminton cut`, RallyVideoWriter). One that is already written is
+    /// kept, so a run cut off in the middle only redoes the video it was on. A video that cannot be
+    /// written does not fail the analysis (as on the Mac): the note goes into device_timing.txt.
+    /// In the background a failure (iOS may refuse the encoder) pauses instead, to try again in the app.
+    private func rallyVideos(_ progress: @escaping (Progress) -> Void) async throws {
+        let movementURL = resultsDir.appendingPathComponent("\(stem).movement.json")
+        guard let d = try? Data(contentsOf: movementURL), let mv = try? JSON.parse(String(decoding: d, as: UTF8.self)) else { return }
+        let rallies = RallyCut.rallies(movement: mv)
+        guard !rallies.isEmpty else { return }
+        let probe = try await FrameReader(url: video)
+        let duration = probe.durationS
+        probe.cancel()
+        var jobs: [(String, String, [RallyCut.Clip])] = [
+            ("rallies", "剪只有回合的精简版", RallyCut.plan(rallies, durationS: duration)),
+        ]
+        if RallyCut.top > 0 {
+            let idx = RallyCut.longest(rallies, top: RallyCut.top)
+            jobs.append(("longest", "剪最长的 \(idx.count) 个回合", RallyCut.plan(idx.map { rallies[$0] }, durationS: duration, numbers: idx.map { $0 + 1 })))
+        }
+        let writer = RallyVideoWriter(video: video, firstPTS: cp.firstPTS ?? 0) { [weak self] in self?.stopped ?? true }
+        let weights = jobs.map { max(1, $0.2.reduce(0) { $0 + $1.durationS }) }
+        let all = weights.reduce(0, +)
+        var before = 0.0
+        var notes: [String] = []
+        for ((name, text, clips), w) in zip(jobs, weights) {
+            defer { before += w }
+            let out = resultsDir.appendingPathComponent("\(stem).\(name).mp4")
+            if FileManager.default.fileExists(atPath: out.path) { continue }
+            let t0 = Date()
+            do {
+                try await writer.write(clips, totalRallies: rallies.count, to: out) { f in
+                    progress(Progress(step: .video, fraction: (before + f * w) / all, detail: text + String(format: " %d%%", Int(f * 100))))
+                }
+                let mb = Double((try? FileManager.default.attributesOfItem(atPath: out.path)[.size] as? Int) ?? 0) / 1e6
+                notes.append(String(format: "%@.mp4：%d 段 %.0f 秒，%.1f MB，用时 %.0f 秒", name, clips.count, w, mb, Date().timeIntervalSince(t0)))
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                if await MainActor.run(body: { UIApplication.shared.applicationState == .background }) {
+                    throw CancellationError()  // goes on when the app is opened again
+                }
+                notes.append("\(name).mp4 没剪成：\(error.localizedDescription)")
+            }
+        }
+        let timing = resultsDir.appendingPathComponent("\(stem).device_timing.txt")
+        if !notes.isEmpty, let old = try? String(contentsOf: timing, encoding: .utf8) {
+            try? (old + "\n" + notes.joined(separator: "\n")).write(to: timing, atomically: true, encoding: .utf8)
+        }
     }
 
     // MARK: 1. court
@@ -516,7 +576,7 @@ final class DeviceAnalysis {
 
 /// The steps the app shows (and sends to the website as the job's progress, like the Mac node's).
 enum DeviceStep: String, CaseIterable, Codable {
-    case calibrate, background, frames, people, shuttle, strokes, points, technique, shots, pictures, upload
+    case calibrate, background, frames, people, shuttle, strokes, points, technique, shots, pictures, video, upload
 
     var label: String {
         switch self {
@@ -530,6 +590,7 @@ enum DeviceStep: String, CaseIterable, Codable {
         case .technique: return "击球动作"
         case .shots: return "逐拍截图"
         case .pictures: return "封面和卡片"
+        case .video: return "剪回合视频"
         case .upload: return "上传结果"
         }
     }
