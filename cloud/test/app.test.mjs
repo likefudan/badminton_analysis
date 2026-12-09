@@ -259,6 +259,13 @@ test("App 登录：Apple 和 Google 验签、令牌、等批准、删除账号�
   assert.deepEqual([redone.options.mode, redone.options.region.keep.length, redone.results.length, redone.job.status], ["doubles", 1, 0, "processing"]);
   assert.equal(redone.rallyLabels.count, 1);
   assert.equal((await boss.send("POST", `/videos/${macVideo.id}/device-redo`, {})).status, 404); // 删掉了；Mac 的录像也不行
+  // 手机分析时切好的击球类型标注材料：传文件、设成 ready；网页上不能再请 Mac 做
+  assert.equal((await ming.put(`/videos/${mine.id}/strokes/files/strokes.state.json`, "{}")).status, 200);
+  assert.equal((await ming.send("POST", `/videos/${mine.id}/strokes/device`, { status: "nope" })).status, 400);
+  r = await ming.send("POST", `/videos/${mine.id}/strokes/device`, { status: "ready", stage: "12 拍，其中 3 拍模型没把握" });
+  assert.equal(r.status, 200);
+  assert.deepEqual([(await r.json()).strokes.status, (await (await ming.get(`/videos/${mine.id}`)).json()).strokes.stage], ["ready", "12 拍，其中 3 拍模型没把握"]);
+  assert.equal((await ming.put(`/videos/${dv.id}/strokes/files/x.json`, "{}")).status, 403);
   r = await ming.send("POST", `/videos/${mine.id}/job/retry`, { only: "cards" });
   assert.equal(r.status, 409);
   assert.match((await r.json()).error, /在手机上重跑后处理/);

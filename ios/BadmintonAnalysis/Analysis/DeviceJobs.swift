@@ -427,6 +427,7 @@ final class DeviceJobs: ObservableObject {
                 r.timeoutInterval = 600
                 _ = try? await api.send(r)
             }
+            await uploadLabelPack(id, vid: vid)
         } catch {
             update(id) { $0.note = "上传没成功（\(error.localizedDescription)），打开 App 会接着传" }
             finishBackground(success: false)
@@ -448,6 +449,41 @@ final class DeviceJobs: ObservableObject {
         UploadManager.shared.notify(title: "手机分析完成", body: "\(job.displayTitle) 的分析结果出来了")
         runningId = nil
         pump()
+    }
+
+    /// The stroke-type labelling material (StrokePack) to /videos/{id}/strokes/files/, then ready on the website.
+    /// Best effort: the results are what counts; a failure is noted on the job and on the website.
+    private func uploadLabelPack(_ id: String, vid: String) async {
+        guard let job = items.first(where: { $0.id == id }) else { return }
+        let pack = dir(job).appendingPathComponent("labelpack", isDirectory: true)
+        let names = ["skeleton.npz", "strokes.json", StrokePack.clipName, StrokePack.stateName]  // state last: the page sees a complete set
+        guard names.allSatisfy({ fm.fileExists(atPath: pack.appendingPathComponent($0).path) }) else { return }
+        do {
+            for name in names {
+                let f = pack.appendingPathComponent(name)
+                let size = (try? fm.attributesOfItem(atPath: f.path)[.size] as? Int) ?? 0
+                update(id, persist: false) { $0.detail = "上传击球标注材料：\(name)（\(size / 1_000_000) MB）" }
+                if size > Self.singlePutLimit {
+                    try await uploadInParts(f, to: "/videos/\(vid)/strokes/files/\(name)", size: size) { _ in }
+                } else {
+                    var r = api.request("/videos/\(vid)/strokes/files/\(name)", method: "PUT")
+                    r.httpBody = try Data(contentsOf: f)
+                    r.setValue(name.hasSuffix(".mp4") ? "video/mp4" : name.hasSuffix(".json") ? "application/json" : "application/octet-stream",
+                               forHTTPHeaderField: "Content-Type")
+                    r.timeoutInterval = 600
+                    _ = try await withRetry { try await self.api.send(r) }
+                }
+            }
+            var stage = ""
+            if let d = try? Data(contentsOf: pack.appendingPathComponent(StrokePack.stateName)),
+               let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let rows = o["strokes"] as? [[String: Any]] {
+                stage = "\(rows.count) 拍，其中 \(rows.filter { ($0["needs_review"] as? Bool) == true }.count) 拍模型没把握"
+            }
+            _ = try await withRetry { try await self.api.data("/videos/\(vid)/strokes/device", method: "POST", json: ["status": "ready", "stage": stage]) }
+            try? fm.removeItem(at: pack)
+        } catch {
+            _ = try? await api.data("/videos/\(vid)/strokes/device", method: "POST", json: ["status": "failed", "error": error.localizedDescription])
+        }
     }
 
     static let singlePutLimit = 64 * 1024 * 1024  // as the Mac node: larger results go up in parts

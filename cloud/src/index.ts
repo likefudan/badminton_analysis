@@ -663,7 +663,7 @@ async function claimJob(req: Request, env: Env): Promise<Response> {
   }
   if (tasks.includes("stroke-labels")) {
     const l = await env.DB.prepare(
-      `SELECT * FROM videos WHERE user_id = ? AND stroke_labels_changed_at IS NOT NULL
+      `SELECT * FROM videos WHERE user_id = ? AND source = 'mac' AND stroke_labels_changed_at IS NOT NULL
          AND (stroke_labels_synced_at IS NULL OR stroke_labels_synced_at < stroke_labels_changed_at) AND stroke_labels_changed_at < ?
        ORDER BY stroke_labels_changed_at LIMIT 1`,
     )
@@ -1340,12 +1340,30 @@ const STROKE_TAGS = ["劈杀", "劈吊", "收吊", "搓球", "直线", "对角"]
 async function requestStrokes(env: Env, id: string): Promise<Response> {
   const v = await getVideo(env, id);
   if (v.status !== "uploaded") throw new HttpError(409, "还没传完");
-  if (v.source === "device") throw new HttpError(409, DEVICE_NO_ORIGINAL);
+  if (v.source === "device") throw new HttpError(409, "这段录像是在手机上分析的：击球类型标注材料是手机分析时顺带做的，重新做要在手机上重新分析");
   if (v.strokes_status === "preparing") throw new HttpError(409, "Mac 正在准备，稍等");
   await env.DB.prepare(
     "UPDATE videos SET strokes_status = 'queued', strokes_stage = '', strokes_error = '', strokes_lease_until = NULL, strokes_updated_at = ? WHERE id = ?",
   )
     .bind(new Date().toISOString(), id)
+    .run();
+  return json(await describe(env, await getVideo(env, id)));
+}
+
+// 手机分析的录像：击球类型标注材料是手机在分析时顺带切好、传上来的（strokes.mp4、strokes.state.json，
+// 以及训练要用的 skeleton.npz、strokes.json），传完用这个把状态设成 ready（失败时 failed）。
+async function deviceStrokes(req: Request, env: Env, id: string): Promise<Response> {
+  const v = await getVideo(env, id);
+  if (v.source !== "device") throw new HttpError(409, "这段录像不是在手机上分析的");
+  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  const status = body?.status;
+  if (status !== "ready" && status !== "failed") throw new HttpError(400, "status 只能是 ready 或 failed");
+  const stage = typeof body?.stage === "string" ? body.stage.slice(0, 200) : "";
+  const error = status === "failed" && typeof body?.error === "string" ? body.error.slice(0, 4000) : "";
+  await env.DB.prepare(
+    "UPDATE videos SET strokes_status = ?, strokes_stage = ?, strokes_error = ?, strokes_lease_until = NULL, strokes_updated_at = ? WHERE id = ?",
+  )
+    .bind(status, stage, error, new Date().toISOString(), id)
     .run();
   return json(await describe(env, await getVideo(env, id)));
 }
@@ -1778,6 +1796,12 @@ async function analystApi(req: Request, env: Env, path: string, who: Who): Promi
   if (v.source === "device") {
     if (rest === "/device-status" && m === "POST") return deviceStatus(req, env, id);
     if (rest === "/device-redo" && m === "POST") return deviceRedo(req, env, id);
+    if (rest === "/strokes/device" && m === "POST") return deviceStrokes(req, env, id);
+    const sf = rest.match(/^\/strokes\/files\/([A-Za-z0-9][A-Za-z0-9._-]{0,119})(\/multipart)?$/);
+    if (sf && m === "PUT" && !sf[2]) return putStrokesFile(req, env, id, sf[1]);
+    if (sf && sf[2] && (m === "POST" || m === "PUT")) {
+      return multipart(req, env, strokesKey(id, sf[1]), strokesType(sf[1]), new URL(req.url), async (size) => json({ name: sf[1], size }));
+    }
     // 手机上重跑后处理：读回合胜负标注，重算完告诉网站同步到哪一次
     if (rest === "/rally-labels" && m === "GET") return getRallyLabels(env, id);
     if (rest === "/rally-labels/synced" && m === "POST") return rallyLabelsSynced(req, env, id);
@@ -1856,6 +1880,8 @@ async function api(req: Request, env: Env, path: string, url: URL): Promise<Resp
   if (match && m === "POST") return deviceStatus(req, env, match[1]);
   match = path.match(/^\/videos\/([0-9a-f-]{36})\/device-redo$/);
   if (match && m === "POST") return deviceRedo(req, env, match[1]);
+  match = path.match(/^\/videos\/([0-9a-f-]{36})\/strokes\/device$/);
+  if (match && m === "POST") return deviceStrokes(req, env, match[1]);
   match = path.match(/^\/videos\/([0-9a-f-]{36})\/original\/release$/);
   if (match && m === "POST") return releaseOriginal(env, match[1]);
   match = path.match(/^\/videos\/([0-9a-f-]{36})\/results\/([A-Za-z0-9][A-Za-z0-9._-]{0,119})$/);
