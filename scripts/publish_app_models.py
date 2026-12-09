@@ -29,6 +29,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -53,7 +54,7 @@ def pick(cache: Path) -> dict[str, Path]:
 
     first(lambda n: n.startswith("yolox_m_") and "det_fp16" in n, "YOLOX-m 检测模型")
     for b in (1, 2, 4):
-        first(lambda n, b=b: n.startswith("rtmpose-m_") and "pose_fp16" in n and n.removesuffix(".mlpackage").endswith(f"_b{b}"),
+        first(lambda n, b=b: n.startswith("rtmpose-m_") and "pose_fp16" in n and re.search(rf"_b{b}(_|$)", n.removesuffix(".mlpackage")),
               f"RTMPose-m（{b} 人一批）")
     tn = sorted((cache / "tracknet-ft-v1").glob("tracknetv3_tracknet_fp16_*.mlpackage")) or sorted(cache.glob("tracknetv3_tracknet_fp16_*.mlpackage"))
     if not tn:
