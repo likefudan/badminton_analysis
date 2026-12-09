@@ -120,7 +120,7 @@ final class ModelStore: ObservableObject {
             let d = try Data(contentsOf: dir.appendingPathComponent("manifest.json"))
             return try JSONDecoder().decode(Manifest.self, from: d)
         }
-        var r = APIClient.shared.request("/models/manifest")
+        var r = APIClient.shared.request("/models/manifest", open: true)
         r.timeoutInterval = 20
         let d = try await APIClient.shared.send(r)
         do { return try JSONDecoder().decode(Manifest.self, from: d) } catch {
@@ -171,7 +171,7 @@ final class ModelStore: ObservableObject {
         for attempt in 0..<6 {
             let have = (try? fm.attributesOfItem(atPath: part.path)[.size] as? Int64) ?? 0
             if have >= f.size { break }
-            var r = APIClient.shared.request("/models/files/\(version)/\(path)")
+            var r = APIClient.shared.request("/models/files/\(version)/\(path)", open: true)
             r.timeoutInterval = 60
             if have > 0 { r.setValue("bytes=\(have)-", forHTTPHeaderField: "Range") }
             do {
@@ -309,7 +309,7 @@ private final class RangeDownload: NSObject, URLSessionDataDelegate, @unchecked 
                     completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 || status == 206 else {
-            failure = APIError(status: status, message: status == 401 ? "登录已过期，请重新登录" : "下载模型失败（\(status)）")
+            failure = APIError(status: status, message: status == 429 ? "下载得太频繁，请过一分钟再试" : "下载模型失败（\(status)）")
             completionHandler(.cancel)
             return
         }

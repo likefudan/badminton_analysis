@@ -204,6 +204,18 @@ Mac 上不放 API key。处理节点只上传 `review.request.json`（`badminton
 
 代码在 `src/app.ts`（登录、删除账号）和 `src/index.ts`（手机分析的录像）。迁移 `0015_app_login.sql`。测试 `test/app.test.mjs`（自己签 token，假的 Apple / Google 公钥服务）。
 
+> 2026-12-09 起 App 是独立的：不登录就能用，录像和结果只在手机里，不上传。App 现在只用下面三样：
+> 不用登录的模型下载（`GET /models/manifest`、`GET /models/files/<版本>/<路径>`，按 IP 限速，见 `src/models.ts`）、
+> 登录和删除账号、以及「App 的 AI 报告」。「手机分析的录像」那些接口（`source: "device"`、`device-status`、`device-redo`）App 已经不用，暂时留着，以后清理。
+
+### App 的 AI 报告（可选，要登录）
+
+`src/index.ts` 的 `appReviewApi`，测试在 `test/models.test.mjs`。等批准的账号也能用，停用的不行；每人每月的次数和网站成员一样（报告 10 次、追问 30 次）。
+
+- `GET /api/v1/app/review` → `{ available, quota: { reports: {used, limit}, asks: {used, limit} } }`（超级管理员 `quota` 是 `null`）。
+- `POST /api/v1/app/review`，body `{ summary, question? }` → `{ text, model, note, quota }`。`summary` 是 App 里 `review.request.json` 的 `user`（统计摘要的文字，里面有用户填的球员名字，最长 12 万字符）；带 `question` 就是追问，只根据摘要回答，不带上一份报告。系统提示和追问模板在服务器上（`src/review-prompt.ts`，和 `ios/AnalysisKit/.../Review.swift` 一字不差，测试会核对），App 交上来的别的字段不看。
+- 摘要和回答都不存。`ai_usage` 里记一行用量（账号、report / ask、模型、token 数、估算价格），`video_id` 固定是 `app`，用来算每月次数和总花费。
+
 ### 登录
 
 两个接口都不用先登录，成功后返回 App 用的令牌，和 `GET /me` 一样的字段：

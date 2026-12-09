@@ -2,7 +2,7 @@ import AuthenticationServices
 import CryptoKit
 import SwiftUI
 
-/// 「通过 Apple 登录」and「用 Google 登录」. New accounts wait for an admin (shown by RootView).
+/// 「通过 Apple 登录」and「用 Google 登录」, shown as a sheet (LoginSheet) when the person wants an AI report.
 struct LoginView: View {
     @EnvironmentObject var app: AppState
     @Environment(\.webAuthenticationSession) private var webAuth
@@ -20,7 +20,7 @@ struct LoginView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 22))
             Text("Badminton Analysis").font(.title.bold())
                 .foregroundStyle(court ? Color.white : Color.primary)
-            Text("看自己打球的跑动、站位、击球和 AI 报告")
+            Text("登录只用来生成 AI 报告。App 只把统计摘要（文字）、球员名字和你的提问发给服务器，录像和结果不出手机。")
                 .font(.subheadline)
                 .foregroundStyle(court ? Color.white.opacity(0.8) : Color.secondary)
                 .multilineTextAlignment(.center)

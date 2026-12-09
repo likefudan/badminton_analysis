@@ -8,7 +8,8 @@ struct APIError: LocalizedError {
     var isUnauthorized: Bool { status == 401 }
 }
 
-/// Talks to https://ba.llmat.dev/api/v1 with the app token (`Authorization: Bearer bas_…`).
+/// Talks to https://ba.llmat.dev/api/v1. Only two things use it: the model download (no account,
+/// `open: true`) and the optional AI report, with the app token (`Authorization: Bearer bas_…`).
 final class APIClient: @unchecked Sendable {
     static let shared = APIClient()
     static let site = URL(string: "https://ba.llmat.dev")!
@@ -37,20 +38,16 @@ final class APIClient: @unchecked Sendable {
         URL(string: APIClient.base.absoluteString + path)!
     }
 
-    func resultURL(_ videoId: String, _ name: String) -> URL {
-        let n = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
-        return url("/videos/\(videoId)/results/\(n)")
-    }
-
     var authHeaders: [String: String] {
         guard let t = token else { return [:] }
         return ["Authorization": "Bearer " + t]
     }
 
-    func request(_ path: String, method: String = "GET", json body: Any? = nil) -> URLRequest {
+    /// `open`: without the account's token (the model download must not say who is asking).
+    func request(_ path: String, method: String = "GET", json body: Any? = nil, open: Bool = false) -> URLRequest {
         var r = URLRequest(url: url(path))
         r.httpMethod = method
-        for (k, v) in authHeaders { r.setValue(v, forHTTPHeaderField: k) }
+        if !open { for (k, v) in authHeaders { r.setValue(v, forHTTPHeaderField: k) } }
         if let body {
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")
             r.httpBody = try? JSONSerialization.data(withJSONObject: body)
@@ -69,13 +66,6 @@ final class APIClient: @unchecked Sendable {
         catch { throw APIError(status: 200, message: "服务器的回答看不懂：\(error.localizedDescription)") }
     }
 
-    /// A result file (JSON, Markdown, picture) of one video.
-    func resultData(_ videoId: String, _ name: String) async throws -> Data {
-        var r = URLRequest(url: resultURL(videoId, name))
-        for (k, v) in authHeaders { r.setValue(v, forHTTPHeaderField: k) }
-        return try await send(r)
-    }
-
     func send(_ r: URLRequest) async throws -> Data {
         let (d, res): (Data, URLResponse)
         do { (d, res) = try await session.data(for: r) }
@@ -83,7 +73,7 @@ final class APIClient: @unchecked Sendable {
         let status = (res as? HTTPURLResponse)?.statusCode ?? 0
         if (200..<300).contains(status) { return d }
         let msg = Self.errorMessage(d, status: status)
-        if status == 401, r.url?.path.contains("/auth/") == false {
+        if status == 401, r.url?.path.contains("/auth/") == false, r.value(forHTTPHeaderField: "Authorization") != nil {
             if let cb = onUnauthorized { await MainActor.run { cb() } }
         }
         throw APIError(status: status, message: msg)

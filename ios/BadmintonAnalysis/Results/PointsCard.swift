@@ -206,15 +206,8 @@ struct PointsCard: View {
     }
 
     private func label(_ frame: Int, _ winner: String?) async {
-        let before = model.rallyLabels
+        // kept on this phone; baked into the statistics when the page closes or before an AI report (DeviceJobs.refinishIfNeeded)
         if let winner { model.rallyLabels[String(frame)] = winner } else { model.rallyLabels[String(frame)] = nil }
-        let item: [String: Any] = winner.map { ["frame": frame, "winner": $0] } ?? ["frame": frame, "delete": true]
-        do {
-            try await APIClient.shared.data("/videos/\(video.id)/rally-labels", method: "PUT", json: ["items": [item]])
-            error = nil
-        } catch {
-            model.rallyLabels = before
-            self.error = "没存上：" + error.localizedDescription
-        }
+        DeviceJobs.shared.setRallyWinner(video.id, frame: frame, winner: winner)
     }
 }
