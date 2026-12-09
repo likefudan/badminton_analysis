@@ -39,9 +39,9 @@ Badminton Analysis 把一段普通的比赛录像变成能看懂的数据。
 • 站位：双打两人的前后、左右站位和常见的空当
 • 逐拍：每一拍是谁打的、什么类型（高远、杀球、吊球、平抽、挑球、放网……），和职业比赛比一比（手机分析暂时还没有「和职业比」这一栏，送审时没做好就删掉后半句）
 • 回合：一共多少回合、每回合多长、谁赢了
-• AI 报告（可选，需要登录）：根据统计数字写一段总结和建议，还可以接着追问
+• AI 报告（可选）：复制提示词给你自己的 AI，或者登录并批准后由 App 生成：根据统计数字写一段总结和建议，还可以接着追问
 
-不用注册，打开就能用。分析全部在手机上完成，录像和结果都留在你的手机里，不上传、不共享。想要 AI 报告时再用 Apple 或 Google 登录（只发送统计数字，不发视频）。
+不用注册，打开就能用。分析全部在手机上完成，录像和结果都留在你的手机里，不上传、不共享。想要 AI 报告时，可以复制提示词给自己常用的 AI，也可以登录后由我们生成（需要批准，只发送统计数字，不发视频）。
 
 拍摄建议：从底线后方约 3 米高拍，整片场地都在画面里，4K 60 帧最好；拍的时候关掉 HDR 视频和空间音频。
 
@@ -67,9 +67,9 @@ Put your iPhone behind the baseline, record a singles or doubles match, then pic
 • Positioning: front/back and left/right positions of doubles partners and the gaps they leave
 • Shot by shot: who hit each shot and what kind (clear, smash, drop, drive, lift, net shot…), compared with professional matches
 • Rallies: how many, how long, and who won them
-• AI report (optional, sign-in required): a short summary and tips based on the statistics, with follow-up questions
+• AI report (optional): copy the prompt to your own AI assistant, or sign in (approval needed) and let the app write it — a short summary and tips based on the statistics, with follow-up questions
 
-No sign-up needed. Analysis runs entirely on your iPhone: your videos and results stay on your phone and are never uploaded or shared. Sign in with Apple or Google only if you want an AI report (only statistics are sent, never the video).
+No sign-up needed. Analysis runs entirely on your iPhone: your videos and results stay on your phone and are never uploaded or shared. For an AI report, copy a ready-made prompt into your own AI assistant, or sign in and, once approved, let the app write it (only statistics are sent, never the video).
 
 Tips: record from about 3 m high behind the baseline with the whole court in view, ideally 4K 60 fps, with HDR video and spatial audio turned off.
 
@@ -85,7 +85,7 @@ badminton,match analysis,video,footwork,positioning,doubles,singles,shuttle,smas
 
 ## App 审核信息（App Review Information）
 
-- **登录信息**：不勾「需要登录」（App 不用登录就能用）。AI 报告要登录时审核员可以用自己的 Apple ID「通过 Apple 登录」。
+- **登录信息**：勾「需要登录」并填审核员演示账号（AI 报告要登录 + 批准，审核员自己注册的账号不会被批准）：用户名 `appreview@ba.llmat.dev`，密码在网站「设置 › App 审核员账号」点「生成新密码」得到（只显示一次）。演示账号是已批准的只读账号，能用 AI 报告（每月 10 次）。App 登录页要保留「演示账号登录」入口（`POST /auth/demo`，只在网站开了演示账号时显示）。
 - **联系信息**：你的名字、电话、邮箱（只给 Apple 看）。
 - **附件**：强烈建议附一段 30–60 秒的屏幕录像（模拟器录：选录像 → 分析进度 → 结果几个标签 → 登录后出 AI 报告），以及一段可以下载的示例比赛录像链接，因为审核员手上一般没有从底线后拍的羽毛球录像。
 - **备注（Notes）**，英文照抄：
@@ -100,7 +100,7 @@ To try it:
 2. The first run downloads the analysis models (about 160 MB), then shows progress. A 1-minute clip takes about 3 minutes on a recent iPhone; analysis can continue in the background.
 3. Open the result to see the tabs: 数据概览 (overview), 逐拍分析 (shot by shot), 跑位分析 (movement & positioning), 视频 (rally videos), AI 报告 (AI report).
 
-AI report (optional): tap "AI 报告" and sign in with Apple (or Google). Only a text summary of the statistics is sent to our server to generate the report, never the video. Account deletion: Settings (设置) › Account (账号) › 删除账号 (Delete Account).
+AI report (optional): AI reports cost us money, so they need a signed-in account approved by the operator. Please use the demo account from the Sign-In Information: on the sign-in screen tap "演示账号登录" (Demo account sign-in). It is already approved. Only a text summary of the statistics is sent to our server, never the video. Without signing in, "复制提示词" (Copy prompt) copies the same summary as a prompt for the user's own AI assistant. Account deletion: Settings (设置) › Account (账号) › 删除账号 (Delete Account).
 
 The app uses no third-party analytics or advertising SDKs.
 ```
@@ -109,7 +109,7 @@ The app uses no third-party analytics or advertising SDKs.
 
 和 `BadmintonAnalysis/PrivacyInfo.xcprivacy`、https://ba.llmat.dev/privacy 一致。
 
-- 「你或你的第三方合作伙伴是否从此 App 收集数据？」→ **是**（只在用户登录用 AI 报告时）
+- 「你或你的第三方合作伙伴是否从此 App 收集数据？」→ **是**（只在用户登录用 AI 报告时；「复制提示词」只进剪贴板，不算收集）
 - 收集的数据类型（每一项都是：**用于 App 功能**，**与用户身份关联**，**不用于跟踪**）：
   - 联系信息 › **姓名**、**电子邮件地址**（Apple / Google 登录）
   - 标识符 › **用户 ID**
@@ -175,7 +175,7 @@ PNG 不能带透明通道（模拟器截图没有）。英文版可以用同一�
    5. Actions › 「部署 ba.llmat.dev」› Run workflow，让 Worker 拿到新 secret。
 2. **签协议**：https://appstoreconnect.apple.com › 业务（Business）› 同意最新的《Apple Developer Program 许可协议》。免费 App **不用**填税务和银行信息（只有收费或内购才需要）。
 3. **建 App**：App Store Connect › App › 「+」› 新建 App：平台 iOS，名称 `Badminton Analysis`（被占用就用 `Badminton Analysis – BA` 之类），主要语言简体中文，套装 ID 选 `dev.llmat.badmintonanalysis`，SKU `badmintonanalysis`，用户访问权限「完全访问」。
-4. **示例录像**：准备一段 1 分钟左右、球友都同意给 Apple 审核员看的比赛录像，放到能直接下载的地方（比如 iCloud 共享链接），链接填进审核备注的 `<LINK TO SAMPLE VIDEO>`。（网站的「App 审核员账号」现在用不上了，可以不开。）
+4. **示例录像和审核员账号**：准备一段 1 分钟左右、球友都同意给 Apple 审核员看的比赛录像，放到能直接下载的地方（比如 iCloud 共享链接），链接填进审核备注的 `<LINK TO SAMPLE VIDEO>`。再在网站「设置 › App 审核员账号」点「生成新密码」，把邮箱和密码填进「登录信息」（AI 报告要批准过的账号，审核员要用它）。
 5. **填 App 信息**：按这份文档的「描述」「App 隐私」「年龄分级」「App 审核信息」填；隐私政策和支持网址照抄；上传截图（`/mnt/project-files/appstore/` 或 Mac 上的截图目录）。
 6. **支持邮箱**：隐私政策和支持页写的联系邮箱是 `support@llmat.dev`。在 Cloudflare › llmat.dev › 电子邮件 › 电子邮件路由里开启路由，加一条规则 `support@llmat.dev` → 你的邮箱（要点一下验证邮件）。不想用这个地址就告诉我换成别的。
 7. **上传构建版本、TestFlight 自测**（见上面 TestFlight），没问题后在版本页选这个构建版本 › 提交审核。
