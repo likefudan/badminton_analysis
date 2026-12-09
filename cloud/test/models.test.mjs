@@ -181,13 +181,21 @@ test("App 的 AI 报告：要登录，只交摘要和问题，服务器只记次
   assert.equal((await fetch(BASE + "/app/review")).status, 401);
   assert.equal((await fetch(BASE + "/app/review", { method: "POST", headers: json, body: JSON.stringify({ summary: "x" }) })).status, 401);
   const boss0 = as((await login("boss@example.com")).cookie);
-  const pat = as((await login("pat@example.com")).cookie); // 新账号，等批准：登录了也不能用（要花模型的钱）
+  const pat = as((await login("pat@example.com")).cookie); // 新账号：登录了也不能用（测试功能，要单独开）
   let info = await (await pat.get("/app/review")).json();
   assert.equal(info.approved, false);
   assert.equal(info.quota, null);
   assert.equal((await pat.post("/app/review", { summary: "x" })).status, 403);
   assert.equal(aiCalls.length, 0);
-  assert.equal((await boss0.post("/admin/users", { email: "pat@example.com", status: "active", role: "viewer" })).status, 200);
+  // 批准成为成员不够：要超级管理员单独开「App 的 AI 报告」（测试功能）；等批准的账号也能开
+  const sam = as((await login("sam@example.com")).cookie);
+  assert.equal((await boss0.post("/admin/users", { email: "sam@example.com", status: "active", role: "admin" })).status, 200);
+  assert.equal((await (await sam.get("/app/review")).json()).approved, false);
+  assert.equal((await sam.post("/admin/users", { email: "pat@example.com", appAi: true })).status, 403); // 管理员不行
+  let list = await (await boss0.post("/admin/users", { email: "pat@example.com", appAi: true })).json();
+  const patRow = list.users.find((u) => u.email === "pat@example.com");
+  assert.equal(patRow.appAi, true);
+  assert.equal(patRow.status, "pending"); // 没有顺带批准成成员
   info = await (await pat.get("/app/review")).json();
   assert.equal(info.approved, true);
   assert.equal(info.available, true);

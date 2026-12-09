@@ -70,7 +70,7 @@ struct AccountSection: View {
             if let error { Text(error).font(.footnote).foregroundStyle(.red) }
         } header: { Text("账号") } footer: {
             Text(app.isSignedIn ? "账号只用来生成 AI 报告。录像和分析结果都在这台手机里，退出登录或删除账号不会动它们。"
-                 : "不登录就能用。只有在 App 里生成 AI 报告要登录，并且要管理员批准账号：那时 App 只把统计摘要（文字）、球员名字和你的提问发给服务器。")
+                 : "不登录就能用。只有在 App 里生成 AI 报告（测试功能）要登录，并且要管理员给账号开通：那时 App 只把统计摘要（文字）、球员名字和你的提问发给服务器。")
         }
         .sheet(isPresented: $showLogin) { LoginSheet() }
         .confirmationDialog("删除账号？", isPresented: $confirmDelete, titleVisibility: .visible) {

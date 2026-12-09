@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// AI 报告: optional. Without an account the person can copy the prompt (system prompt + statistics summary)
-/// and ask their own AI. Writing it inside the app needs an account that an admin approved (it costs model tokens). The report (review.md) and the follow-up
+/// and ask their own AI. Writing it inside the app is a beta feature: it needs an account the owner switched it on for (it costs model tokens). The report (review.md) and the follow-up
 /// answers (review.qa.md) are kept in the recording's folder on this phone. To write one, the app sends
 /// only the text summary of the statistics (review.request.json's `user`, which carries the player names)
 /// and, for a follow-up, the question to `POST /app/review`; the server keeps neither (privacy policy).
@@ -38,7 +38,7 @@ struct ReviewTab: View {
                 if !app.isSignedIn {
                     signInNote
                 } else if model.ai?.approved == false {
-                    Text("你的账号在等管理员批准，批准后才能在 App 里生成 AI 报告。可以先用下面的「复制提示词」，拿去问你自己常用的 AI。")
+                    Text("在 App 里生成 AI 报告是测试功能，你的账号还没有开通，要管理员单独开。可以先用下面的「复制提示词」，拿去问你自己常用的 AI。")
                         .font(.subheadline).foregroundStyle(.secondary)
                 } else if model.ai?.available == false {
                     Text("服务器暂时出不了 AI 报告。").font(.subheadline).foregroundStyle(.secondary)
@@ -58,10 +58,10 @@ struct ReviewTab: View {
 
     private var signInNote: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(model.report == nil ? "想要一份 AI 写的点评吗？" : "登录后可以重新生成或追问。").font(.subheadline.weight(.semibold))
-            Text("在 App 里生成要登录（Apple 或 Google），并且等管理员批准账号。生成时 App 只把这场比赛的统计摘要（文字）、你填的球员名字和你的提问发给服务器，录像和其他结果不出手机；服务器不保存摘要和报告，只记你这个月用了几次。")
+            Text("在 App 里生成（测试功能）").font(.subheadline.weight(.semibold))
+            Text("要登录（Apple 或 Google），并且要管理员给你的账号开通。生成时 App 只把这场比赛的统计摘要（文字）、你填的球员名字和你的提问发给服务器，录像和其他结果不出手机；服务器不保存摘要和报告，只记你这个月用了几次。")
                 .font(.footnote).foregroundStyle(.secondary)
-            Button("登录后生成 AI 报告") { showLogin = true }.buttonStyle(.soft)
+            Button("登录") { showLogin = true }.buttonStyle(.soft)
         }
     }
 

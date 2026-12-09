@@ -1135,7 +1135,7 @@ async function askReview(req: Request, env: Env, id: string, who: Who): Promise<
 }
 
 // ---------- iPhone App 的 AI 报告 ----------
-// App 自己在手机上分析，录像和结果都不上传（隐私政策里写的）。要 AI 报告时登录（Apple / Google），而且要管理员批准过，
+// App 自己在手机上分析，录像和结果都不上传（隐私政策里写的）。要 AI 报告时登录（Apple / Google），而且要超级管理员给这个账号开通（测试功能），
 // 只把统计摘要的文字（里面有用户填的球员名字）和追问的问题交上来；这里转给模型，把回答发回去。
 // 摘要和回答都不存：ai_usage 里只记一行用量（谁、哪种、哪个模型、多少 token），video_id 固定是 "app"，用来算每月次数。
 //   GET  /app/review   能不能用、这个月还剩几次
@@ -1145,11 +1145,12 @@ const APP_SUMMARY_MAX = 120_000; // 字符；实际的摘要一两万字
 
 async function appReviewApi(req: Request, env: Env, path: string, who: Who): Promise<Response | null> {
   if (path !== "/app/review") return null;
-  // 要花模型的钱，所以只给管理员批准过的账号（2026-12-09 用户定）；等批准的能登录、能看到自己在等
-  const approved = who.owner || (who.status === "active" && Boolean(who.email));
+  // 「测试功能」，要花模型的钱：只给超级管理员单独开过的账号（users.app_ai，2026-12-09 用户定；和批准成为网站成员无关），
+  // 和 App Store 审核员的演示账号。别的账号能登录，看到的是「还没开通」
+  const approved = who.owner || (who.status !== "disabled" && Boolean(who.email) && (who.appAi === true || who.demo === true));
   if (req.method === "GET")
     return json({ available: Boolean(aiKey(env)), approved, status: who.status, quota: who.owner || !approved ? null : await aiQuota(env, who) });
-  if (!approved) throw new HttpError(403, who.status === "disabled" ? "这个账号已停用" : "AI 报告要等管理员批准你的账号后才能用");
+  if (!approved) throw new HttpError(403, who.status === "disabled" ? "这个账号已停用" : "App 里的 AI 报告是测试功能，要管理员给你的账号开通后才能用");
   if (req.method !== "POST") throw new HttpError(405, "不支持这个方法");
   if (!aiKey(env)) throw new HttpError(503, "服务器还没有配置模型的 API key，出不了 AI 报告");
   const body = (await req.json().catch(() => null)) as { summary?: unknown; question?: unknown } | null;

@@ -210,7 +210,7 @@ Mac 上不放 API key。处理节点只上传 `review.request.json`（`badminton
 
 ### App 的 AI 报告（可选，要登录）
 
-`src/index.ts` 的 `appReviewApi`，测试在 `test/models.test.mjs`。要花模型的钱，所以只给管理员批准过（active）的账号，等批准的 `POST` 回 403、`GET` 回 `approved: false`；每人每月的次数和网站成员一样（报告 10 次、追问 30 次）。
+`src/index.ts` 的 `appReviewApi`，测试在 `test/models.test.mjs`。这是「测试功能」，要花模型的钱：只给超级管理员在「成员」页单独开通过的账号（`users.app_ai`，迁移 `0017_app_ai.sql`；和批准成为成员无关，等批准的账号也能开）和审核员的演示账号，别的账号 `POST` 回 403、`GET` 回 `approved: false`；每人每月的次数和网站成员一样（报告 10 次、追问 30 次）。
 
 - `GET /api/v1/app/review` → `{ available, approved, status, quota: { reports: {used, limit}, asks: {used, limit} } }`（超级管理员 `quota` 是 `null`）。
 - `POST /api/v1/app/review`，body `{ summary, question? }` → `{ text, model, note, quota }`。`summary` 是 App 里 `review.request.json` 的 `user`（统计摘要的文字，里面有用户填的球员名字，最长 12 万字符）；带 `question` 就是追问，只根据摘要回答，不带上一份报告。系统提示和追问模板在服务器上（`src/review-prompt.ts`，和 `ios/AnalysisKit/.../Review.swift` 一字不差，测试会核对），App 交上来的别的字段不看。

@@ -329,8 +329,12 @@ const Team = (() => {
       });
       return b;
     };
+    // App 里的云端 AI 报告是测试功能，单独开（和批准成为成员无关，等批准的账号也能开）；本月用了几次写在旁边
+    const appAiButton = (u) => button(u.appAi ? `关掉 App 的 AI 报告（本月 ${u.monthReports} 次、追问 ${u.monthAsks} 次）` : "开通 App 的 AI 报告（测试）", "plain",
+      () => saveUser("/admin/users", { email: u.email, appAi: !u.appAi }));
     group("等待批准", users.filter((u) => u.status === "pending"), (u) =>
-      card(u, "用 Google 登录过，等你批准", [
+      card(u, "登录过（网站或 App），等你批准成为成员" + (u.appAi ? " · 已开通 App 的 AI 报告" : ""), [
+        ...(isOwner() ? [appAiButton(u)] : []),
         button("批准（只能看）", "", () => saveUser("/admin/users", { email: u.email, status: "active", role: "viewer" })),
         button("批准并设为标注员", "plain", () => saveUser("/admin/users", { email: u.email, status: "active", role: "annotator" })),
         remove(u, "拒绝"),
@@ -343,10 +347,12 @@ const Team = (() => {
       const sub = u.owner ? "超级管理员 · " + stats(u) : u.role === "admin" ? "管理员 · " + analyze + stats(u)
         : u.role === "viewer" ? "普通用户 · " + (analyze || "只能看分析结果") + seen : "标注员 · 能看分析结果，能标注 · " + analyze + stats(u);
       // 只有超级管理员能开、关「用 Mac 分析」（花的是它的 Mac 和 AI 额度）
+      const appAiBtn = isOwner() && !u.owner ? [appAiButton(u)] : [];
       const analyzeBtn = isOwner() && !u.owner
         ? [button(u.canAnalyze ? "取消 Mac 分析" : "允许用 Mac 分析", "plain", () => saveUser("/admin/users", { email: u.email, canAnalyze: !u.canAnalyze }))] : [];
       return card(u, sub, self || u.owner ? [] : [
         ...analyzeBtn,
+        ...appAiBtn,
         button("停用", "plain", () => saveUser("/admin/users", { email: u.email, status: "disabled" })),
         ...(u.role === "viewer" ? [button("设为标注员", "plain", () => saveUser("/admin/users", { email: u.email, role: "annotator" }))] : []),
         ...(u.role === "annotator" ? [button("取消标注员", "plain", () => saveUser("/admin/users", { email: u.email, role: "viewer" }))] : []),
