@@ -48,26 +48,48 @@ public struct RGBImage: Equatable {
     public func shrinkArea(_ k: Int) -> RGBImage {
         let w = width / k, h = height / k
         if width % k != 0 || height % k != 0 { return resizeArea(w, h) }
-        var out = [UInt8](repeating: 0, count: w * h * 3)
-        let scale = Float(1) / Float(k * k)
-        if k == 2 {  // OpenCV's 2x2 path: (a + b + c + d + 2) >> 2
-            for y in 0..<h { for x in 0..<w { for c in 0..<3 {
-                let a = (2 * y * width + 2 * x) * 3 + c
-                let s = Int(data[a]) + Int(data[a + 3]) + Int(data[a + width * 3]) + Int(data[a + width * 3 + 3])
-                out[(y * w + x) * 3 + c] = UInt8((s + 2) >> 2)
-            } } }
-            return RGBImage(width: w, height: h, data: out)
+        return data.withUnsafeBufferPointer { p in
+            RGBImage.blockAverage(p.baseAddress!, bytesPerRow: width * 3, step: 3, channels: (0, 1, 2), width: w, height: h, k: k)
         }
-        for y in 0..<h {
-            for x in 0..<w {
-                for c in 0..<3 {
-                    var s = 0
-                    for dy in 0..<k {
-                        let row = ((y * k + dy) * width + x * k) * 3 + c
-                        for dx in 0..<k { s += Int(data[row + dx * 3]) }
+    }
+
+    /// The k x k block average of OpenCV's INTER_AREA fast path (k = 2: (a + b + c + d + 2) >> 2;
+    /// otherwise sum * float(1 / k^2), rounded half to even), from any 8-bit layout: `channels` = where
+    /// R, G and B are in a pixel of `step` bytes. Output RGB, w x h.
+    static func blockAverage(_ src: UnsafePointer<UInt8>, bytesPerRow: Int, step: Int, channels: (Int, Int, Int),
+                             width w: Int, height h: Int, k: Int) -> RGBImage {
+        var out = [UInt8](repeating: 0, count: w * h * 3)
+        // two passes per output row, both plain loops the compiler vectorises: add the k source rows
+        // byte by byte (all channels), then add k pixels of that sum per channel
+        let n = w * k * step
+        var rows = [Int32](repeating: 0, count: n)
+        let scale = Float(1) / Float(k * k)
+        let (ri, gi, bi) = channels
+        out.withUnsafeMutableBufferPointer { o in
+            rows.withUnsafeMutableBufferPointer { rp in
+                let acc = rp.baseAddress!
+                for y in 0..<h {
+                    let s0 = src + y * k * bytesPerRow
+                    for i in 0..<n { acc[i] = Int32(s0[i]) }
+                    for dy in 1..<k {
+                        let s = s0 + dy * bytesPerRow
+                        for i in 0..<n { acc[i] &+= Int32(s[i]) }
                     }
-                    let v = (Float(s) * scale).rounded(.toNearestOrEven)
-                    out[(y * w + x) * 3 + c] = UInt8(max(0, min(255, v)))
+                    let d = o.baseAddress! + y * w * 3
+                    for x in 0..<w {
+                        var r: Int32 = 0, g: Int32 = 0, b: Int32 = 0
+                        var a = acc + x * k * step
+                        for _ in 0..<k { r &+= a[ri]; g &+= a[gi]; b &+= a[bi]; a += step }
+                        if k == 2 {
+                            d[3 * x] = UInt8(truncatingIfNeeded: (r &+ 2) >> 2)
+                            d[3 * x + 1] = UInt8(truncatingIfNeeded: (g &+ 2) >> 2)
+                            d[3 * x + 2] = UInt8(truncatingIfNeeded: (b &+ 2) >> 2)
+                        } else {
+                            d[3 * x] = UInt8(max(0, min(255, (Float(r) * scale).rounded(.toNearestOrEven))))
+                            d[3 * x + 1] = UInt8(max(0, min(255, (Float(g) * scale).rounded(.toNearestOrEven))))
+                            d[3 * x + 2] = UInt8(max(0, min(255, (Float(b) * scale).rounded(.toNearestOrEven))))
+                        }
+                    }
                 }
             }
         }
@@ -142,16 +164,35 @@ public struct RGBImage: Equatable {
 
     func passHorizontal(_ outW: Int) -> RGBImage {
         if outW == width { return self }
-        let horiz = RGBImage.pillowCoeffs(width, outW)
+        return data.withUnsafeBufferPointer { p in
+            RGBImage.horizontal(p.baseAddress!, width: width, height: height, bytesPerRow: width * 3, step: 3, channels: (0, 1, 2), outW: outW)
+        }
+    }
+
+    /// Pillow's horizontal pass from any 8-bit layout (see blockAverage) to RGB.
+    static func horizontal(_ src: UnsafePointer<UInt8>, width: Int, height: Int, bytesPerRow: Int, step: Int,
+                           channels: (Int, Int, Int), outW: Int) -> RGBImage {
+        let c = FlatCoeffs(width, outW)
         var out = [UInt8](repeating: 0, count: outW * height * 3)
-        for y in 0..<height {
-            let row = y * width * 3
-            for x in 0..<outW {
-                let (xmin, k) = horiz[x]
-                for c in 0..<3 {
-                    var ss = Int32(1) << (RGBImage.precisionBits - 1)
-                    for i in 0..<k.count { ss &+= Int32(data[row + (xmin + i) * 3 + c]) &* k[i] }
-                    out[(y * outW + x) * 3 + c] = RGBImage.clip8(ss)
+        let half = Int32(1) << (precisionBits - 1)
+        let (ri, gi, bi) = channels
+        out.withUnsafeMutableBufferPointer { o in
+            c.withPointers { start, taps, kk, maxTaps in
+                for y in 0..<height {
+                    let row = src + y * bytesPerRow
+                    var d = o.baseAddress! + y * outW * 3
+                    for x in 0..<outW {
+                        var s = row + start[x] * step
+                        let k = kk + x * maxTaps
+                        var r = half, g = half, b = half
+                        for i in 0..<taps[x] {
+                            let wt = k[i]
+                            r &+= Int32(s[ri]) &* wt; g &+= Int32(s[gi]) &* wt; b &+= Int32(s[bi]) &* wt
+                            s += step
+                        }
+                        d[0] = clip8(r); d[1] = clip8(g); d[2] = clip8(b)
+                        d += 3
+                    }
                 }
             }
         }
@@ -160,19 +201,49 @@ public struct RGBImage: Equatable {
 
     func passVertical(_ outH: Int) -> RGBImage {
         if outH == height { return self }
-        let vert = RGBImage.pillowCoeffs(height, outH)
+        let c = FlatCoeffs(height, outH)
+        let n = width * 3
         var out = [UInt8](repeating: 0, count: width * outH * 3)
-        for y in 0..<outH {
-            let (ymin, k) = vert[y]
-            for x in 0..<width {
-                for c in 0..<3 {
-                    var ss = Int32(1) << (RGBImage.precisionBits - 1)
-                    for i in 0..<k.count { ss &+= Int32(data[((ymin + i) * width + x) * 3 + c]) &* k[i] }
-                    out[(y * width + x) * 3 + c] = RGBImage.clip8(ss)
+        var acc = [Int32](repeating: 0, count: n)
+        let half = Int32(1) << (RGBImage.precisionBits - 1)
+        data.withUnsafeBufferPointer { sp in
+            out.withUnsafeMutableBufferPointer { o in
+                acc.withUnsafeMutableBufferPointer { ap in
+                    c.withPointers { start, taps, kk, maxTaps in
+                        let a = ap.baseAddress!
+                        for y in 0..<outH {
+                            for i in 0..<n { a[i] = half }
+                            let k = kk + y * maxTaps
+                            for t in 0..<taps[y] {
+                                let s = sp.baseAddress! + (start[y] + t) * n, wt = k[t]
+                                for i in 0..<n { a[i] &+= Int32(s[i]) &* wt }
+                            }
+                            let d = o.baseAddress! + y * n
+                            for i in 0..<n { d[i] = RGBImage.clip8(a[i]) }
+                        }
+                    }
                 }
             }
         }
         return RGBImage(width: width, height: outH, data: out)
+    }
+
+    /// pillowCoeffs laid out flat: per output pixel its first input pixel, number of taps and
+    /// `maxTaps` weights (zero-padded).
+    struct FlatCoeffs {
+        var start: [Int], taps: [Int], weights: [Int32], maxTaps: Int
+        init(_ inSize: Int, _ outSize: Int) {
+            let cs = RGBImage.pillowCoeffs(inSize, outSize)
+            maxTaps = max(1, cs.map { $0.1.count }.max() ?? 1)
+            start = cs.map(\.0); taps = cs.map { $0.1.count }
+            weights = [Int32](repeating: 0, count: cs.count * maxTaps)
+            for (j, c) in cs.enumerated() { for (i, w) in c.1.enumerated() { weights[j * maxTaps + i] = w } }
+        }
+        func withPointers<T>(_ body: (UnsafePointer<Int>, UnsafePointer<Int>, UnsafePointer<Int32>, Int) -> T) -> T {
+            start.withUnsafeBufferPointer { s in taps.withUnsafeBufferPointer { t in weights.withUnsafeBufferPointer { w in
+                body(s.baseAddress!, t.baseAddress!, w.baseAddress!, maxTaps)
+            } } }
+        }
     }
 
     static let precisionBits: Int32 = 32 - 8 - 2
@@ -259,24 +330,20 @@ public struct Heatmap {
     /// highest first (ties in reading order), at most `k`, no two closer than `radius`. Rows (x, y, peak).
     public func weakPeaks(thr: Float = ShuttleNet.weakMin, k: Int = ShuttleNet.weakPeaks, radius: Int = 3) -> [(Double, Double, Double)] {
         let w = Heatmap.w, h = Heatmap.h
-        // separable max filter (cv2.dilate with a square kernel; outside the picture does not count)
-        var rowMax = [Float](repeating: 0, count: v.count)
-        for y in 0..<h {
-            let base = y * w
-            for x in 0..<w {
-                var m = -Float.infinity
-                for xx in max(0, x - radius)...min(w - 1, x + radius) { m = max(m, v[base + xx]) }
-                rowMax[base + x] = m
-            }
-        }
+        // a local maximum of cv2.dilate with a square kernel (outside the picture does not count): only
+        // the few pixels at or above the threshold need their neighbourhood looked at
         var cand: [(Float, Int)] = []
-        for y in 0..<h {
-            for x in 0..<w {
-                let val = v[y * w + x]
-                if val < thr { continue }
-                var m = -Float.infinity
-                for yy in max(0, y - radius)...min(h - 1, y + radius) { m = max(m, rowMax[yy * w + x]) }
-                if val >= m { cand.append((val, y * w + x)) }
+        v.withUnsafeBufferPointer { p in
+            for y in 0..<h {
+                let y0 = max(0, y - radius), y1 = min(h - 1, y + radius)
+                for x in 0..<w {
+                    let val = p[y * w + x]
+                    if val < thr { continue }
+                    let x0 = max(0, x - radius), x1 = min(w - 1, x + radius)
+                    var m = -Float.infinity
+                    for yy in y0...y1 { for xx in x0...x1 { m = max(m, p[yy * w + xx]) } }
+                    if val >= m { cand.append((val, y * w + x)) }
+                }
             }
         }
         cand.sort { $0.0 != $1.0 ? $0.0 > $1.0 : $0.1 < $1.1 }
@@ -344,15 +411,21 @@ public final class WindowEnsemble {
         count += 1
         let k = buf.count, len = out[0].count
         var acc = [Double](repeating: 0, count: len)
-        if count < n {
-            for j in 0..<k { let p = buf[k - 1 - j][j]; for i in 0..<len { acc[i] += Double(p[i]) } }
-            // the reference sums float32 maps and divides: float32 result
-            return acc.map { Float(Float($0) / Float(count)) }
+        // the same sums in the same order per value as before, through pointers (no bounds checks)
+        acc.withUnsafeMutableBufferPointer { a in
+            for j in 0..<k {
+                buf[k - 1 - j][j].withUnsafeBufferPointer { p in
+                    if count < n {
+                        for i in 0..<len { a[i] += Double(p[i]) }
+                    } else {
+                        let wt = w[n - 1 - j]
+                        for i in 0..<len { a[i] += Double(p[i]) * wt }
+                    }
+                }
+            }
         }
-        for j in 0..<k {
-            let p = buf[k - 1 - j][j], wt = w[n - 1 - j]
-            for i in 0..<len { acc[i] += Double(p[i]) * wt }
-        }
+        // the reference sums float32 maps and divides: float32 result
+        if count < n { let c = Float(count); return acc.map { Float(Float($0) / c) } }
         return acc.map { Float($0) }
     }
 
@@ -364,7 +437,11 @@ public final class WindowEnsemble {
         let len = buf[0][0].count
         for f in 1..<n {
             var acc = [Double](repeating: 0, count: len)
-            for j in 0..<k where f + j < n { let p = buf[k - 1 - j][f + j]; for i in 0..<len { acc[i] += Double(p[i]) } }
+            acc.withUnsafeMutableBufferPointer { a in
+                for j in 0..<k where f + j < n {
+                    buf[k - 1 - j][f + j].withUnsafeBufferPointer { p in for i in 0..<len { a[i] += Double(p[i]) } }
+                }
+            }
             res.append(acc.map { Float(Float($0) / Float(n - f)) })
         }
         return res
@@ -452,13 +529,13 @@ extension RGBImage {
         let step = px.step
         let (ri, gi, bi) = px.order == .rgba ? (0, 1, 2) : (2, 1, 0)
         out.withUnsafeMutableBufferPointer { o in
+            guard let base = px.data.baseAddress else { return }
             for y in 0..<px.height {
-                let row = y * px.bytesPerRow
-                var d = y * px.width * 3
-                for x in 0..<px.width {
-                    let s = row + x * step
-                    o[d] = px.data[s + ri]; o[d + 1] = px.data[s + gi]; o[d + 2] = px.data[s + bi]
-                    d += 3
+                var s = base + y * px.bytesPerRow
+                var d = o.baseAddress! + y * px.width * 3
+                for _ in 0..<px.width {
+                    d[0] = s[ri]; d[1] = s[gi]; d[2] = s[bi]
+                    d += 3; s += step
                 }
             }
         }
@@ -467,37 +544,23 @@ extension RGBImage {
 
     /// `modelInput()` of the decoded frame, without first copying the whole (4K) frame: when the frame
     /// is shrunk by a whole factor that divides both sides, the k x k blocks are averaged straight from
-    /// the frame's pixels, with the same arithmetic as `shrinkArea`. The result is identical.
+    /// the frame's pixels (`blockAverage`, the arithmetic of `shrinkArea`); a frame that is not shrunk
+    /// first (1080p and smaller) goes straight into Pillow's horizontal pass. The result is identical.
     public static func modelInput(_ px: PixelImage) -> RGBImage {
         let k = min(px.width / (2 * ShuttleNet.width), px.height / (2 * ShuttleNet.height))
-        guard k >= 2, px.width % k == 0, px.height % k == 0 else { return RGBImage(px).modelInput() }
-        let w = px.width / k, h = px.height / k, step = px.step
-        let (ri, gi, bi) = px.order == .rgba ? (0, 1, 2) : (2, 1, 0)
-        var out = [UInt8](repeating: 0, count: w * h * 3)
-        let scale = Float(1) / Float(k * k)
-        out.withUnsafeMutableBufferPointer { o in
-            let src = px.data
-            for y in 0..<h {
-                for x in 0..<w {
-                    var sr = 0, sg = 0, sb = 0
-                    for dy in 0..<k {
-                        var s = (y * k + dy) * px.bytesPerRow + x * k * step
-                        for _ in 0..<k {
-                            sr += Int(src[s + ri]); sg += Int(src[s + gi]); sb += Int(src[s + bi])
-                            s += step
-                        }
-                    }
-                    let d = (y * w + x) * 3
-                    if k == 2 {
-                        o[d] = UInt8((sr + 2) >> 2); o[d + 1] = UInt8((sg + 2) >> 2); o[d + 2] = UInt8((sb + 2) >> 2)
-                    } else {
-                        o[d] = UInt8(max(0, min(255, (Float(sr) * scale).rounded(.toNearestOrEven))))
-                        o[d + 1] = UInt8(max(0, min(255, (Float(sg) * scale).rounded(.toNearestOrEven))))
-                        o[d + 2] = UInt8(max(0, min(255, (Float(sb) * scale).rounded(.toNearestOrEven))))
-                    }
-                }
-            }
+        let step = px.step
+        let ch = px.order == .rgba ? (0, 1, 2) : (2, 1, 0)
+        let W = ShuttleNet.width, H = ShuttleNet.height
+        guard let base = px.data.baseAddress else { return RGBImage(px).modelInput() }
+        if k >= 2 {
+            guard px.width % k == 0, px.height % k == 0 else { return RGBImage(px).modelInput() }
+            return blockAverage(base, bytesPerRow: px.bytesPerRow, step: step, channels: ch,
+                                width: px.width / k, height: px.height / k, k: k).resizeBicubic(W, H)
         }
-        return RGBImage(width: w, height: h, data: out).resizeBicubic(ShuttleNet.width, ShuttleNet.height)
+        // resizeBicubic's order: vertical first when the height shrinks much more than the width
+        let dh = px.height - H, dw = px.width - W
+        if (dh > 0 && dh > dw * 2) || px.width == W { return RGBImage(px).modelInput() }
+        return horizontal(base, width: px.width, height: px.height, bytesPerRow: px.bytesPerRow, step: step, channels: ch, outW: W)
+            .passVertical(H)
     }
 }

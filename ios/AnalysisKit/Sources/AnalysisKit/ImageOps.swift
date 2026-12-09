@@ -20,10 +20,6 @@ public enum ImageOps {
         var out = [UInt8](repeating: 0, count: dw * dh * 3)
         if sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0 { return out }
         let step = src.step, rgba = src.order == .rgba
-        func px(_ x: Int, _ y: Int, _ c: Int) -> Int {  // channel c of BGR
-            let o = (y0 + y) * src.bytesPerRow + (x0 + x) * step
-            return Int(src.data[o + (rgba ? 2 - c : c)])
-        }
         let one = 2048  // INTER_RESIZE_COEF_SCALE
         func table(_ n: Int, _ size: Int, _ inv: Double, clampEdges: Bool) -> ([Int], [Int32], [Int32]) {
             let scale = 1.0 / inv
@@ -44,29 +40,53 @@ public enum ImageOps {
         }
         let (xo, xa0, xa1) = table(dw, sw, Double(dw) / Double(sw), clampEdges: true)
         let (yo, ya0, ya1) = table(dh, sh, Double(dh) / Double(sh), clampEdges: false)
-        // horizontal pass of one source row: dw * 3 ints in units of 1/2048
-        var cache: [Int: [Int32]] = [:]
-        func hrow(_ y: Int) -> [Int32] {
-            if let r = cache[y] { return r }
-            var r = [Int32](repeating: 0, count: dw * 3)
-            for x in 0..<dw {
-                let s = xo[x], s1 = s + 1 < sw ? s + 1 : s
-                for c in 0..<3 {
-                    r[x * 3 + c] = s + 1 >= sw ? Int32(px(s, y, c) * one)
-                        : Int32(px(s, y, c)) * xa0[x] + Int32(px(s1, y, c)) * xa1[x]
+        // horizontal pass of one source row: dw * 3 ints in units of 1/2048; two rows kept (the
+        // vertical pass needs rows yo and yo + 1, and consecutive output rows often share them)
+        guard let base = src.data.baseAddress else { return out }
+        let (ci0, ci1, ci2) = rgba ? (2, 1, 0) : (0, 1, 2)  // where B, G and R are
+        var rows = [[Int32]](repeating: [Int32](repeating: 0, count: dw * 3), count: 2)
+        var rowOf = [-1, -1]
+        var lastUsed = 0
+        func hrow(_ y: Int) -> Int {
+            if rowOf[0] == y { return 0 }
+            if rowOf[1] == y { return 1 }
+            let slot = 1 - lastUsed
+            rowOf[slot] = y
+            let line = base + (y0 + y) * src.bytesPerRow + x0 * step
+            rows[slot].withUnsafeMutableBufferPointer { rp in
+                let r = rp.baseAddress!
+                for x in 0..<dw {
+                    let s = xo[x]
+                    let p = line + s * step
+                    if s + 1 >= sw {
+                        r[x * 3] = Int32(p[ci0]) * Int32(one); r[x * 3 + 1] = Int32(p[ci1]) * Int32(one); r[x * 3 + 2] = Int32(p[ci2]) * Int32(one)
+                    } else {
+                        let q = p + step, a0 = xa0[x], a1 = xa1[x]
+                        r[x * 3] = Int32(p[ci0]) * a0 + Int32(q[ci0]) * a1
+                        r[x * 3 + 1] = Int32(p[ci1]) * a0 + Int32(q[ci1]) * a1
+                        r[x * 3 + 2] = Int32(p[ci2]) * a0 + Int32(q[ci2]) * a1
+                    }
                 }
             }
-            if cache.count > 8 { cache.removeAll(keepingCapacity: true) }
-            cache[y] = r
-            return r
+            return slot
         }
+        let n = dw * 3
         out.withUnsafeMutableBufferPointer { o in
             for y in 0..<dh {
-                let r0 = hrow(min(max(yo[y], 0), sh - 1)), r1 = hrow(min(max(yo[y] + 1, 0), sh - 1))
+                let ya = min(max(yo[y], 0), sh - 1), yb = min(max(yo[y] + 1, 0), sh - 1)
+                let i0 = hrow(ya)
+                lastUsed = i0
+                let i1 = hrow(yb)
+                lastUsed = i1
                 let b0 = Int64(ya0[y]), b1 = Int64(ya1[y])
-                for i in 0..<(dw * 3) {
-                    let v = (Int64(r0[i]) * b0 + Int64(r1[i]) * b1 + (1 << 21)) >> 22
-                    o[y * dw * 3 + i] = UInt8(clamping: v)
+                rows[i0].withUnsafeBufferPointer { r0 in
+                    rows[i1].withUnsafeBufferPointer { r1 in
+                        let d = o.baseAddress! + y * n
+                        for i in 0..<n {
+                            let v = (Int64(r0[i]) * b0 + Int64(r1[i]) * b1 + (1 << 21)) >> 22
+                            d[i] = UInt8(clamping: v)
+                        }
+                    }
                 }
             }
         }

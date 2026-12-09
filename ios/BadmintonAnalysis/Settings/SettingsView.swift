@@ -6,6 +6,7 @@ struct SettingsView: View {
     @AppStorage("uploadOnCellular") private var cellular = true
     @State private var showBench = false
     @AppStorage("uiStyle") private var style = "court"
+    @AppStorage("detectorOnGPU") private var detectorOnGPU = false
 
     #if DEBUG
     static let isDebugBuild = true
@@ -40,8 +41,11 @@ struct SettingsView: View {
                 }
                 // 测速页只给开发版和超级管理员看：上架版里普通用户（和审核员）看不到没做完的开发工具
                 if Self.isDebugBuild || app.me?.isOwner == true {
-                    Section("开发者") {
+                    Section {
                         Button("测速（Core ML 模型、解码）") { showBench = true }
+                        Toggle("试验：人体检测用 GPU", isOn: $detectorOnGPU)
+                    } header: { Text("开发者") } footer: {
+                        Text("检测放到 GPU，和神经引擎上的找球、骨架同时跑。从下一段新分析起生效；耗时写在结果的「处理」页。")
                     }
                 }
             }

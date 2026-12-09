@@ -11,10 +11,17 @@ final class PersonModels {
     private var pose: [Int: MLModel] = [:]  // batch -> model (1, 2, 4)
     private let poseURLs: [Int: URL]
     let units: MLComputeUnits
+    let detectorUnits: MLComputeUnits
     var detMs = 0.0, poseMs = 0.0, prepMs = 0.0, frames = 0, persons = 0
 
-    init(units: MLComputeUnits = .cpuAndNeuralEngine) throws {
+    /// Where the detector runs: the Neural Engine unless the setting 「检测用 GPU」 (UserDefaults
+    /// detectorOnGPU, launch argument -detectorOnGPU YES) moves it to the GPU, where it can run at the
+    /// same time as TrackNet and the pose model on the Neural Engine.
+    static var detectorOnGPU: Bool { UserDefaults.standard.bool(forKey: "detectorOnGPU") }
+
+    init(units: MLComputeUnits = .cpuAndNeuralEngine, detectorUnits: MLComputeUnits? = nil) throws {
         self.units = units
+        self.detectorUnits = detectorUnits ?? (Self.detectorOnGPU ? .cpuAndGPU : units)
         let all = ModelCatalog.all()
         guard let det = all.first(where: { $0.kind == .detector && $0.size == "m" }) else {
             throw AnalysisError("还没有下载 YOLOX-m 检测模型")
@@ -25,7 +32,7 @@ final class PersonModels {
             throw AnalysisError("下载的模型里没有 RTMPose-m（\(b) 人一批）模型")
         }
         let cfg = MLModelConfiguration()
-        cfg.computeUnits = units
+        cfg.computeUnits = self.detectorUnits
         detector = try MLModel(contentsOf: det.url, configuration: cfg)
         let shape = detector.modelDescription.inputDescriptionsByName["input"]?.multiArrayConstraint?.shape.map(\.intValue) ?? [1, 3, 640, 640]
         detInput = (shape[3], shape[2])
@@ -68,24 +75,25 @@ final class PersonModels {
         let resized = ImageOps.resizeLinear(img, roi: (x0, y0, x1, y1), width: lb.width, height: lb.height)
         if detArray == nil { detArray = try MLMultiArray(shape: [1, 3, NSNumber(value: ih), NSNumber(value: iw)], dataType: .float16) }
         let arr = detArray!
-        let plane = iw * ih
+        // the letterbox: the resized picture top left, grey 114 elsewhere, planes B, G, R in float16
         arr.withUnsafeMutableBytes { raw, strides in
-            let p = raw.bindMemory(to: Float16.self)
+            let p = raw.bindMemory(to: Float16.self).baseAddress!
             let cs = strides[1], ys = strides[2]
-            for c in 0..<3 {
-                for y in 0..<ih {
-                    let row = c * cs + y * ys
-                    if y < lb.height {
-                        resized.withUnsafeBufferPointer { r in
-                            for x in 0..<lb.width { p[row + x] = Float16(r[(y * lb.width + x) * 3 + c]) }
+            resized.withUnsafeBufferPointer { r in
+                let src = r.baseAddress!
+                for c in 0..<3 {
+                    for y in 0..<ih {
+                        let row = p + c * cs + y * ys
+                        if y < lb.height {
+                            var s = src + y * lb.width * 3 + c
+                            for x in 0..<lb.width { row[x] = Float16(s.pointee); s += 3 }
+                            for x in lb.width..<iw { row[x] = 114 }
+                        } else {
+                            for x in 0..<iw { row[x] = 114 }
                         }
-                        for x in lb.width..<iw { p[row + x] = 114 }
-                    } else {
-                        for x in 0..<iw { p[row + x] = 114 }
                     }
                 }
             }
-            _ = plane
         }
         let t1 = now()
         let out = try detector.prediction(from: MLDictionaryFeatureProvider(dictionary: ["input": arr]))
@@ -116,34 +124,56 @@ final class PersonModels {
 
     // MARK: pose
 
+    /// rtmlib's (value - mean) / std of the crop, in float64, then float32 -> float16, for every 8-bit
+    /// value of B, G and R: the same numbers as computing it per pixel.
+    private static let normalised: [[Float16]] = (0..<3).map { c in
+        let mean = [PoseModel.mean.0, PoseModel.mean.1, PoseModel.mean.2][c], std = [PoseModel.std.0, PoseModel.std.1, PoseModel.std.2][c]
+        return (0..<256).map { Float16(Float((Double($0) - mean) / std)) }
+    }
+    private var poseArrays: [Int: MLMultiArray] = [:]
+
     func estimate(_ img: PixelImage, _ boxes: [Box]) throws -> PoseResult {
         var kps: [[Point]] = [], scs: [[Double]] = []
         var i = 0
+        let W = PoseModel.inputWidth, H = PoseModel.inputHeight
+        var crop = [UInt8](repeating: 0, count: W * H * 3)
         while i < boxes.count {
             let chunk = Array(boxes[i..<min(i + 4, boxes.count)])
             let batch = [1, 2, 4].first { $0 >= chunk.count }!
             let t0 = now()
-            let arr = try MLMultiArray(shape: [NSNumber(value: batch), 3, NSNumber(value: PoseModel.inputHeight),
-                                               NSNumber(value: PoseModel.inputWidth)], dataType: .float16)
+            let arr: MLMultiArray
+            if let a = poseArrays[batch] { arr = a } else {
+                arr = try MLMultiArray(shape: [NSNumber(value: batch), 3, NSNumber(value: H), NSNumber(value: W)], dataType: .float16)
+                poseArrays[batch] = arr
+            }
             var cs: [(Point, Point)] = []
-            let mean = [PoseModel.mean.0, PoseModel.mean.1, PoseModel.mean.2]
-            let std = [PoseModel.std.0, PoseModel.std.1, PoseModel.std.2]
-            arr.withUnsafeMutableBytes { raw, strides in
-                let p = raw.bindMemory(to: Float16.self)
-                for k in 0..<raw.count / 2 { p[k] = 0 }
-                let st = strides
-                for (k, box) in chunk.enumerated() {
-                    let (center, scale) = PoseModel.centerScale(box)
-                    cs.append((center, scale))
-                    let m = PoseModel.warpMatrix(center: center, scale: scale)
-                    ImageOps.warpAffineLinear(img, m, width: PoseModel.inputWidth, height: PoseModel.inputHeight) { x, y, b, g, r in
-                        let o = k * st[0] + y * st[2] + x * st[3]
-                        // rtmlib: (img - mean) / std on the BGR crop, in float64, then float32 -> float16
-                        p[o] = Float16(Float((Double(b) - mean[0]) / std[0]))
-                        p[o + st[1]] = Float16(Float((Double(g) - mean[1]) / std[1]))
-                        p[o + 2 * st[1]] = Float16(Float((Double(r) - mean[2]) / std[2]))
+            arr.withUnsafeMutableBytes { raw, st in
+                let p = raw.bindMemory(to: Float16.self).baseAddress!
+                memset(raw.baseAddress!, 0, raw.count)  // unused slots of the batch
+                Self.normalised[0].withUnsafeBufferPointer { lb in
+                Self.normalised[1].withUnsafeBufferPointer { lg in
+                Self.normalised[2].withUnsafeBufferPointer { lr in
+                    for (k, box) in chunk.enumerated() {
+                        let (center, scale) = PoseModel.centerScale(box)
+                        cs.append((center, scale))
+                        let m = PoseModel.warpMatrix(center: center, scale: scale)
+                        crop.withUnsafeMutableBufferPointer { cb in
+                            let cp = cb.baseAddress!
+                            ImageOps.warpAffineLinear(img, m, width: W, height: H) { x, y, b, g, r in
+                                let o = (y * W + x) * 3
+                                cp[o] = b; cp[o + 1] = g; cp[o + 2] = r
+                            }
+                            for y in 0..<H {
+                                for x in 0..<W {
+                                    let o = k * st[0] + y * st[2] + x * st[3], q = cp + (y * W + x) * 3
+                                    p[o] = lb[Int(q[0])]
+                                    p[o + st[1]] = lg[Int(q[1])]
+                                    p[o + 2 * st[1]] = lr[Int(q[2])]
+                                }
+                            }
+                        }
                     }
-                }
+                } } }
             }
             let t1 = now()
             let out = try poseModel(batch).prediction(from: MLDictionaryFeatureProvider(dictionary: ["input": arr]))
