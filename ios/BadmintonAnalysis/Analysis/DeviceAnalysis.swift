@@ -278,18 +278,33 @@ final class DeviceAnalysis {
         let models = try PersonModels()
         let tracknet = try TrackNetModel()
         let bgData = try Data(contentsOf: backgroundURL)
-        let bgPlanes = TrackNetModel.planes(RGBImage(width: ShuttleNet.width, height: ShuttleNet.height, data: [UInt8](bgData)))
+        let bgPicture = tracknet.picture(RGBImage(width: ShuttleNet.width, height: ShuttleNet.height, data: [UInt8](bgData)))
         let reader = try await FrameReader(url: video, startS: startS)
         defer { reader.cancel() }
         let roi = people.roi, filter = people.boxFilter()
 
-        var window: [[Float]] = []
-        var pending: [[[Float]]] = []
+        // Three lines of work at the same time, each in frame order (so every result is what one line
+        // in a row gave): this loop decodes; `shuttleLine` shrinks each frame for TrackNet, runs it and
+        // merges the heatmaps; `peopleLine` runs detection + pose on every 2nd frame. The Neural Engine
+        // and the CPU cores are then busy together instead of waiting for each other.
+        let t0 = Date()
+        let secondsBefore = cp.framesSeconds
+        var lastCommit = Date()
+        var framesThisRun = 0
+        let shuttleLine = FrameLine(label: "shuttle", depth: 3)
+        let peopleLine = FrameLine(label: "people", depth: 3)
+        let clock = FrameClock()
+
+        // shuttle line state (touched only on shuttleLine, or here once it is idle)
+        var window: [[UInt8]] = []
+        var pending: [[[UInt8]]] = []
         let ensemble = WindowEnsemble()
         var nextMerged = start
         var seen = 0  // frames fed to TrackNet in this run
-        var last = start - 1
         let skipBelow = cp.merged
+        // people line state
+        let decodedBefore = cp.decoded
+        var peopleDone = cp.decoded  // frames [0, peopleDone) went through the people line
 
         func emit(_ merged: [Float]) throws {
             let f = nextMerged
@@ -304,30 +319,39 @@ final class DeviceAnalysis {
         }
         func runPending() throws {
             guard !pending.isEmpty else { return }
+            let t = now()
             let out = try autoreleasepool { try tracknet.run(pending) }
+            clock.add(\.tracknet, now() - t)
             pending.removeAll(keepingCapacity: true)
+            let t2 = now()
             for w in out { try emit(ensemble.push(w)) }
+            clock.add(\.merge, now() - t2)
         }
         var recentPTS: [Int: Double] = [:]  // frame number → presentation time, the last frames read
+        /// Waits for both lines to finish what they have, then writes the checkpoint.
         func commit() throws {
+            shuttleLine.drain(); peopleLine.drain()
             cp.peopleBytes = try peopleLog.commit()
             cp.shuttleBytes = try shuttleLog.commit()
             cp.merged = peaks.count
+            cp.decoded = max(cp.decoded, peopleDone)
             let r = restartFrame()
             if let p = recentPTS[r] { cp.restartFrame = r; cp.restartPTS = p }
+            cp.frameTiming = clock.summary(frames: framesThisRun, seconds: Date().timeIntervalSince(t0), models: models,
+                                           detectorUnits: models.detectorUnits)
             save()
         }
 
-        let t0 = Date()
-        let secondsBefore = cp.framesSeconds
-        var lastCommit = Date(), lastReport = Date.distantPast
-        var detMs = 0.0
-        var framesThisRun = 0
+        var lastReport = Date.distantPast
         var firstK: Int?
+        var last = start - 1
         do {
             while true {
                 if stopped { throw CancellationError() }
+                try shuttleLine.check(); try peopleLine.check()
+                let r0 = now()
                 guard let (k, sb) = try reader.nextSample() else { break }
+                clock.add(\.decode, now() - r0)
                 let pts = CMSampleBufferGetPresentationTimeStamp(sb).seconds
                 let i: Int
                 if startS == 0 {
@@ -344,26 +368,39 @@ final class DeviceAnalysis {
                 }
                 recentPTS[i] = pts
                 if recentPTS.count > 1024 { recentPTS = recentPTS.filter { $0.key > i - 512 } }
+                let u0 = now()
                 let pb = try reader.upright(sb)
-                try withPixels(pb) { img in
-                    // TrackNet: every frame
-                    window.append(TrackNetModel.planes(RGBImage.modelInput(img)))
+                clock.add(\.decode, now() - u0)
+                // TrackNet: every frame
+                shuttleLine.add { [sb] in
+                    _ = sb  // keep the decoded frame until this line has read it
+                    let t = now()
+                    let pic = withPixels(pb) { img in tracknet.picture(RGBImage.modelInput(img)) }
+                    clock.add(\.shrink, now() - t)
+                    window.append(pic)
                     if window.count > ShuttleNet.seqLen { window.removeFirst() }
                     seen += 1
                     if window.count == ShuttleNet.seqLen {
-                        pending.append([bgPlanes] + window)
+                        pending.append([bgPicture] + window)
                         if pending.count == tracknet.batch { try runPending() }
                     }
-                    // people: every 2nd frame, unless an earlier run did this frame
-                    if i >= cp.decoded {
-                        if people.shouldProcess(frameIndex: i) {
-                            let d0 = now()
-                            let pose = try autoreleasepool { try models(img, roi: roi, filter: filter) }
-                            detMs += now() - d0
-                            people.add(frameIndex: i, pose: pose, image: img)
-                            PeopleLog.write(peopleLog, frame: i, pose: pose, appearance: people.lastAppearance)
+                }
+                // people: every 2nd frame, unless an earlier run did this frame
+                if i >= decodedBefore {
+                    if people.shouldProcess(frameIndex: i) {
+                        peopleLine.add { [sb] in
+                            _ = sb
+                            try withPixels(pb) { img in
+                                let pose = try autoreleasepool { try models(img, roi: roi, filter: filter) }
+                                let a0 = now()
+                                people.add(frameIndex: i, pose: pose, image: img)
+                                PeopleLog.write(peopleLog, frame: i, pose: pose, appearance: people.lastAppearance)
+                                clock.add(\.appearance, now() - a0)
+                            }
+                            peopleDone = i + 1
                         }
-                        cp.decoded = i + 1
+                    } else {
+                        peopleLine.add(holding: false) { peopleDone = i + 1 }
                     }
                 }
                 last = i
@@ -371,6 +408,7 @@ final class DeviceAnalysis {
                 if Date().timeIntervalSince(lastCommit) > 15 {
                     cp.framesSeconds = secondsBefore + Date().timeIntervalSince(t0)
                     try commit()
+                    try shuttleLine.check(); try peopleLine.check()
                     lastCommit = Date()
                 }
                 if Date().timeIntervalSince(lastReport) > 1 {
@@ -387,6 +425,8 @@ final class DeviceAnalysis {
                     try await Task.sleep(for: .seconds(5))
                 }
             }
+            shuttleLine.drain(); peopleLine.drain()
+            try shuttleLine.check(); try peopleLine.check()
         } catch {
             cp.framesSeconds = secondsBefore + Date().timeIntervalSince(t0)
             try? commit()  // keep what was done; the next run goes on from here
@@ -396,7 +436,7 @@ final class DeviceAnalysis {
         // the end: a video shorter than one window is padded with its last frame, then the open windows
         if seen > 0 && seen < ShuttleNet.seqLen && start == 0 {
             while window.count < ShuttleNet.seqLen { window.append(window[window.count - 1]) }
-            pending.append([bgPlanes] + window)
+            pending.append([bgPicture] + window)
         }
         try runPending()
         let rest = ensemble.flush()
@@ -544,6 +584,7 @@ final class DeviceAnalysis {
         if let c = cp.calibration { lines.append("球场标定：\(c)") }
         lines.append(String(format: "逐帧分析 %.1f 分钟（%.2f 倍录像时长）", cp.framesSeconds / 60, cp.framesSeconds / max(duration, 1)))
         if cp.runs > 1 { lines.append("中途停过 \(cp.runs - 1) 次，接着上次分析") }
+        if let t = cp.frameTiming { lines.append(t) }
         lines.append(String(format: "%.1f%% 的帧里有球；击球：%@", seenShare * 100, strokeNote))
         files["\(stem).device_timing.txt"] = Data(lines.joined(separator: "\n").utf8)
 
@@ -557,11 +598,35 @@ final class DeviceAnalysis {
         let noted = StrokeShots.picked(techniqueStrokes).count
         if noted > 0 && hasVideo {
             progress(Progress(step: .shots, fraction: 0, detail: "从视频里截出有提示的 \(noted) 拍"))
-            let shots = try await StrokeShots.make(video: video, strokes: techniqueStrokes, fps: fps, nFrames: n, dir: resultsDir, stem: stem,
-                                                   stop: { self.stopped }) { f in
-                progress(Progress(step: .shots, fraction: f, detail: "截出有提示的 \(noted) 拍"))
+            // iOS sometimes resets its media services in the middle of this pass over a 4K video (seen on
+            // an iPhone 16 Pro Max, old and new frame pass alike: AVError.mediaServicesWereReset, -11819).
+            // Then the pass is done once more from the start with a new reader; if it fails again the
+            // analysis goes on without the clips (as with the rally videos) and says so in device_timing.txt.
+            var tries = 0
+            while true {
+                tries += 1
+                do {
+                    let shots = try await StrokeShots.make(video: video, strokes: techniqueStrokes, fps: fps, nFrames: n, dir: resultsDir,
+                                                           stem: stem, stop: { self.stopped }) { f in
+                        progress(Progress(step: .shots, fraction: f, detail: "截出有提示的 \(noted) 拍"))
+                    }
+                    out += shots
+                    break
+                } catch let e as NSError where e.domain == AVFoundationErrorDomain && e.code == AVError.mediaServicesWereReset.rawValue {
+                    if await MainActor.run(body: { UIApplication.shared.applicationState == .background }) {
+                        throw CancellationError()  // goes on when the app is opened again
+                    }
+                    if tries < 2 { continue }
+                    // no half-written clips or pictures from the failed passes
+                    for u in (try? FileManager.default.contentsOfDirectory(at: resultsDir, includingPropertiesForKeys: nil)) ?? []
+                    where u.lastPathComponent.hasPrefix("\(stem).shot.") { try? FileManager.default.removeItem(at: u) }
+                    let timing = resultsDir.appendingPathComponent("\(stem).device_timing.txt")
+                    if let old = try? String(contentsOf: timing, encoding: .utf8) {
+                        try? (old + "\n击球短片没截成：\(e.localizedDescription)").write(to: timing, atomically: true, encoding: .utf8)
+                    }
+                    break
+                }
             }
-            out += shots
         }
         progress(Progress(step: .pictures, fraction: 1, detail: "\(out.count) 个结果文件"))
         return out
@@ -688,5 +753,73 @@ extension DeviceAnalysis {
               let text = try? String(contentsOf: url, encoding: .utf8),
               let doc = try? JSON.parse(text) else { return nil }
         return try? TreeModel(json: doc, features: features)
+    }
+}
+
+/// One line of the frame pass (DeviceAnalysis.frames): work items run one after another, in the order
+/// they were added, on a queue of their own. At most `depth` items that hold a decoded frame wait at a
+/// time (the decoder waits for the line otherwise). After the first error the rest are skipped and
+/// `check` throws it.
+final class FrameLine: @unchecked Sendable {
+    private let queue: DispatchQueue
+    private let slots: DispatchSemaphore
+    private let lock = NSLock()
+    private var error: Error?
+
+    init(label: String, depth: Int) {
+        queue = DispatchQueue(label: "dev.llmat.badmintonanalysis.frames.\(label)", qos: .userInitiated)
+        slots = DispatchSemaphore(value: depth)
+    }
+
+    func add(holding: Bool = true, _ work: @escaping () throws -> Void) {
+        if holding { slots.wait() }
+        let box = WorkBox(work)
+        queue.async { [self] in
+            defer { if holding { slots.signal() } }
+            lock.lock(); let failed = error != nil; lock.unlock()
+            if failed { return }
+            do { try box.work() } catch { lock.lock(); self.error = self.error ?? error; lock.unlock() }
+        }
+    }
+
+    /// Waits until everything added so far is done.
+    func drain() { queue.sync {} }
+
+    func check() throws {
+        lock.lock(); defer { lock.unlock() }
+        if let error { throw error }
+    }
+
+    private final class WorkBox: @unchecked Sendable {
+        let work: () throws -> Void
+        init(_ w: @escaping () throws -> Void) { work = w }
+    }
+}
+
+/// Where the frame pass spends its time (milliseconds, all frames of this run), for device_timing.txt.
+final class FrameClock: @unchecked Sendable {
+    var decode = 0.0, shrink = 0.0, tracknet = 0.0, merge = 0.0, appearance = 0.0
+    private let lock = NSLock()
+
+    func add(_ k: ReferenceWritableKeyPath<FrameClock, Double>, _ ms: Double) {
+        lock.lock(); self[keyPath: k] += ms; lock.unlock()
+    }
+
+    func summary(frames: Int, seconds: Double, models: PersonModels, detectorUnits: MLComputeUnits) -> String {
+        lock.lock(); defer { lock.unlock() }
+        let n = Double(max(frames, 1)), p = Double(max(models.frames, 1))
+        let shuttle = (shrink + tracknet + merge) / n
+        let peopleEach = (models.prepMs + models.detMs + models.poseMs + appearance) / p
+        return String(format: """
+            本次逐帧 %d 帧，%.1f 帧/秒（三条线同时跑，最慢的一条决定速度）\n\
+            解码线：每帧 %.1f ms\n\
+            找球线：每帧 %.1f ms = 缩图 %.1f + TrackNet %.1f + 合并找峰 %.1f\n\
+            找人线：每帧 %.1f ms（每 2 帧一次，每次 %.1f ms = 前处理 %.1f + 检测 %.1f（%@）+ 骨架 %.1f（平均 %.1f 人）+ 颜色和缩略图 %.1f）
+            """,
+            frames, Double(frames) / max(seconds, 0.001),
+            decode / n,
+            shuttle, shrink / n, tracknet / n, merge / n,
+            peopleEach * p / n, peopleEach, models.prepMs / p, models.detMs / p, detectorUnits == .cpuAndGPU ? "GPU" : "神经引擎",
+            models.poseMs / p, Double(models.persons) / p, appearance / p)
     }
 }

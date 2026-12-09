@@ -19,6 +19,7 @@ struct Checkpoint: Codable {
     var shuttleBytes: UInt64 = 0
     var totalFrames: Int?           // set when the frame pass reached the end
     var framesSeconds = 0.0         // time spent in the frame pass, all runs together
+    var frameTiming: String?        // where the last run of the frame pass spent its time (FrameClock)
     var seconds: [String: Double] = [:]  // per step
     var runs = 0                    // how often the analysis was started (1 = never cut off)
 
