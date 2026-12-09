@@ -6,7 +6,10 @@ checks every file's sha256 and compiles the Core ML packages on the phone.
 
 Only models whose terms allow commercial use (NOTICE, "Models shipped in the iPhone app"):
 
-  * YOLOX-m person detector and RTMPose-m (batches 1, 2, 4), as coreml_native.py converted them
+  * YOLOX-m person detector trained on COCO only (Megvii's yolox_m, Apache-2.0), converted to
+    yolox_m_coco_det_fp16*.mlpackage with the same inputs/outputs as the rtmlib one; never the
+    Human-Art one (non-commercial data)
+  * RTMPose-m (batches 1, 2, 4), as coreml_native.py converted them
   * TrackNet (the fine-tuned tracknet-ft-v1 when present), not InpaintNet (the phone does not need it)
   * BST-CG-AP (scripts/export_bst_coreml.py)
   * hit_side_model_fb.json / hit_classifier_fb.json (FineBadminton-20K), published as
@@ -52,7 +55,9 @@ def pick(cache: Path) -> dict[str, Path]:
             raise SystemExit(f"{cache} 里没有 {what}（先在 Mac 上用 coremlnative 跑一次 badminton analyze）")
         out[found[0].name] = found[0]
 
-    first(lambda n: n.startswith("yolox_m_") and "det_fp16" in n, "YOLOX-m 检测模型")
+    # only the COCO-trained YOLOX-m (Megvii, Apache-2.0): the rtmlib one is trained on Human-Art (non-commercial)
+    first(lambda n: n.startswith("yolox_m_") and "coco" in n and "det_fp16" in n and "humanart" not in n,
+          "COCO 训练的 YOLOX-m 检测模型（yolox_m_coco_det_fp16*.mlpackage，见 NOTICE）")
     for b in (1, 2, 4):
         first(lambda n, b=b: n.startswith("rtmpose-m_") and "pose_fp16" in n and re.search(rf"_b{b}(_|$)", n.removesuffix(".mlpackage")),
               f"RTMPose-m（{b} 人一批）")
