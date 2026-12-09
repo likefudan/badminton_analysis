@@ -94,18 +94,40 @@ public enum Appearance {
     /// 64 x 36 grey thumbnail: cv2.resize(gray, (64, 36), INTER_AREA), rounded to 8 bits.
     public static func thumbnail(_ img: PixelImage, width tw: Int = 64, height th: Int = 36) -> [Float] {
         let W = img.width, H = img.height
-        var g = [Int](repeating: 0, count: W * H)
-        for y in 0..<H { for x in 0..<W { let (b, gg, r) = img.bgr(x, y); g[y * W + x] = gray(b: b, g: gg, r: r) } }
         var out = [Float](repeating: 0, count: tw * th)
-        if W % tw == 0 && H % th == 0 {  // OpenCV's fast path for integer factors
-            let sx = W / tw, sy = H / th, area = sx * sy
-            for ty in 0..<th { for tx in 0..<tw {
-                var s = 0
-                for y in ty * sy..<(ty + 1) * sy { for x in tx * sx..<(tx + 1) * sx { s += g[y * W + x] } }
-                out[ty * tw + tx] = Float((Double(s) / Double(area)).rounded(.toNearestOrEven))  // cvRound
-            } }
+        if W % tw == 0 && H % th == 0, let base = img.data.baseAddress {  // OpenCV's fast path for integer factors
+            // the grey values summed block by block straight from the frame (no grey copy of a 4K frame)
+            let sx = W / tw, sy = H / th, area = sx * sy, step = img.step
+            let (bi, gi, ri) = img.order == .rgba ? (2, 1, 0) : (0, 1, 2)
+            var sums = [Int](repeating: 0, count: tw)
+            var grey = [Int32](repeating: 0, count: W)
+            for ty in 0..<th {
+                for i in 0..<tw { sums[i] = 0 }
+                sums.withUnsafeMutableBufferPointer { sp in
+                    grey.withUnsafeMutableBufferPointer { gp in
+                        let gr = gp.baseAddress!
+                        for y in ty * sy..<(ty + 1) * sy {
+                            let p = base + y * img.bytesPerRow
+                            // one row of grey values (a plain loop the compiler vectorises), then the block sums
+                            for x in 0..<W {
+                                let q = p + x * step
+                                gr[x] = (Int32(q[bi]) &* 1868 &+ Int32(q[gi]) &* 9617 &+ Int32(q[ri]) &* 4899 &+ (1 << 13)) >> 14
+                            }
+                            for tx in 0..<tw {
+                                var s: Int32 = 0
+                                let g = gr + tx * sx
+                                for i in 0..<sx { s &+= g[i] }
+                                sp[tx] += Int(s)
+                            }
+                        }
+                    }
+                }
+                for tx in 0..<tw { out[ty * tw + tx] = Float((Double(sums[tx]) / Double(area)).rounded(.toNearestOrEven)) }  // cvRound
+            }
             return out
         }
+        var g = [Int](repeating: 0, count: W * H)
+        for y in 0..<H { for x in 0..<W { let (b, gg, r) = img.bgr(x, y); g[y * W + x] = gray(b: b, g: gg, r: r) } }
         // general INTER_AREA: each output pixel averages the input area it covers, partial pixels weighted
         let fx = Double(W) / Double(tw), fy = Double(H) / Double(th)
         func spans(_ n: Int, _ f: Double, _ limit: Int) -> [[(Int, Double)]] {

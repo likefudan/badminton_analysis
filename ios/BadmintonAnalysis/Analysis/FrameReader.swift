@@ -18,7 +18,7 @@ final class FrameReader {
     let rotation: Int  // degrees clockwise applied to the stored frames
     private let reader: AVAssetReader
     private let output: AVAssetReaderTrackOutput
-    private var rotated: CVPixelBuffer?
+    private var pool: CVPixelBufferPool?
     private(set) var index = -1
 
     /// `startS`: start decoding at this time (the frames before it are skipped by the decoder).
@@ -94,17 +94,20 @@ final class FrameReader {
         return nil
     }
 
-    /// The frame turned upright (the buffer itself when no turn is needed).
+    /// The frame turned upright (the buffer itself when no turn is needed). A turned frame is a new
+    /// buffer each call (from a pool), so several frames can be in flight at once (DeviceAnalysis).
     func upright(_ sb: CMSampleBuffer) throws -> CVPixelBuffer {
         guard let pb = CMSampleBufferGetImageBuffer(sb) else { throw AnalysisError("空帧") }
         if rotation == 0 { return pb }
-        if rotated == nil {
-            var out: CVPixelBuffer?
-            let attrs = [kCVPixelBufferIOSurfacePropertiesKey as String: [:]] as CFDictionary
-            CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, attrs, &out)
-            rotated = out
+        if pool == nil {
+            let attrs: [String: Any] = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                                        kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height,
+                                        kCVPixelBufferIOSurfacePropertiesKey as String: [:]]
+            CVPixelBufferPoolCreate(nil, nil, attrs as CFDictionary, &pool)
         }
-        guard let dst = rotated else { throw AnalysisError("内存不足") }
+        var out: CVPixelBuffer?
+        if let pool { CVPixelBufferPoolCreatePixelBuffer(nil, pool, &out) }
+        guard let dst = out else { throw AnalysisError("内存不足") }
         CVPixelBufferLockBaseAddress(pb, .readOnly)
         CVPixelBufferLockBaseAddress(dst, [])
         defer {
