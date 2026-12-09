@@ -46,9 +46,10 @@
 <h3>2. Downloading the analysis models</h3>
 <p>Before the first analysis the App downloads its analysis models from ba.llmat.dev. Like any web request this reveals your IP address and device type to our hosting provider (Cloudflare); no account or personal information is sent.</p>
 
-<h3>3. Optional: AI reports (needs sign-in)</h3>
+<h3>3. Optional: AI reports (needs sign-in and approval)</h3>
 <ul>
-  <li>If you want an AI-written report, you sign in with Apple or Google. We receive a stable account identifier, your email address (with Apple this may be a private relay address) and, if you allow it, your name. We never receive your password.</li>
+  <li><b>Copy the prompt instead.</b> Without signing in you can copy a ready-made prompt containing the match statistics and paste it into any AI assistant you choose. The App only puts it on your clipboard; nothing is sent to us, and what happens next is governed by that assistant’s own privacy policy.</li>
+  <li>AI reports written by our server cost money to generate, so they are available to signed-in accounts that the operator has approved. To ask for one, you sign in with Apple or Google. We receive a stable account identifier, your email address (with Apple this may be a private relay address) and, if you allow it, your name. We never receive your password.</li>
   <li>To write a report, the App sends a <b>text summary of the match statistics</b> (for example distances, shot counts and rally lengths), the player names you typed and any question you ask — <b>not the video</b> — to our server, which passes it to AI models hosted on <b>Microsoft Azure</b> and sends the answer back.</li>
   <li>We keep your account record and a count of the reports you requested (to apply monthly limits). We do not keep your statistics or reports after they are delivered, except in standard short-lived server logs.</li>
   <li>You can delete your account at any time in the App (Settings › Account › Delete Account). This deletes your account and sign-in sessions immediately; if you signed in with Apple, we also ask Apple to revoke the App’s access.</li>
@@ -95,9 +96,10 @@
 </ul>
 <h3>2. 下载分析模型</h3>
 <p>第一次分析前，App 从 ba.llmat.dev 下载分析模型。和任何网络请求一样，托管服务商（Cloudflare）会看到你的 IP 地址和设备类型；不发送账号或个人信息。</p>
-<h3>3. 可选：AI 报告（需要登录）</h3>
+<h3>3. 可选：AI 报告（需要登录并经过批准）</h3>
 <ul>
-  <li>想要 AI 写的报告时，用 Apple 或 Google 登录。我们拿到固定的账号标识、邮箱（Apple 可能是中转邮箱），以及你同意时的名字；拿不到你的密码。</li>
+  <li><b>也可以复制提示词：</b>不登录也能复制一段带比赛统计的提示词，粘贴到你自己选的 AI 助手里。App 只把它放进剪贴板，不发给我们；之后的处理适用那个 AI 助手自己的隐私政策。</li>
+  <li>由我们服务器写的 AI 报告要花钱，所以只给登录并经运营者批准的账号用。想要时用 Apple 或 Google 登录。我们拿到固定的账号标识、邮箱（Apple 可能是中转邮箱），以及你同意时的名字；拿不到你的密码。</li>
   <li>写报告时，App 把<b>比赛统计的文字摘要</b>（比如跑动距离、击球次数、回合长度）、你填的球员名字和你的提问——<b>不是视频</b>——发给我们的服务器，由服务器转给 <b>Microsoft Azure</b> 上的 AI 模型，再把回答发回来。</li>
   <li>我们保存你的账号记录和你要过几次报告（用来限制每月次数）。统计和报告送达后不保存，常规的短期服务器日志除外。</li>
   <li>可以随时在 App 里删除账号（设置 › 账号 › 删除账号），立即删除账号和登录记录；用 Apple 登录的，我们同时请 Apple 撤销授权。</li>
