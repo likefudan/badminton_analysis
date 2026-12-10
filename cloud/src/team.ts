@@ -96,8 +96,8 @@ export const isViewer = (who: Who) => who.role === "viewer";
 export const isAnalyst = (who: Who) => !who.owner && who.status === "active" && who.canAnalyze && Boolean(who.email);
 
 export const meJson = (who: Who) => ({ email: who.email, name: who.name, picture: who.picture, role: who.role, status: who.status, via: who.via, owner: who.owner, canAnalyze: who.canAnalyze,
-  // 能在自己手机上分析（见 index.ts 的 deviceUser）：批准过、有账号的人都能
-  deviceAnalysis: who.owner || (who.status !== "disabled" && Boolean(who.email)), ...(who.demo ? { demo: true } : {}) });
+  // 能把手机上分析的结果传到网站：只有超级管理员和开了「能用 Mac 分析」的成员（index.ts 的 deviceUser 2026-12-10 关掉了）
+  deviceAnalysis: who.owner || isAnalyst(who), ...(who.demo ? { demo: true } : {}) });
 
 // 标注记在谁名下：用口令登录的算第一个管理员
 async function annotatorOf(env: Env, who: Who): Promise<string> {
