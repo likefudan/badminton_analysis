@@ -1,6 +1,7 @@
 import { appPublicApi, appAccountApi, appOwnerApi } from "./app";
 import { modelsApi, modelsPublicApi, type ModelsEnv } from "./models";
 import { APP_REVIEW_SYSTEM, APP_REVIEW_ASK } from "./review-prompt";
+import { COACH_KNOWLEDGE } from "./coach-knowledge";
 import { COACH_SYSTEM, checkNumbers, coachMarkdown, coachPlayers, coachUser, needsModel, type CoachPlayer } from "./coach";
 import { identify, publicApi, teamApi, requireTaskOn, guardLabelWrite, isAdmin, isAnalyst, isViewer, meJson, type Who } from "./team";
 
@@ -1213,7 +1214,8 @@ async function askReview(req: Request, env: Env, id: string, who: Who): Promise<
     messages.push({ role: "user", content: ask(qa[1]) }, { role: "assistant", content: qa[2].trim() });
   }
   messages.push({ role: "user", content: ask(question) });
-  const answer = await askModel(env, m, r, messages);
+  // 追问时带上训练库：问怎么练，就从库里挑
+  const answer = await askModel(env, m, { ...r, system: `${r.system}\n\n${COACH_KNOWLEDGE}` }, messages);
   await recordUsage(env, id, "ask", m, answer, who.owner ? "" : who.email);
   const oneLine = question.replace(/\s+/g, " ");
   await saveResultText(env, id, "review.qa.md", `${earlier}## 问：${oneLine}\n\n${answer.text.replace(/^## /gm, "### ")}\n\n`);
@@ -1267,7 +1269,7 @@ async function appReviewApi(req: Request, env: Env, path: string, who: Who): Pro
   // 新版 App 写报告时还交每位球员的报告草稿（coach）：有就写短报告。追问和老版本 App 还是按统计摘要回答
   const coach = question ? null : coachPlayers(body?.coach);
   const short = coach ? await coachAnswer(env, m, coach) : null;
-  const answer = short ?? (await askModel(env, m, r, messages));
+  const answer = short ?? (await askModel(env, m, question ? { ...r, system: `${r.system}\n\n${COACH_KNOWLEDGE}` } : r, messages));
   await recordUsage(env, APP_REVIEW_VIDEO, kind, m, answer, who.owner ? "" : who.email);
   return json({
     text: answer.text,
