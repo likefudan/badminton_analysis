@@ -53,7 +53,11 @@ final class BenchStore: ObservableObject {
             let r = SustainedBench.run(models: models, best: best, seconds: Double(minutes * 60)) { p in
                 Task { @MainActor in self.sustained = p }
             }
-            await MainActor.run { self.sustained = r; self.busy = nil; UIApplication.shared.isIdleTimerDisabled = false }
+            await MainActor.run {
+                self.sustained = r; self.busy = nil; UIApplication.shared.isIdleTimerDisabled = false
+                // 「新分析」估时间用（没有足够的分析记录时）：最后一分钟的速度
+                if r.error == nil, r.tenMinuteClipMinutes > 0 { Pace.benchFps = 36000 / (r.tenMinuteClipMinutes * 60) }
+            }
         }
     }
 
