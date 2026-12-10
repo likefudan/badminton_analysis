@@ -59,7 +59,8 @@ struct NightCardsTab: View {
         }
         // 之前分析的录像没有 spots.json：打开这一页时从逐帧结果里补算（几秒钟，不用视频）
         .task(id: video.id) { await jobs.ensureSpots(video.id) }
-        .task(id: video.result("spots.json")?.size) {
+        // 重跑后处理会换掉这个文件，大小不一定变：结果的版本号变了也重读
+        .task(id: "\(video.result("spots.json")?.size ?? -1)|\(jobs.job(video.id)?.resultsVersion ?? 0)") {
             guard let u = DeviceJobs.shared.resultURL(video.id, "spots.json"), let d = try? Data(contentsOf: u) else { spots = nil; return }
             spots = JSONValue.parse(d)
         }

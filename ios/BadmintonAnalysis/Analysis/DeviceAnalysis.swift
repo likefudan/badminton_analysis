@@ -107,9 +107,9 @@ final class DeviceAnalysis {
             result = PeopleAnalysis.rebase(result, rallies: src.rallies)
         }
         let strokes = doc("strokes.json")?["strokes"]?.array ?? []
-        let doc = Spots.json(tracking: result.tracking, smoothed: result.smoothed.map(\.0), inPlay: result.inPlay, strokes: strokes)
+        let spots = Spots.json(tracking: result.tracking, smoothed: result.smoothed.map(\.0), inPlay: result.inPlay, strokes: strokes)
         let u = resultsDir.appendingPathComponent("\(stem).spots.json")
-        try Data(doc.serialized(indent: nil).utf8).write(to: u, options: .atomic)
+        try Data(spots.serialized(indent: nil).utf8).write(to: u, options: .atomic)
         return u
     }
 

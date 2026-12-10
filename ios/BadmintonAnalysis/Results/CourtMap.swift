@@ -87,6 +87,7 @@ struct CourtMap: View {
     static func headline(_ grid: [[Double]]) -> String {
         var best = (0, 0)
         for k in 0..<3 { for j in 0..<3 where grid[k][j] > grid[best.0][best.1] { best = (k, j) } }
+        guard grid[best.0][best.1] > 0 else { return "回合内没有拍到站位" }
         let name = ["前场", "中场", "后场"][best.0] + ["左侧", "中路", "右侧"][best.1]
         return "最常在\(name)，占 \(Int(grid[best.0][best.1].rounded()))% 的时间"
     }
@@ -118,6 +119,7 @@ struct CourtMap: View {
         .aspectRatio(Self.aspect, contentMode: .fit)
         .accessibilityElement()
         .accessibilityLabel(side == "far" ? "远端半场的站位图" : "近端半场的站位图")
+        .accessibilityValue(Self.headline(Self.grid(spots, heat: heat, side: side)))
     }
 
     private func pt(_ sx: Double, _ d: Double, _ s: CGFloat) -> CGPoint {
