@@ -29,8 +29,10 @@ simple = { limit = 600, period = 60 }
 
 # 口令用 `wrangler secret put ACCESS_TOKEN` 设置，本地开发写在 .dev.vars
 
-# AI 报告用的模型：Azure AI Foundry 上的部署。key 是 secret AI_API_KEY（部署流程从仓库的 AI_API_KEY 或
-# AZURE_API_KEY 写进来）。能选哪些模型见 src/index.ts 的 DEFAULT_MODELS（或用 AI_MODELS 覆盖）。
+# AI 报告用的模型有两家，在网站「设置」里选：
+#   Azure AI Foundry 上的部署：key 是 secret AI_API_KEY（部署流程从仓库的 AI_API_KEY 或 AZURE_API_KEY 写进来），地址是下面两个 AI_ENDPOINT_
+#   Anthropic 直连：key 是 secret ANTHROPIC_API_KEY（部署流程从仓库的同名 secret 写进来），地址是 api.anthropic.com
+# 能选哪些模型见 src/index.ts 的 DEFAULT_MODELS（或用 AI_MODELS 覆盖）。
 [vars]
 # iPhone App 的 Bundle ID：通过 Apple 登录的 identityToken 的 aud 必须是它
 APPLE_BUNDLE_ID = "dev.llmat.badmintonanalysis"

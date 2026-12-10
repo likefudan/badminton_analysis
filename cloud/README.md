@@ -157,7 +157,8 @@ Mac 上不放 API key。处理节点只上传 `review.request.json`（`badminton
 
 | 名字 | 放在哪 | 含义 |
 |---|---|---|
-| `AI_API_KEY` | 仓库的 Actions secret（`AI_API_KEY` 或 `AZURE_API_KEY`），部署时写进 Worker | 模型的 API key。没有就不出报告（处理步骤里「AI 报告」显示跳过），网站其它功能照常 |
+| `AI_API_KEY` | 仓库的 Actions secret（`AI_API_KEY` 或 `AZURE_API_KEY`），部署时写进 Worker | Azure AI Foundry 的 API key，只发给下面两个 `AI_ENDPOINT_` 地址 |
+| `ANTHROPIC_API_KEY` | 仓库的 Actions secret（同名），部署时写进 Worker；也可以直接 `wrangler secret put` | Anthropic 自己的 API key，只发给 `api.anthropic.com`。用 Azure 的模型还是 Anthropic 直连的模型，在网站「设置 › AI 报告 › 用哪里的模型」里选（App 里的 AI 报告跟着这个设置）。两个 key 都没有就不出报告（处理步骤里「AI 报告」显示跳过），网站其它功能照常 |
 | `AI_ENDPOINT_ANTHROPIC` | `wrangler.toml` 的 `[vars]` | Claude 模型的地址（Messages 接口，头 `x-api-key`），会补上 `/v1/messages`。现在是 Azure AI Foundry 资源的 `…services.ai.azure.com/anthropic` |
 | `AI_ENDPOINT_OPENAI` | `[vars]` | GPT、Grok 等模型的地址（Chat Completions 接口，头 `api-key`），会补上 `/chat/completions`。现在是 `…openai.azure.com/openai/v1` |
 | `AI_MODELS` | `[vars]`，可选 | JSON 数组 `[{"id": "部署名", "label": "显示名", "format": "anthropic" 或 "openai", "in": 单价, "out": 单价}]`，替换 `src/index.ts` 里内置的模型列表（Azure 上部署的 8 个） |
