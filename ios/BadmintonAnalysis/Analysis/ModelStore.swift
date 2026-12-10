@@ -43,6 +43,12 @@ final class ModelStore: ObservableObject {
     @Published private(set) var total: Int64 = 0
     /// Size of what still has to be downloaded (nil: not asked yet, 0: nothing).
     @Published private(set) var pendingBytes: Int64?
+    /// The version the server publishes now (nil: not asked yet). The version is one name for the whole
+    /// set of models; the app never shows which models are in it.
+    @Published private(set) var latestVersion: String?
+
+    /// Installed, and the server has a different version.
+    var hasUpdate: Bool { isReady && latestVersion != nil && latestVersion != Self.installedVersion }
 
     var fraction: Double { total > 0 ? min(1, Double(received) / Double(total)) : 0 }
     var isReady: Bool { Self.installedDir != nil }
@@ -106,13 +112,17 @@ final class ModelStore: ObservableObject {
     /// Stops a download (it goes on from there next time).
     func cancel() { running?.cancel() }
 
-    /// Asks the server how much a first analysis would have to download (for the 「分析录像」 sheet).
-    func check() async {
-        guard running == nil, Self.overrideDir == nil else { return }
-        guard let m = try? await manifest() else { return }
-        if m.version == Self.installedVersion, isReady { pendingBytes = 0; return }
+    /// Asks the server which version is current and how much would have to be downloaded (for the
+    /// 「分析录像」 sheet and 「我 › 分析模型」). False when the server could not be asked.
+    @discardableResult
+    func check() async -> Bool {
+        guard running == nil else { return true }
+        guard let m = try? await manifest() else { return false }
+        latestVersion = m.version
+        if m.version == Self.installedVersion, isReady { pendingBytes = 0; return true }
         let done = Self.downloadedBytes(m)
         pendingBytes = max(0, m.totalBytes - done)
+        return true
     }
 
     private func manifest() async throws -> Manifest {
@@ -135,6 +145,7 @@ final class ModelStore: ObservableObject {
             if isReady { return }  // no network: go on with what is installed
             throw APIError(status: (error as? APIError)?.status ?? 0, message: "下载不了分析模型：\(error.localizedDescription)")
         }
+        latestVersion = m.version
         if m.version == Self.installedVersion && isReady { return }
         try Self.checkSpace(m)
         let dl = Self.root.appendingPathComponent("download", isDirectory: true).appendingPathComponent(m.version, isDirectory: true)
@@ -153,7 +164,9 @@ final class ModelStore: ObservableObject {
             }
             guard try await Self.hash(dst) == f.sha256 else {
                 try? FileManager.default.removeItem(at: dst)
-                throw APIError(status: 0, message: "模型文件 \(f.path) 校验不对，请再试一次")
+                // what people see names no model: the file goes to the log only
+                print("ModelStore: sha256 mismatch for \(f.path) in \(m.version)")
+                throw APIError(status: 0, message: "下载的分析模型校验不对，请再试一次")
             }
             Self.markVerified(dst, f)
         }
@@ -257,7 +270,8 @@ final class ModelStore: ObservableObject {
             if name.hasSuffix(".mlpackage") {
                 let compiled: URL
                 do { compiled = try await MLModel.compileModel(at: src) } catch {
-                    throw APIError(status: 0, message: "模型 \(name) 在手机上编译不了：\(error.localizedDescription)")
+                    print("ModelStore: could not compile \(name) of \(m.version): \(error)")
+                    throw APIError(status: 0, message: "分析模型在这台手机上准备不了，请再试一次（版本 \(m.version)）")
                 }
                 let out = dst.appendingPathComponent((name as NSString).deletingPathExtension + ".mlmodelc")
                 try? fm.removeItem(at: out)

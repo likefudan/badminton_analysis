@@ -83,7 +83,6 @@ struct NightManageSheet: View {
             }
             .background(Night.bg.ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Night.bg, for: .navigationBar)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() } } }
             .navigationDestination(for: Page.self) { page in
                 ScrollView {
@@ -93,7 +92,6 @@ struct NightManageSheet: View {
                 .background(Night.bg.ignoresSafeArea())
                 .navigationTitle(title(page))
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbarBackground(Night.bg, for: .navigationBar)
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() } } }
             }
             .alert("改标题", isPresented: $renaming) {

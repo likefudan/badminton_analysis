@@ -5,6 +5,7 @@
 
 App 是独立使用的（录像和结果都在手机上），所以最后写成 DeviceJobs 的样子：jobs/jobs.json 和 jobs/<id>/results/。
 手机上没有带轨迹和骨架的全程视频（只有剪出来的回合视频），这里也不放。
+跑位页半场图的击球点和回位点要 spots.json（手机上分析时写的，Mac 的结果里没有）：用 make_demo_spots.py 给示例数据补一份。
 """
 import json, os, glob, sys, time, shutil
 UP = os.path.expanduser(sys.argv[2] if len(sys.argv) > 2 else '~/badminton_uploads')
