@@ -22,6 +22,8 @@ on:
     branches: [main]
     paths:
       - "cloud/**"
+      - "src/badminton/coach_drills.json"
+      - "src/badminton/coach_texts.json"
       - ".github/workflows/deploy-cloud.yml"
   workflow_dispatch:
 
