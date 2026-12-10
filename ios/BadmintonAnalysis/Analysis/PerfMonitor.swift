@@ -63,12 +63,15 @@ final class PerfMonitor: ObservableObject {
     private var lastCPU: (t: Double, used: Double)?
     private var lastPower: (t: Double, gpuNs: UInt64, energyNj: UInt64)?
     private var firstGpuNs: UInt64?
+    private var lastSnapT: Double?, lastSystemT = 0.0
+    private var demo = false
 
     /// One report of the frame loop (about one a second while frames are being analysed).
     func record(_ jobId: String, _ s: PerfSnapshot?) {
         guard let s else { return }
         if state.jobId != jobId || s.frames < (snaps.last?.frames ?? 0) { reset(jobId) }  // another run
         if first == nil { first = s }
+        lastSnapT = s.t
         snaps.append(s)
         snaps.removeAll { $0.t < s.t - Self.window - 1.5 }
         guard let f = first else { return }
@@ -95,6 +98,18 @@ final class PerfMonitor: ObservableObject {
         state = st
     }
 
+    /// Once a second while the analysis page is on screen: the system's numbers (heat, CPU, memory) for the
+    /// small dials also outside the frame pass, and the speed is taken away once no frame report came for 5 s.
+    func tick() {
+        if demo { return }
+        let t = ProcessInfo.processInfo.systemUptime
+        guard t - lastSystemT >= 0.9 else { return }
+        var st = state
+        if let l = lastSnapT, t - l > 5, st.recentFps != nil { st.recentFps = nil; st.stages = []; snaps = [] }
+        system(&st, at: t)
+        state = st
+    }
+
     private func reset(_ jobId: String) {
         snaps = []; first = nil; baseFrom = nil; base = nil; firstGpuNs = nil
         state = State(jobId: jobId)
@@ -116,6 +131,7 @@ final class PerfMonitor: ObservableObject {
 
     private func system(_ st: inout State, at t: Double) {
         let info = ProcessInfo.processInfo
+        lastSystemT = t
         st.thermal = info.thermalState
         st.lowPower = info.isLowPowerModeEnabled
         let used = Self.cpuSeconds()
@@ -183,6 +199,7 @@ final class PerfMonitor: ObservableObject {
     #if DEBUG
     /// `-demoPerf <录像 id>`（和 -demoData 一起用）：填一段假的数据，看面板的样子。
     func fillDemo(_ jobId: String) {
+        demo = true
         var st = State(jobId: jobId)
         let now = ProcessInfo.processInfo.systemUptime
         for i in 0..<600 {

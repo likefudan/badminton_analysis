@@ -4,12 +4,12 @@ import SwiftUI
 /// 数字来自 PerfMonitor，每秒一次。iOS 不给 GPU、神经引擎的占用率和温度度数，
 /// 所以用「同一个模型比开头慢了多少」来看是哪块芯片被限速。
 struct NightPerfPanel: View {
+    let jobId: String
     @ObservedObject private var monitor = PerfMonitor.shared
 
-    /// 这段录像现在有没有数据可看。
-    static func has(_ jobId: String, _ s: PerfMonitor.State) -> Bool { s.jobId == jobId && s.recentFps != nil }
-
     private var s: PerfMonitor.State { monitor.state }
+    /// 这段录像现在正在逐帧分析，有速度可看。
+    private var live: Bool { s.jobId == jobId && s.recentFps != nil }
     /// 比开头慢了两成以上。
     private var slow: Bool {
         guard let r = s.recentFps, let b = s.startFps else { return false }
@@ -18,24 +18,28 @@ struct NightPerfPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("最近 10 秒").font(.system(size: 12)).foregroundStyle(Night.secondary)
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(num(s.recentFps)).font(Night.num(32)).foregroundStyle(slow ? Night.red : Night.text)
-                        Text("帧/秒").font(.system(size: 13)).foregroundStyle(Night.secondary)
+            if live {
+                HStack(alignment: .bottom) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("最近 10 秒").font(.system(size: 12)).foregroundStyle(Night.secondary)
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text(num(s.recentFps)).font(Night.num(32)).foregroundStyle(slow ? Night.red : Night.text)
+                            Text("帧/秒").font(.system(size: 13)).foregroundStyle(Night.secondary)
+                        }
                     }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text("全程平均 \(num(s.averageFps))")
+                        Text("开头 \(num(s.startFps))")
+                    }
+                    .font(.system(size: 12).monospacedDigit()).foregroundStyle(Night.secondary)
                 }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text("全程平均 \(num(s.averageFps))")
-                    Text("开头 \(num(s.startFps))")
-                }
-                .font(.system(size: 12).monospacedDigit()).foregroundStyle(Night.secondary)
-            }
-            .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .combine)
 
-            if s.points.count > 1 { chart }
+                if s.points.count > 1 { chart }
+            } else {
+                Text("速度和各模型的耗时，到「逐帧找人和球」这一步才有。").font(.system(size: 13)).foregroundStyle(Night.secondary)
+            }
 
             Grid(horizontalSpacing: 8, verticalSpacing: 8) {
                 GridRow {
@@ -55,7 +59,7 @@ struct NightPerfPanel: View {
                 Text("手机过热了，分析会停一停等它降温。").font(.system(size: 13)).foregroundStyle(Night.red)
             }
 
-            if !s.stages.isEmpty {
+            if live, !s.stages.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("各模型单次耗时" + (s.startFps == nil ? "" : "（和开头比）")).font(.system(size: 12)).foregroundStyle(Night.secondary)
                     ForEach(s.stages) { st in
@@ -170,4 +174,47 @@ struct NightPerfPanel: View {
     }
 
     static func size(_ mb: Double) -> String { mb >= 1000 ? String(format: "%.1f GB", mb / 1024) : String(format: "%.0f MB", mb) }
+}
+
+/// 进度圆环两边的小表盘：一直在那里，没有数据时是一条横线。
+struct NightPerfDial: View {
+    enum Kind { case speed, thermal, cpu, memory }
+    let kind: Kind
+    let jobId: String
+    @ObservedObject private var monitor = PerfMonitor.shared
+
+    var body: some View {
+        let s = monitor.state
+        let v = value(s)
+        VStack(spacing: 4) {
+            ZStack {
+                NightRing(progress: v.progress, size: 52, width: 5, color: v.color)
+                Text(v.text).font(.system(size: 14, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(v.text == "—" ? Night.dim : Night.text)
+                    .lineLimit(1).minimumScaleFactor(0.6).frame(width: 38)
+            }
+            Text(v.label).font(.system(size: 11)).foregroundStyle(Night.secondary).lineLimit(1)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(v.label) \(v.text)")
+    }
+
+    private func value(_ s: PerfMonitor.State) -> (text: String, label: String, progress: Double, color: Color) {
+        switch kind {
+        case .speed:
+            guard s.jobId == jobId, let r = s.recentFps else { return ("—", "帧/秒", 0, Night.dim) }
+            let share = s.startFps.map { $0 > 0 ? r / $0 : 1 } ?? 1
+            return (String(format: r < 10 ? "%.1f" : "%.0f", r), "帧/秒", share, share < 0.8 ? Night.red : Night.green)
+        case .thermal:
+            return (NightPerfPanel.thermalName(s.thermal), "发热", Double(s.thermal.rawValue + 1) / 4, NightPerfPanel.thermalColor(s.thermal))
+        case .cpu:
+            guard let c = s.cpuCores else { return ("—", "CPU 核", 0, Night.dim) }
+            return (String(format: "%.1f", c), "CPU 核", c / Double(max(ProcessInfo.processInfo.activeProcessorCount, 1)), Night.text)
+        case .memory:
+            guard let m = s.memoryMB else { return ("—", "内存", 0, Night.dim) }
+            let share = s.availableMB.map { m / (m + $0) } ?? 0
+            return m >= 1000 ? (String(format: "%.1f", m / 1024), "内存 GB", share, share > 0.8 ? Night.red : Night.text)
+                : (String(format: "%.0f", m), "内存 MB", share, share > 0.8 ? Night.red : Night.text)
+        }
+    }
 }

@@ -8,7 +8,7 @@ struct NightJobView: View {
     @State private var confirmRemove = false
     @State private var placingCourt = false
     @State private var showDetail = false
-    @ObservedObject private var perf = PerfMonitor.shared
+    @State private var showPerf = false
 
     var body: some View {
         ScrollView {
@@ -50,7 +50,12 @@ struct NightJobView: View {
             if DemoData.arg("-demoSheet") == "court" { placingCourt = true }
             #if DEBUG
             if DemoData.arg("-demoPerf") == job.id { PerfMonitor.shared.fillDemo(job.id) }
+            if DemoData.arg("-demoSheet") == "perf" { showPerf = true }
             #endif
+            while !Task.isCancelled {  // 小表盘每秒读一次发热、CPU、内存
+                PerfMonitor.shared.tick()
+                try? await Task.sleep(for: .seconds(1))
+            }
         }
     }
 
@@ -68,12 +73,25 @@ struct NightJobView: View {
     private var progress: some View {
         VStack(alignment: .leading, spacing: 20) {
             VStack(spacing: 16) {
-                ZStack {
-                    NightRing(progress: job.overall, size: 176, width: 12, color: job.state == .running ? Night.yellow : Night.dim)
-                    HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        Text("\(Int((job.overall * 100).rounded()))").font(Night.num(56)).foregroundStyle(Night.text)
-                        Text("%").font(.system(size: 20, weight: .semibold)).foregroundStyle(Night.secondary)
+                // 圆环两边四个小表盘一直在；详细的性能面板点下面的按钮才展开
+                HStack(spacing: 0) {
+                    VStack(spacing: 18) {
+                        NightPerfDial(kind: .speed, jobId: job.id)
+                        NightPerfDial(kind: .thermal, jobId: job.id)
                     }
+                    .frame(maxWidth: .infinity)
+                    ZStack {
+                        NightRing(progress: job.overall, size: 176, width: 12, color: job.state == .running ? Night.yellow : Night.dim)
+                        HStack(alignment: .firstTextBaseline, spacing: 2) {
+                            Text("\(Int((job.overall * 100).rounded()))").font(Night.num(56)).foregroundStyle(Night.text)
+                            Text("%").font(.system(size: 20, weight: .semibold)).foregroundStyle(Night.secondary)
+                        }
+                    }
+                    VStack(spacing: 18) {
+                        NightPerfDial(kind: .cpu, jobId: job.id)
+                        NightPerfDial(kind: .memory, jobId: job.id)
+                    }
+                    .frame(maxWidth: .infinity)
                 }
                 .padding(.top, 8)
                 VStack(spacing: 4) {
@@ -83,7 +101,18 @@ struct NightJobView: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            if job.state == .running, NightPerfPanel.has(job.id, perf.state) { NightPerfPanel() }
+            VStack(spacing: 8) {
+                Button { withAnimation(.snappy(duration: 0.2)) { showPerf.toggle() } } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "gauge.with.dots.needle.33percent").font(.system(size: 13, weight: .semibold))
+                        Text("性能详情").font(.system(size: 14, weight: .semibold))
+                        Image(systemName: showPerf ? "chevron.up" : "chevron.down").font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundStyle(Night.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                if showPerf { NightPerfPanel(jobId: job.id) }
+            }
             steps
             Text("手机发热是正常的。被系统停下的话，回到 App 或者充电时会从停下的地方接着分析。")
                 .font(.system(size: 13)).foregroundStyle(Night.secondary)
