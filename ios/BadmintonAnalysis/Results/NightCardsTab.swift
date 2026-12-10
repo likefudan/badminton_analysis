@@ -17,8 +17,7 @@ struct NightCardsTab: View {
     private var layers: Set<CourtMap.Layer> { Set(layerNames.split(separator: ",").compactMap { CourtMap.Layer(rawValue: String($0)) }) }
     private func toggle(_ l: CourtMap.Layer) {
         var set = layers
-        if set.contains(l) { set.remove(l) } else { set.insert(l) }
-        if set.isEmpty { set = [l] }  // 至少留一层
+        if set.contains(l) { set.remove(l) } else { set.insert(l) }  // 可以全部关掉：只剩球场和一句提示
         layerNames = CourtMap.Layer.allCases.filter(set.contains).map(\.rawValue).joined(separator: ",")
     }
 
@@ -75,7 +74,7 @@ struct NightCardsTab: View {
         let color = Night.side(side)
         // 没有 spots.json 的旧结果只有活动范围和九宫格
         let offered = CourtMap.Layer.allCases.filter { has || $0 == .range || $0 == .grid }
-        let shown = layers.intersection(offered).isEmpty ? [.range] : layers.intersection(offered)
+        let shown = layers.intersection(offered)
         let hits = mine["hits"].array.count
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
@@ -83,7 +82,7 @@ struct NightCardsTab: View {
                 Spacer()
                 Text("回合内 " + Fmt.dur(p["in_play_s"].double ?? 0)).font(.system(size: 13)).foregroundStyle(Night.secondary)
             }
-            Text(CourtMap.headline(CourtMap.grid(mine, heat: p["heatmap"], side: side)))
+            Text(CourtMap.headline(mine, heat: p["heatmap"], side: side, layers: shown))
                 .font(.system(size: 15, weight: .semibold)).foregroundStyle(color)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
