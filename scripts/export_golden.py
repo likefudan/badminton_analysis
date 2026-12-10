@@ -429,8 +429,27 @@ def autocal_units() -> dict:
         frame = render_court(cam, courts, clutter)
         if lens is not None:
             frame = bend(frame, lens)
-        out["courts"][name] = {"size": list(cam.size), "bgr": rle(frame), "trace": autocal_trace(frame)}
+        out["courts"][name] = {"size": list(cam.size), "bgr": rle(frame), "trace": autocal_trace(frame),
+                               "manual": manual_calibration(frame, cam, lens)}
     return out
+
+
+def manual_calibration(frame: np.ndarray, cam, lens) -> dict:
+    """`badminton calibrate --points ...` (lens auto): six clicked markers, half a pixel off, through the lens."""
+    from badminton.autocal import estimate_lens
+    from badminton.court import MARKERS, CourtCalibration
+
+    names = ["near_left_corner", "near_right_corner", "far_right_corner", "far_left_corner",
+             "near_short_service_center", "far_short_service_center"]
+    pts = cam.project(np.array([MARKERS[n] for n in names]))
+    if lens is not None:
+        pts = lens.distort(pts, cam.size)
+    pts = np.round(pts + np.random.default_rng(5).normal(0, 0.5, pts.shape), 2)
+    clicks = {n: (float(x), float(y)) for n, (x, y) in zip(names, pts)}
+    found = estimate_lens(frame, CourtCalibration(clicks, cam.size))
+    calib = CourtCalibration(clicks, cam.size, found)
+    return {"points": [[n, list(xy)] for n, xy in clicks.items()],
+            "lens": found.to_json() if found else None, "H": calib.H, "reprojection_error_px": calib.reprojection_error_px}
 
 
 CALIBRATION_FRACTIONS = (0.5, 0.25, 0.75, 0.1, 0.9)  # node.auto_calibrate_video

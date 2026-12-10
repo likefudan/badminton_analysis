@@ -4,12 +4,10 @@
 <dict>
 	<key>UIBackgroundModes</key>
 	<array>
-		<string>fetch</string>
 		<string>processing</string>
 	</array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
-		<string>dev.llmat.badmintonanalysis.refresh</string>
 		<string>dev.llmat.badmintonanalysis.analyze-later</string>
 		<string>dev.llmat.badmintonanalysis.analyze.*</string>
 	</array>

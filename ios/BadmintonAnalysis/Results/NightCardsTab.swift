@@ -35,7 +35,7 @@ struct NightCardsTab: View {
             }
         }
         .task(id: video.result("positioning.json")?.size) {
-            guard video.has("positioning.json"), let d = try? await APIClient.shared.resultData(video.id, "positioning.json") else { return }
+            guard video.has("positioning.json"), let u = DeviceJobs.shared.resultURL(video.id, "positioning.json"), let d = try? Data(contentsOf: u) else { return }
             positioning = JSONValue.parse(d)
         }
     }

@@ -111,6 +111,71 @@ struct NightRing: View {
     }
 }
 
+/// 菜单和「我」里的一行：图标、标题、一行说明，右边是箭头或者别的东西。
+struct NightRow<Trailing: View>: View {
+    var icon: String? = nil
+    let title: String
+    var sub: String? = nil
+    var color: Color = Night.text
+    @ViewBuilder var trailing: () -> Trailing
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if let icon {
+                Image(systemName: icon).font(.system(size: 17)).foregroundStyle(color == Night.text ? Night.secondary : color).frame(width: 26)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(color)
+                if let sub, !sub.isEmpty { Text(sub).font(.system(size: 13)).foregroundStyle(Night.secondary).lineLimit(2) }
+            }
+            Spacer(minLength: 8)
+            trailing()
+        }
+        .padding(.horizontal, 16)
+        .frame(minHeight: 56)
+        .contentShape(Rectangle())
+    }
+}
+
+extension NightRow where Trailing == NightChevron {
+    init(icon: String? = nil, title: String, sub: String? = nil, color: Color = Night.text) {
+        self.init(icon: icon, title: title, sub: sub, color: color) { NightChevron() }
+    }
+}
+
+struct NightChevron: View {
+    var body: some View {
+        Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.hex(0x5E6B65))
+    }
+}
+
+/// 几行放在一张卡片里，行和行之间一条细线。
+struct NightGroup<Content: View>: View {
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Group(subviews: content()) { rows in
+                ForEach(rows) { row in
+                    row
+                    if row.id != rows.last?.id { Rectangle().fill(Night.line).frame(height: 1).padding(.leading, 16) }
+                }
+            }
+        }
+        .background(Night.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+}
+
+/// 一组的小标题。
+struct NightSectionTitle: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 4)
+    }
+}
+
 /// 一场比赛的几个数字（比分、回合数、最长回合），首页和结果页都用。
 @MainActor
 final class MatchSummary: ObservableObject {
@@ -125,20 +190,21 @@ final class MatchSummary: ObservableObject {
     private var keys: [String: String] = [:]
 
     func load(_ v: Video) async {
-        let key = ["points.json", "movement.json"].map { "\(v.result($0)?.size ?? -1)" }.joined(separator: "|")
+        let jobs = DeviceJobs.shared
+        let labels = jobs.job(v.id)?.rallyWinners ?? [:]
+        let key = ["points.json", "movement.json"].map { "\(v.result($0)?.size ?? -1)" }.joined(separator: "|") + "|\(labels.hashValue)"
         if keys[v.id] == key { return }
         keys[v.id] = key
-        let api = APIClient.shared
+        func doc(_ name: String) -> JSONValue? {
+            guard v.has(name), let u = jobs.resultURL(v.id, name), let d = try? Data(contentsOf: u) else { return nil }
+            return JSONValue.parse(d)
+        }
         var out = Info()
-        if v.has("points.json"), let d = try? await api.resultData(v.id, "points.json"), let doc = JSONValue.parse(d) {
-            var labels: [String: String] = [:]
-            if let l = try? await api.get(JSONValue.self, "/videos/\(v.id)/rally-labels") {
-                labels = l["labels"].object.compactMapValues { $0["winner"].string }
-            }
-            let t = RallyTable(doc: doc, labels: labels)
+        if let pts = doc("points.json") {
+            let t = RallyTable(doc: pts, labels: labels)
             out = Info(near: t.sides["near"] ?? 0, far: t.sides["far"] ?? 0, judged: t.judged, total: t.total,
                        longest: t.rows.filter { !$0.deadBall }.map(\.hits).max() ?? 0, hasPoints: t.total > 0)
-        } else if v.has("movement.json"), let d = try? await api.resultData(v.id, "movement.json"), let mv = JSONValue.parse(d) {
+        } else if let mv = doc("movement.json") {
             out.total = mv["rallies"].array.count
         }
         info[v.id] = out

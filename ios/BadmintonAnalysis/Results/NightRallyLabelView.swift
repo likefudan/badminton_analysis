@@ -11,7 +11,6 @@ struct NightRallyLabelView: View {
     /// 这次跳过的回合。
     @State private var skipped: Set<Int> = []
     @State private var error: String?
-    @State private var saving = false
     @State private var started = false
     @State private var stopper: Any?
     @State private var stopperOwner: AVPlayer?
@@ -91,7 +90,6 @@ struct NightRallyLabelView: View {
             if let error { Text(error).font(.footnote).foregroundStyle(Night.red).padding(.horizontal, 16).padding(.top, 12) }
             Spacer(minLength: 0)
         }
-        .disabled(saving)
     }
 
     private func done(_ t: RallyTable) -> some View {
@@ -180,10 +178,10 @@ struct NightRallyLabelView: View {
         let p = model.player(video, name)
         let end = Double(r.lastFrame) / max(1, fps)
         clearStopper()
-        let stop = CMTime(seconds: end + 2, preferredTimescale: 600)
+        let stop = CMTime(seconds: model.videoTime(name, end + 2), preferredTimescale: 600)
         stopper = p.addBoundaryTimeObserver(forTimes: [NSValue(time: stop)], queue: .main) { [weak p] in p?.pause() }
         stopperOwner = p
-        p.seek(to: CMTime(seconds: max(r.startS, end - 4), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        p.seek(to: CMTime(seconds: model.videoTime(name, max(r.startS, end - 4)), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         p.play()
     }
 
@@ -193,19 +191,12 @@ struct NightRallyLabelView: View {
         stopperOwner = nil
     }
 
+    /// 存在这台手机上；离开结果页时（或者生成 AI 报告前）再重算统计。
     private func label(_ t: RallyTable, _ r: RallyTable.Row, _ winner: String) async {
         let frame = r.labelFrame ?? r.lastFrame
-        let before = model.rallyLabels
-        saving = true
-        defer { saving = false }
         model.rallyLabels[String(frame)] = winner
-        do {
-            try await APIClient.shared.data("/videos/\(video.id)/rally-labels", method: "PUT", json: ["items": [["frame": frame, "winner": winner]]])
-            error = nil
-            if let t2 = table { go(next(t2, after: r.lastFrame)) }
-        } catch {
-            model.rallyLabels = before
-            self.error = "没存上：" + error.localizedDescription
-        }
+        DeviceJobs.shared.setRallyWinner(video.id, frame: frame, winner: winner)
+        error = nil
+        if let t2 = table { go(next(t2, after: r.lastFrame)) }
     }
 }

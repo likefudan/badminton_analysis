@@ -22,17 +22,6 @@ struct Me: Codable, Equatable {
     /// 「能用 Mac 分析」：upload own videos to the owner's Mac (owner can always upload).
     var isAnalyst: Bool { isActive && !isOwner && canAnalyze == true }
     var canUpload: Bool { isOwner || isAnalyst }
-    /// 「分析录像」 at all: on this iPhone (every approved account; the models are downloaded first) or on the Mac (canUpload).
-    /// Since 2026-12-09 also accounts still waiting for approval (they see only their own clips).
-    var canAnalyzeOnPhone: Bool { isOwner || (status != "disabled" && deviceAnalysis == true) }
-    var isPending: Bool { status == "pending" }
-    var canStartAnalysis: Bool { canUpload || canAnalyzeOnPhone }
-    /// A clip this account may manage (rename, delete, AI report): its own upload.
-    func owns(_ v: Video) -> Bool {
-        guard status != "disabled", let e = email, !e.isEmpty, v.uploader == e else { return false }
-        return isAnalyst || v.source == "device"
-    }
-
     /// Same words as the website's account menu (project memory site-roles).
     var roleLabel: String {
         if status == "pending" { return "等管理员批准" }
@@ -105,6 +94,13 @@ struct AIUsage: Codable, Equatable {
     var createdAt: String?
 }
 
+/// Rally winners set by hand: how many, when they last changed, up to when the results follow them.
+struct RallyLabelsInfo: Codable, Equatable {
+    var count: Int?
+    var changedAt: String?
+    var syncedAt: String?
+}
+
 struct Video: Codable, Identifiable, Equatable {
     var id: String
     var title: String?
@@ -124,6 +120,7 @@ struct Video: Codable, Identifiable, Equatable {
     var results: [ResultFile]
     var playerNames: [String: String]?
     var playerNamesWas: [String: [String]]?
+    var rallyLabels: RallyLabelsInfo?
     var ai: [AIUsage]?
     var originalDeleted: Bool?
 
@@ -166,6 +163,8 @@ struct AIInfo: Decodable {
         var asks: Count
     }
     var available: Bool
+    /// The App's cloud AI report is a beta feature that costs model tokens: only for accounts the owner switched it on for.
+    var approved: Bool?
     var models: [Model]?
     var defaultModel: String?
     var quota: Quota?

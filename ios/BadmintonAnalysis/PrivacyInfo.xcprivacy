@@ -2,11 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
   App 的隐私清单（App Store 要求）。和 App Store Connect 的「App 隐私」问卷、ba.llmat.dev/privacy 要一致，见 ios/APPSTORE.md。
+  2026-12-09 用户定：App 不用登录，录像和结果只在手机上，不上传；只有要 AI 报告时才用 Apple / Google 登录。
   - 不跟踪（没有广告、没有第三方统计 SDK），所以 NSPrivacyTracking = false，没有跟踪域名。
-  - 收集的数据都和账号关联、只用于 App 功能：邮箱和名字（Apple / Google 登录）、用户 ID（Apple 的 sub）、
-    上传的录像和分析结果、自己输入的内容（球员名字、问 AI 的问题）。
-  - Required Reason API：UserDefaults（App 自己的设置和缓存）；文件时间和大小（上传、读帧时看 App 自己目录里的文件）；
-    开机以来的时间（DispatchTime 量耗时）。
+  - 收集的数据（只在登录用 AI 报告时）：邮箱和名字、用户 ID（Apple 的 sub）、其他用户内容（统计摘要、球员名字、问 AI 的问题），
+    都和账号关联、只用于 App 功能。录像不上传，所以不申报「照片或视频」。
+  - Required Reason API：UserDefaults（App 自己的设置和缓存）；文件时间和大小（读帧、存结果时看 App 自己目录里的文件）；
+    开机以来的时间（DispatchTime 量耗时）；剩余空间（85F4.1：「我」页里告诉用户手机还剩多少空间；E174.1：下载分析模型前看空间够不够）。
 -->
 <plist version="1.0">
 <dict>
@@ -54,18 +55,6 @@
 		</dict>
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
-			<string>NSPrivacyCollectedDataTypePhotosorVideos</string>
-			<key>NSPrivacyCollectedDataTypeLinked</key>
-			<true/>
-			<key>NSPrivacyCollectedDataTypeTracking</key>
-			<false/>
-			<key>NSPrivacyCollectedDataTypePurposes</key>
-			<array>
-				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
-			</array>
-		</dict>
-		<dict>
-			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeOtherUserContent</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key>
 			<true/>
@@ -102,6 +91,15 @@
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
 				<string>35F9.1</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryDiskSpace</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>85F4.1</string>
+				<string>E174.1</string>
 			</array>
 		</dict>
 	</array>

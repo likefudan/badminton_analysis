@@ -1,11 +1,12 @@
 import Foundation
 
-/// 界面开发用（只在 Debug 构建里）：不登录、不联网，用本地文件夹里的示例数据显示所有页面。
+/// 界面开发用（只在 Debug 构建里）：不联网，用本地文件夹里的示例数据显示所有页面。
 ///
 ///     xcrun simctl launch booted dev.llmat.badmintonanalysis -demoData /path/to/demo
 ///
-/// 文件夹里：`me.json`（GET /me）、`videos.json`（GET /videos）、`ai.json`（GET /ai）、
-/// `videos/<id>/<结果文件名>`（GET /videos/<id>/results/<name>）。其他请求回 404，写操作回 `{}`。
+/// 文件夹里（`ios/scripts/make_demo_data.py` 生成）：`jobs/jobs.json` 是这台手机上的录像（DeviceJobs 的格式），
+/// `jobs/<id>/results/` 是每段的结果文件。示例模式下不会开始分析，也不往文件夹里写。
+/// 账号默认没登录；加 `-demoLogin 1` 当作已登录（`me.json` 回答 GET /me，`ai.json` 回答 GET /app/review）。
 enum DemoData {
     #if DEBUG
     static let dir: URL? = {
@@ -17,8 +18,8 @@ enum DemoData {
     static let dir: URL? = nil
     #endif
 
-    /// 截图用：`-demoOpen <录像 id>` 直接打开结果页，`-demoTab <overview|strokes|cards|review|videos|process>` 选标签，
-    /// `-demoRoot settings` 打开「设置」，`-demoSheet upload` 打开「分析录像」。
+    /// 截图用：`-demoOpen <录像 id>` 直接打开结果页（没分析完的打开进度页），`-demoTab <overview|strokes|cards|review>` 选标签，
+    /// `-demoSheet <new|me|manage|label>` 打开「新分析」「我」、结果页的「…」菜单、补标回合，`-demoScroll <bottom|点数>` 滚动。
     static func arg(_ name: String) -> String? {
         guard dir != nil else { return nil }
         let args = ProcessInfo.processInfo.arguments
@@ -26,9 +27,6 @@ enum DemoData {
         return args[i + 1]
     }
 
-    static func resultFile(_ videoId: String, _ name: String) -> URL? {
-        dir?.appendingPathComponent("videos").appendingPathComponent(videoId).appendingPathComponent(name)
-    }
 }
 
 #if DEBUG
@@ -42,19 +40,14 @@ final class DemoProtocol: URLProtocol {
         let path = url.path.replacingOccurrences(of: "/api/v1", with: "")
         let parts = path.split(separator: "/").map(String.init)
         var body: Data?
-        if request.httpMethod ?? "GET" != "GET" {
+        if path == "/app/review", request.httpMethod == "POST" {
+            body = try? Data(contentsOf: dir.appendingPathComponent("answer.json"))
+        } else if request.httpMethod ?? "GET" != "GET" {
             body = Data("{}".utf8)
         } else if path == "/me" {
             body = try? Data(contentsOf: dir.appendingPathComponent("me.json"))
-        } else if path == "/videos" {
-            body = try? Data(contentsOf: dir.appendingPathComponent("videos.json"))
-        } else if path == "/ai" {
+        } else if path == "/app/review" {
             body = try? Data(contentsOf: dir.appendingPathComponent("ai.json"))
-        } else if parts.count >= 4, parts[0] == "videos", parts[2] == "results" {
-            let name = parts[3...].joined(separator: "/").removingPercentEncoding ?? parts[3]
-            body = DemoData.resultFile(parts[1], name).flatMap { try? Data(contentsOf: $0) }
-        } else if parts.count == 3, parts[0] == "videos", parts[2] == "rally-labels" {
-            body = Data(#"{"labels":{}}"#.utf8)
         }
         let res = HTTPURLResponse(url: url, statusCode: body == nil ? 404 : 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
         client?.urlProtocol(self, didReceive: res, cacheStoragePolicy: .notAllowed)

@@ -1,7 +1,7 @@
 import AVFoundation
 import SwiftUI
 
-/// One video's result files, loaded like the website's renderDetail: movement.json (overview),
+/// One recording's result files, read from the job folder on this phone like the website's renderDetail: movement.json (overview),
 /// technique.json (逐拍分析), points.json + rally labels (回合和得失分), plus result videos.
 @MainActor
 final class ResultModel: ObservableObject {
@@ -30,16 +30,16 @@ final class ResultModel: ObservableObject {
     @Published var answers: String?
     @Published var ai: AIInfo?
     @Published var message: String?
-    /// 夜场风格：每次「跳到视频」加一，结果页滚回顶部的播放器。
+    /// 夜场风格：点时间跳到视频时加一，结果页滚回顶部的播放器。
     @Published var seekTick = 0
     private var loadedKey = ""
     private var reviewKey = ""
     private var players: [String: AVPlayer] = [:]
-    private let api = APIClient.shared
+    private let jobs = DeviceJobs.shared
 
     init(videoId: String) { self.videoId = videoId }
 
-    /// Names: typed on the website/app > baked into the Mac's results (「球员 1」).
+    /// Names: typed on the result page > baked into the results (「球员 1」).
     func names(_ v: Video) -> [String: String] {
         var n: [String: String] = [:]
         for p in movement?["players"].array ?? [] {
@@ -65,16 +65,16 @@ final class ResultModel: ObservableObject {
             async let tq = json(v, "technique.json")
             async let pt = json(v, "points.json")
             (movement, technique, points) = await (mv, tq, pt)
-            if points != nil, let l = try? await api.get(JSONValue.self, "/videos/\(v.id)/rally-labels") {
-                rallyLabels = l["labels"].object.compactMapValues { $0["winner"].string }
-            }
+            rallyLabels = jobs.job(v.id)?.rallyWinners ?? [:]
         }
         await loadReview(v)
-        if canEdit, ai == nil { ai = try? await api.get(AIInfo.self, "/ai") }
     }
 
+    /// The account's AI report quota (only when signed in; the report is optional).
+    func loadQuota() async { ai = try? await APIClient.shared.get(AIInfo.self, "/app/review") }
+
     private func json(_ v: Video, _ name: String) async -> JSONValue? {
-        guard v.has(name), let d = try? await api.resultData(v.id, name) else { return nil }
+        guard v.has(name), let u = jobs.resultURL(v.id, name), let d = try? Data(contentsOf: u) else { return nil }
         return JSONValue.parse(d)
     }
 
@@ -84,7 +84,7 @@ final class ResultModel: ObservableObject {
         if key == reviewKey && !force { return }
         reviewKey = key
         func text(_ name: String) async -> String? {
-            guard let d = try? await api.resultData(v.id, name) else { return nil }
+            guard let u = jobs.resultURL(v.id, name), let d = try? Data(contentsOf: u) else { return nil }
             return String(data: d, encoding: .utf8)
         }
         report = md != nil ? await text("review.md") : nil
@@ -95,9 +95,7 @@ final class ResultModel: ObservableObject {
 
     func player(_ v: Video, _ name: String) -> AVPlayer {
         if let p = players[name] { return p }
-        let asset = DemoData.resultFile(v.id, name).map { AVURLAsset(url: $0) }
-            ?? AVURLAsset(url: api.resultURL(v.id, name), options: ["AVURLAssetHTTPHeaderFieldsKey": api.authHeaders])
-        let p = AVPlayer(playerItem: AVPlayerItem(asset: asset))
+        let p = jobs.resultURL(v.id, name).map { AVPlayer(url: $0) } ?? AVPlayer()
         players[name] = p
         return p
     }
@@ -106,8 +104,9 @@ final class ResultModel: ObservableObject {
 
     /// 「点时间跳到视频」: open the 视频 tab and play the track+skeleton video from 1.5 s earlier.
     func seek(_ v: Video, _ t: Double) {
+        if Theme.isNight { playMain(v, at: t - 1.5); return }
         guard let name = ["combined.mp4", "skeleton.mp4"].first(where: v.has) ?? v.results.first(where: { $0.name.hasSuffix(".mp4") && !$0.name.hasPrefix("shot.") })?.name else { return }
-        if Theme.isNight { seekTick += 1 } else { tab = .videos }
+        tab = .videos
         let p = player(v, name)
         p.seek(to: CMTime(seconds: max(0, t - 1.5), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         p.play()

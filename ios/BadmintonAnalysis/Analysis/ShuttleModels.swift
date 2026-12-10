@@ -47,29 +47,40 @@ final class TrackNetModel {
         return out
     }
 
-    /// Runs up to `batch` windows; each window = 9 pictures' planes (background first, then 8 frames).
+    /// A picture as the model's input stores it: its planes (`planes`) already in the input's number
+    /// type (float16 or float32 bytes), converted once per frame instead of once per window it is in
+    /// (8 times); the same conversion, so the same bytes.
+    func picture(_ img: RGBImage) -> [UInt8] {
+        var planes = Self.planes(img)
+        let n = Self.pictureSize
+        if !inputIsHalf {
+            return planes.withUnsafeBytes { [UInt8]($0) }
+        }
+        var out = [UInt8](repeating: 0, count: n * 2)
+        planes.withUnsafeMutableBufferPointer { src in
+            out.withUnsafeMutableBytes { dst in
+                var s = vImage_Buffer(data: src.baseAddress!, height: 1, width: vImagePixelCount(n), rowBytes: n * 4)
+                var d = vImage_Buffer(data: dst.baseAddress!, height: 1, width: vImagePixelCount(n), rowBytes: n * 2)
+                vImageConvert_PlanarFtoPlanar16F(&s, &d, 0)
+            }
+        }
+        return out
+    }
+
+    /// Runs up to `batch` windows; each window = 9 pictures (`picture`: background first, then 8 frames).
     /// Returns per window its 8 heatmaps. A short call is padded with its last window, as the Mac does.
-    func run(_ windowsIn: [[[Float]]]) throws -> [[[Float]]] {
+    func run(_ windowsIn: [[[UInt8]]]) throws -> [[[Float]]] {
         precondition(!windowsIn.isEmpty && windowsIn.count <= batch)
         let t0 = now()
         let k = windowsIn.count
-        let per = (ShuttleNet.seqLen + 1) * Self.pictureSize
+        let bytes = Self.pictureSize * (inputIsHalf ? 2 : 4)
+        let per = (ShuttleNet.seqLen + 1) * bytes
         let base = input.dataPointer
         for b in 0..<batch {
             let w = windowsIn[min(b, k - 1)]
             for (p, pic) in w.enumerated() {
-                let off = b * per + p * Self.pictureSize
-                pic.withUnsafeBufferPointer { src in
-                    if inputIsHalf {
-                        var s = vImage_Buffer(data: UnsafeMutableRawPointer(mutating: src.baseAddress!), height: 1,
-                                              width: vImagePixelCount(Self.pictureSize), rowBytes: Self.pictureSize * 4)
-                        var d = vImage_Buffer(data: base.advanced(by: off * 2), height: 1,
-                                              width: vImagePixelCount(Self.pictureSize), rowBytes: Self.pictureSize * 2)
-                        vImageConvert_PlanarFtoPlanar16F(&s, &d, 0)
-                    } else {
-                        base.advanced(by: off * 4).copyMemory(from: src.baseAddress!, byteCount: Self.pictureSize * 4)
-                    }
-                }
+                precondition(pic.count == bytes)
+                pic.withUnsafeBytes { src in base.advanced(by: b * per + p * bytes).copyMemory(from: src.baseAddress!, byteCount: bytes) }
             }
         }
         let out = try model.prediction(from: MLDictionaryFeatureProvider(dictionary: ["frames": input]))

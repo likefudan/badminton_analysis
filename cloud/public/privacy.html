@@ -28,142 +28,105 @@
 <main>
 <header><img src="/logo.svg" alt=""><a href="/">BA · Badminton Analysis</a></header>
 <h1>Privacy Policy</h1>
-<p class="quiet">Last updated: December 8, 2026</p>
+<p class="quiet">Last updated: December 9, 2026</p>
 <p class="lang"><a href="#zh">中文版</a></p>
 
-<p>Badminton Analysis (“BA”, “the Service”) is the iPhone app <b>Badminton Analysis</b> and the website <b>ba.llmat.dev</b>. Both analyse recordings of badminton matches: player movement and positioning, shots, rallies and short AI-written reports. The Service is run by an individual (“the operator”, “we”), not a company. This policy explains what information the Service collects, why, who it is shared with and what you can do about it.</p>
+<p>This policy covers two things run by one individual (“the operator”, “we”), not a company: the iPhone app <b>Badminton Analysis</b> (“the App”), which you use on your own, and the website <b>ba.llmat.dev</b> (“the Website”), which small groups use to share one computer for analysing match recordings.</p>
 
-<h2>1. Information we collect</h2>
-<ul>
-  <li><b>Sign-in information.</b> When you sign in with Apple we receive a stable Apple user identifier for this app, and — the first time only, and only if you allow it — your name and email address. If you choose “Hide My Email”, we receive an Apple relay address instead of your real one. When you sign in with Google (in the app or on the website) we receive your email address, your name and the address of your profile picture; we request only the basic <code>openid</code>, <code>email</code> and <code>profile</code> scopes. We never receive your Apple or Google password.</li>
-  <li><b>Account records.</b> Your role (viewer, annotator or administrator), whether your account is approved, when it was created and when you last signed in.</li>
-  <li><b>Recordings and results.</b> If you upload a recording, we store it until it has been transferred for processing, and we store the analysis results (statistics, charts, still images and short video clips cut from the recording). If you analyse a recording <i>on your iPhone</i>, the original recording stays on your iPhone; the app uploads only the analysis results to your account, so that you can also see them on the website. Recordings and results may show identifiable people on court.</li>
-  <li><b>Things you type.</b> Video titles, player names you enter, rally results you mark, and questions you ask about an AI report.</li>
-  <li><b>Labeling work</b> (website, invited annotators only): the tasks you claim and the labels you save, with your email address and the time.</li>
-  <li><b>Technical data.</b> Our hosting provider processes IP addresses and standard request logs to deliver and protect the Service.</li>
-</ul>
-<p>The app does <b>not</b> collect your location, contacts, advertising identifier, browsing history, health data or diagnostics, and it contains no advertising or third-party analytics SDKs. It does not track you across other companies’ apps or websites.</p>
+<h2>Part A — the iPhone app</h2>
 
-<h2>2. Photos, camera and files on your iPhone</h2>
+<h3>1. Your videos and results stay on your iPhone</h3>
 <ul>
-  <li>The app picks recordings with the system photo picker: it can read only the videos you select, not the rest of your library.</li>
-  <li>The app writes to your photo library only when you tap to save a video, and asks for permission first.</li>
-  <li>Analysis on your iPhone runs entirely on the device. Temporary copies and results are kept in the app’s own storage and are removed when you delete them or the app.</li>
-  <li>Your sign-in token is stored in the iOS Keychain; app settings are stored on the device.</li>
+  <li>You do not need an account to use the App.</li>
+  <li>You pick recordings with the system photo picker, so the App can read only the videos you select. The analysis (court, players, shuttle, shots, rallies, charts and clips) runs entirely on your iPhone. Your videos and the results are <b>not uploaded</b> and are not shared with anyone.</li>
+  <li>The App writes to your photo library only when you tap to save a video, and asks for permission first.</li>
+  <li>Results are kept in the App’s own storage until you delete them or the App.</li>
 </ul>
 
-<h2>3. How we use information</h2>
-<ul>
-  <li>To sign you in, decide what you may see and let administrators approve new accounts.</li>
-  <li>To analyse recordings and show you the results, in the app and on the website.</li>
-  <li>To write AI reports and answer your questions about them.</li>
-  <li>For invited annotators: to hand out labeling tasks and record who labeled what; labels are used to evaluate and train the analysis models.</li>
-</ul>
-<p>We do not sell personal information, show advertising, or use Apple or Google sign-in data for any purpose other than the ones listed above.</p>
+<h3>2. Downloading the analysis models</h3>
+<p>Before the first analysis the App downloads its analysis models from ba.llmat.dev. Like any web request this reveals your IP address and device type to our hosting provider (Cloudflare); no account or personal information is sent.</p>
 
-<h2>4. Who can see your information</h2>
+<h3>3. Optional: AI reports (needs sign-in and approval)</h3>
 <ul>
-  <li><b>You</b> and the <b>operator</b> can see the recordings and results you upload. Members approved by the operator can see the operator’s own recordings that have results, but not recordings uploaded by other members.</li>
-  <li><b>Administrators</b> can see members’ names, email addresses, sign-in times and labeling activity.</li>
-  <li><b>Service providers.</b> The website, its database and its file storage run on <b>Cloudflare</b>. <b>Apple</b> and <b>Google</b> provide sign-in. Uploaded recordings are processed on a computer controlled by the operator. To write AI reports, a text summary of match statistics, player names and your questions (not the video, and not your account details) are sent to AI models hosted on <b>Microsoft Azure</b>.</li>
-  <li>We may disclose information if the law requires it.</li>
+  <li><b>Copy the prompt instead.</b> Without signing in you can copy a ready-made prompt containing the match statistics and paste it into any AI assistant you choose. The App only puts it on your clipboard; nothing is sent to us, and what happens next is governed by that assistant’s own privacy policy.</li>
+  <li>AI reports written by our server are a <b>beta feature</b>: they cost money to generate, so they are available only to signed-in accounts that the operator has specially approved. To ask for one, you sign in with Apple or Google. We receive a stable account identifier, your email address (with Apple this may be a private relay address) and, if you allow it, your name. We never receive your password.</li>
+  <li>To write a report, the App sends a <b>text summary of the match statistics</b> (for example distances, shot counts and rally lengths), the player names you typed and any question you ask — <b>not the video</b> — to our server, which passes it to AI models hosted on <b>Microsoft Azure</b> and sends the answer back.</li>
+  <li>We keep your account record and a count of the reports you requested (to apply monthly limits). We do not keep your statistics or reports after they are delivered, except in standard short-lived server logs.</li>
+  <li>You can delete your account at any time in the App (Settings › Account › Delete Account). This deletes your account and sign-in sessions immediately; if you signed in with Apple, we also ask Apple to revoke the App’s access.</li>
 </ul>
 
-<h2>5. How long we keep it</h2>
+<h3>4. No tracking</h3>
+<p>The App contains no advertising and no third-party analytics or tracking SDKs, and does not track you across other companies’ apps or websites. It does not collect your location, contacts, health data or diagnostics.</p>
+
+<h2>Part B — the website ba.llmat.dev (groups)</h2>
 <ul>
-  <li>Website sessions expire after 30 days. App sign-ins last 90 days and are renewed while you use the app. Signing out ends the session.</li>
-  <li>Original recordings are removed from cloud storage once they have been transferred for processing. Recent results stay in the cloud while they are in use; older results are removed when storage runs low.</li>
-  <li>Account records and labels are kept while the project is active, or until you delete your account.</li>
+  <li><b>Accounts.</b> Members sign in with Google (or Apple). We receive the email address, name and profile picture address. The operator approves who may join the group and sets their role (viewer, annotator, administrator).</li>
+  <li><b>Shared recordings.</b> Recordings uploaded to the Website are processed on a computer controlled by the operator and the results (statistics, charts, images and short clips) are shared with the members of the group. Recordings may show identifiable people. Original recordings are removed from cloud storage once they have been transferred for processing; recent results stay while there is space.</li>
+  <li><b>Labeling.</b> Invited annotators’ labels are stored with their email address and time and are used to evaluate and train the analysis models.</li>
+  <li><b>AI reports.</b> A text summary of match statistics and members’ questions (not the video) are sent to AI models on Microsoft Azure.</li>
+  <li><b>Cookies.</b> Only the cookies needed to sign in (session up to 30 days). No analytics or advertising cookies.</li>
+  <li><b>Providers.</b> Cloudflare (hosting, database, file storage), Google and Apple (sign-in), Microsoft Azure (AI reports).</li>
 </ul>
 
-<h2>6. Deleting your account and your choices</h2>
+<h2>Your choices</h2>
 <ul>
-  <li><b>In the app:</b> Settings › Account › Delete Account (设置 › 账号 › 删除账号). This immediately deletes your account, all your sign-in sessions, and the recordings and results you uploaded. Labels you made are kept but no longer linked to you (they are attributed to “deleted”). If you signed in with Apple, we also ask Apple to revoke the app’s access.</li>
-  <li><b>On the website</b>, or if you cannot use the app: email <a href="mailto:support@llmat.dev">support@llmat.dev</a> and we will delete your account within 30 days.</li>
-  <li>You can also stop the app’s access in your iPhone’s Settings › Apple Account › Sign in with Apple, or in your <a href="https://myaccount.google.com/permissions" rel="noopener">Google account settings</a>.</li>
-  <li>You can ask for a copy of your information or ask us to correct it by emailing <a href="mailto:support@llmat.dev">support@llmat.dev</a>.</li>
+  <li>Delete the App’s data by deleting results in the App or deleting the App. Delete an App account in the App’s settings.</li>
+  <li>For a Website account, or to get a copy of or correct your information, email <a href="mailto:support@llmat.dev">support@llmat.dev</a>; we will act within 30 days.</li>
+  <li>You can also revoke access in iPhone Settings › Apple Account › Sign in with Apple, or in your <a href="https://myaccount.google.com/permissions" rel="noopener">Google account settings</a>.</li>
 </ul>
 
-<h2>7. Security</h2>
-<p>All traffic uses HTTPS. Sign-in tokens are stored on our side only in hashed form, and Google and Apple sign-in tokens are verified against their public keys. No system is perfectly secure, so we cannot guarantee absolute security.</p>
+<h2>Security, children, changes</h2>
+<p>All traffic uses HTTPS and sign-in tokens are stored on our side only in hashed form. The App and Website are not directed to children under 13. We may update this policy; the date at the top shows when it last changed.</p>
 
-<h2>8. Children</h2>
-<p>The Service is not directed to children under 13 and we do not knowingly collect their information. If you believe a child has given us information, contact us and we will delete it.</p>
-
-<h2>9. Changes</h2>
-<p>We may update this policy. The date at the top shows when it last changed; important changes will also be shown in the app.</p>
-
-<h2>10. Contact</h2>
-<p>Questions or requests about your information: <a href="mailto:support@llmat.dev">support@llmat.dev</a>.</p>
+<h2>Contact</h2>
+<p><a href="mailto:support@llmat.dev">support@llmat.dev</a></p>
 
 <hr id="zh" style="margin:48px 0 24px;border:0;border-top:1px solid var(--line)">
 <h1>隐私政策（中文）</h1>
-<p class="quiet">更新于 2026 年 12 月 8 日。中英文内容一致，如有出入以英文版为准。</p>
+<p class="quiet">更新于 2026 年 12 月 9 日。中英文内容一致，如有出入以英文版为准。</p>
+<p>本政策适用于由个人（“运营者”，“我们”）运营的两样东西：iPhone App <b>Badminton Analysis</b>（“App”，个人自己用），和网站 <b>ba.llmat.dev</b>（“网站”，给一小群人共用一台电脑分析比赛录像）。</p>
 
-<p>Badminton Analysis（“BA”，“本服务”）包括 iPhone App <b>Badminton Analysis</b> 和网站 <b>ba.llmat.dev</b>，用来分析羽毛球比赛录像：球员跑动和站位、击球、回合，以及 AI 写的简短报告。本服务由个人（“运营者”，“我们”）运营，不是公司。</p>
-
-<h2>1. 我们收集什么</h2>
+<h2>一、iPhone App</h2>
+<h3>1. 录像和结果都留在你的 iPhone 上</h3>
 <ul>
-  <li><b>登录信息。</b>通过 Apple 登录时，我们拿到 Apple 给这个 App 的固定用户标识，以及（只在第一次、并且你同意时）你的名字和邮箱；如果你选了「隐藏邮件地址」，我们拿到的是 Apple 的中转邮箱。用 Google 登录时，我们拿到你的邮箱、名字和头像地址，只申请 <code>openid</code>、<code>email</code>、<code>profile</code> 这几项基本权限。我们拿不到你的 Apple 或 Google 密码。</li>
-  <li><b>账号记录。</b>你的身份（普通用户、标注员或管理员）、是否已批准、创建和最近登录的时间。</li>
-  <li><b>录像和结果。</b>你上传的录像在转去分析之前存在云端；分析结果（统计数字、图表、截图和从录像里剪出的短视频）存在云端。<b>在 iPhone 上分析</b>的录像，原片留在你的手机里，App 只把分析结果传到你的账号下，这样网站上也能看。录像和结果里可能有能认出来的人。</li>
-  <li><b>你输入的内容。</b>录像标题、球员名字、标的回合胜负、问 AI 报告的问题。</li>
-  <li><b>标注</b>（只有网站上受邀的标注员）：你领的任务和保存的标注，连同你的邮箱和时间。</li>
-  <li><b>技术数据。</b>托管服务商为了提供和保护服务，会处理 IP 地址和常规访问日志。</li>
-</ul>
-<p>App <b>不</b>收集你的位置、通讯录、广告标识符、浏览记录、健康数据或诊断数据，没有广告和第三方统计 SDK，也不会在其他公司的 App 或网站上跟踪你。</p>
-
-<h2>2. 照片、相机和手机上的文件</h2>
-<ul>
-  <li>App 用系统的照片选择器选录像，只能读到你选中的视频，读不到相册里别的东西。</li>
+  <li>使用 App 不需要账号。</li>
+  <li>App 用系统的照片选择器选录像，只能读到你选中的视频。分析（球场、球员、球、击球、回合、图表和短视频）完全在你的 iPhone 上完成，录像和结果<b>不上传</b>，也不和任何人共享。</li>
   <li>只有你点「存到相册」时 App 才往相册里写，并且会先征求你的同意。</li>
-  <li>在 iPhone 上的分析完全在手机里完成；临时文件和结果放在 App 自己的存储里，你删除它们或删除 App 时一起删掉。</li>
-  <li>登录令牌存在 iOS 钥匙串里，App 的设置存在手机上。</li>
+  <li>结果存在 App 自己的存储里，你删掉结果或删除 App 时一起删掉。</li>
 </ul>
-
-<h2>3. 我们怎么用</h2>
+<h3>2. 下载分析模型</h3>
+<p>第一次分析前，App 从 ba.llmat.dev 下载分析模型。和任何网络请求一样，托管服务商（Cloudflare）会看到你的 IP 地址和设备类型；不发送账号或个人信息。</p>
+<h3>3. 可选：AI 报告（需要登录并经过批准）</h3>
 <ul>
-  <li>让你登录、决定你能看什么、让管理员批准新账号。</li>
-  <li>分析录像，在 App 和网站上给你看结果。</li>
-  <li>写 AI 报告、回答你对报告的提问。</li>
-  <li>对受邀的标注员：分配标注任务，记录谁标了什么；标注用来评估和训练分析模型。</li>
+  <li><b>也可以复制提示词：</b>不登录也能复制一段带比赛统计的提示词，粘贴到你自己选的 AI 助手里。App 只把它放进剪贴板，不发给我们；之后的处理适用那个 AI 助手自己的隐私政策。</li>
+  <li>由我们服务器写的 AI 报告是<b>测试功能</b>：要花钱，所以只给登录并经运营者特别批准的账号用。想要时用 Apple 或 Google 登录。我们拿到固定的账号标识、邮箱（Apple 可能是中转邮箱），以及你同意时的名字；拿不到你的密码。</li>
+  <li>写报告时，App 把<b>比赛统计的文字摘要</b>（比如跑动距离、击球次数、回合长度）、你填的球员名字和你的提问——<b>不是视频</b>——发给我们的服务器，由服务器转给 <b>Microsoft Azure</b> 上的 AI 模型，再把回答发回来。</li>
+  <li>我们保存你的账号记录和你要过几次报告（用来限制每月次数）。统计和报告送达后不保存，常规的短期服务器日志除外。</li>
+  <li>可以随时在 App 里删除账号（设置 › 账号 › 删除账号），立即删除账号和登录记录；用 Apple 登录的，我们同时请 Apple 撤销授权。</li>
 </ul>
-<p>我们不出售个人信息，不投放广告，也不把 Apple 或 Google 的登录信息用于上面以外的任何用途。</p>
+<h3>4. 不跟踪</h3>
+<p>App 没有广告，没有第三方统计或跟踪 SDK，不会在其他公司的 App 或网站上跟踪你，不收集位置、通讯录、健康或诊断数据。</p>
 
-<h2>4. 谁能看到</h2>
+<h2>二、网站 ba.llmat.dev（群组）</h2>
 <ul>
-  <li>你上传的录像和结果，<b>你自己</b>和<b>运营者</b>能看到。运营者批准的成员能看到运营者自己的、已经有结果的录像，看不到别的成员上传的录像。</li>
-  <li><b>管理员</b>能看到成员的名字、邮箱、登录时间和标注情况。</li>
-  <li><b>服务商：</b>网站、数据库和文件存储在 <b>Cloudflare</b>；<b>Apple</b> 和 <b>Google</b> 提供登录；上传的录像在运营者自己的电脑上分析；写 AI 报告时，比赛统计的文字摘要、球员名字和你的提问（不是视频，也不是你的账号信息）会发给 <b>Microsoft Azure</b> 上的 AI 模型。</li>
-  <li>法律要求时我们可能披露信息。</li>
+  <li><b>账号：</b>成员用 Google（或 Apple）登录，我们拿到邮箱、名字和头像地址。运营者决定谁能加入群组以及身份（普通用户、标注员、管理员）。</li>
+  <li><b>共享的录像：</b>上传到网站的录像在运营者自己的电脑上分析，结果（统计、图表、图片和短视频）在群组成员之间共享，里面可能有能认出来的人。原始录像转去分析后就从云端删除；最近的结果在空间允许时保留。</li>
+  <li><b>标注：</b>受邀标注员的标注连同邮箱和时间一起保存，用来评估和训练分析模型。</li>
+  <li><b>AI 报告：</b>比赛统计的文字摘要和成员的提问（不是视频）发给 Microsoft Azure 上的 AI 模型。</li>
+  <li><b>Cookie：</b>只有登录需要的 cookie（最长 30 天），没有统计或广告 cookie。</li>
+  <li><b>服务商：</b>Cloudflare（托管、数据库、文件存储），Google 和 Apple（登录），Microsoft Azure（AI 报告）。</li>
 </ul>
 
-<h2>5. 保存多久</h2>
+<h2>你的选择</h2>
 <ul>
-  <li>网站登录 30 天后失效；App 登录 90 天，使用中会自动续期；退出登录立即失效。</li>
-  <li>原始录像转去分析后就从云端删除；最近的结果留在云端，存储不够时删掉较早的结果。</li>
-  <li>账号记录和标注在项目进行期间保留，或者保留到你删除账号。</li>
+  <li>App 的数据：在 App 里删掉结果或删除 App；App 账号在 App 设置里删除。</li>
+  <li>网站账号，或者想要一份你的信息、更正：发邮件到 <a href="mailto:support@llmat.dev">support@llmat.dev</a>，我们 30 天内处理。</li>
+  <li>也可以在 iPhone「设置 › Apple 账户 › 通过 Apple 登录」或 <a href="https://myaccount.google.com/permissions" rel="noopener">Google 账号设置</a>里撤销授权。</li>
 </ul>
-
-<h2>6. 删除账号和你的选择</h2>
-<ul>
-  <li><b>在 App 里：</b>设置 › 账号 › 删除账号。会立即删除你的账号、所有登录会话、你上传的录像和结果；你标过的东西保留但改成匿名。用 Apple 登录的，我们同时请 Apple 撤销这个 App 的授权。</li>
-  <li><b>在网站上</b>或者用不了 App 时：发邮件到 <a href="mailto:support@llmat.dev">support@llmat.dev</a>，我们会在 30 天内删除。</li>
-  <li>也可以在 iPhone 的「设置 › Apple 账户 › 通过 Apple 登录」或者 <a href="https://myaccount.google.com/permissions" rel="noopener">Google 账号设置</a>里停止授权。</li>
-  <li>想要一份你的信息或者更正，发邮件到 <a href="mailto:support@llmat.dev">support@llmat.dev</a>。</li>
-</ul>
-
-<h2>7. 安全</h2>
-<p>所有通信都用 HTTPS。我们这边只存登录令牌的哈希；Apple 和 Google 的登录凭证都用它们的公钥验证。没有绝对安全的系统，我们不能保证绝对安全。</p>
-
-<h2>8. 儿童</h2>
-<p>本服务不面向 13 岁以下的儿童，我们不会有意收集他们的信息。如果你认为有儿童向我们提供了信息，请联系我们删除。</p>
-
-<h2>9. 变更</h2>
-<p>我们可能更新本政策，顶部的日期是最后修改的时间；重要变更也会在 App 里提示。</p>
-
-<h2>10. 联系我们</h2>
-<p>关于你的信息的问题或请求：<a href="mailto:support@llmat.dev">support@llmat.dev</a>。</p>
+<h2>安全、儿童、变更</h2>
+<p>所有通信都用 HTTPS，我们这边只存登录令牌的哈希。App 和网站不面向 13 岁以下儿童。我们可能更新本政策，顶部日期是最后修改时间。</p>
+<h2>联系我们</h2>
+<p><a href="mailto:support@llmat.dev">support@llmat.dev</a></p>
 
 <footer class="quiet"><a href="/">Home</a> · <a href="/support">Support 帮助</a> · <a href="/terms">Terms 条款</a> · <a href="/privacy">Privacy 隐私</a></footer>
 </main>

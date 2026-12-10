@@ -1,5 +1,6 @@
 import { appPublicApi, appAccountApi, appOwnerApi } from "./app";
-import { modelsApi } from "./models";
+import { modelsApi, modelsPublicApi, type ModelsEnv } from "./models";
+import { APP_REVIEW_SYSTEM, APP_REVIEW_ASK } from "./review-prompt";
 import { identify, publicApi, teamApi, requireTaskOn, guardLabelWrite, isAdmin, isAnalyst, isViewer, meJson, type Who } from "./team";
 
 // ba.llmat.dev 后端。阶段 0：录像分片上传到 R2，可断点续传。
@@ -9,6 +10,7 @@ export interface Env {
   BUCKET: R2Bucket;
   DB: D1Database;
   ASSETS: Fetcher;
+  MODEL_LIMITER?: ModelsEnv["MODEL_LIMITER"]; // App 下载模型按 IP 限速
   ACCESS_TOKEN: string;
   NODE_TOKEN?: string; // Mac 处理节点自己的钥匙，和登录口令分开；没设置就只认登录口令
   // AI 报告用的模型。只有 key 是秘密（secret），其余写在 wrangler.toml 的 [vars] 里。没有 key 就不出报告。
@@ -291,6 +293,7 @@ async function createVideo(req: Request, env: Env, uploader = ""): Promise<Respo
 // 再用 PUT /videos/{id}/results/<name>（大文件用 .../multipart）传结果文件，最后 POST /videos/{id}/device-status
 // {status: "done"} 变成完成。网页和球友看到的和 Mac 分析的一样。Mac 不会领这种录像，也不能重跑（没有原片）。
 
+const DEVICE_REFINISH = "这段录像是在手机上分析的：请在分析它的那台手机上打开 App，在「处理」里点「在手机上重跑后处理」";
 const DEVICE_NO_ORIGINAL = "这段录像是在手机上分析的，云端和 Mac 上都没有原片：请在手机上重新分析";
 
 async function createDeviceVideo(env: Env, body: Record<string, unknown>, uploader: string): Promise<Response> {
@@ -314,6 +317,23 @@ async function createDeviceVideo(env: Env, body: Record<string, unknown>, upload
     .bind(id, USER_ID, filename, size, contentType, PART_SIZE, meta, options, title, uploader, now, now, now, node, now, now)
     .run();
   return json(await describe(env, await getVideo(env, id)), 201);
+}
+
+// 手机上重新分析（改单打/双打、改分析区域，从相册重选原片）：手机分析完、传新结果之前调用。
+// 换成新的选项，旧结果全部删掉（包括 AI 报告，传完后手机会再请网站写）；球员名字、回合胜负标注留着。
+async function deviceRedo(req: Request, env: Env, id: string): Promise<Response> {
+  const v = await getVideo(env, id);
+  if (v.source !== "device") throw new HttpError(409, "这段录像不是在手机上分析的");
+  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  const options = cleanOptions(body?.options ?? JSON.parse(v.options || "{}"));
+  await deleteResults(env, id);
+  const now = new Date().toISOString();
+  await env.DB.prepare(
+    "UPDATE videos SET options = ?, job_status = 'processing', job_stage = '手机上重新分析，在传新结果', job_error = '', job_progress = '', job_updated_at = ? WHERE id = ?",
+  )
+    .bind(JSON.stringify(options), now, id)
+    .run();
+  return json(await describe(env, await getVideo(env, id)));
 }
 
 // 手机分析的录像的状态：processing（在传结果 / 重新分析中）、done（结果传完）、failed（带 error）。
@@ -655,9 +675,10 @@ async function claimJob(req: Request, env: Env): Promise<Response> {
     if (l) return json({ video: await describe(env, l), task: "stroke-labels" });
   }
   if (tasks.includes("rally-labels")) {
-    // 和击球类型标注一样，停手一会儿再同步：一个个点回合时不用每一下都重算
+    // 和击球类型标注一样，停手一会儿再同步：一个个点回合时不用每一下都重算。
+    // 手机分析的录像由分析它的手机重算（App 打开时看 rallyLabels.changedAt / syncedAt）
     const l = await env.DB.prepare(
-      `SELECT * FROM videos WHERE user_id = ? AND rally_labels_changed_at IS NOT NULL
+      `SELECT * FROM videos WHERE user_id = ? AND source = 'mac' AND rally_labels_changed_at IS NOT NULL
          AND (rally_labels_synced_at IS NULL OR rally_labels_synced_at < rally_labels_changed_at) AND rally_labels_changed_at < ?
        ORDER BY rally_labels_changed_at LIMIT 1`,
     )
@@ -722,8 +743,8 @@ async function updateJob(req: Request, env: Env, id: string): Promise<Response> 
 async function retryJob(req: Request, env: Env, id: string): Promise<Response> {
   const v = await getVideo(env, id);
   if (v.status !== "uploaded") throw new HttpError(409, "还没传完");
-  if (v.source === "device") throw new HttpError(409, DEVICE_NO_ORIGINAL);
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  if (v.source === "device") throw new HttpError(409, body?.only === "cards" ? DEVICE_REFINISH : DEVICE_NO_ORIGINAL);
   // only 只管这一次：每次都从干净的选项重新写，不会留到下一次重新处理
   const options: Record<string, unknown> = cleanOptions(body?.options ?? JSON.parse(v.options || "{}"));
   if (body?.only === "cards") {
@@ -1111,6 +1132,51 @@ async function askReview(req: Request, env: Env, id: string, who: Who): Promise<
   const oneLine = question.replace(/\s+/g, " ");
   await saveResultText(env, id, "review.qa.md", `${earlier}## 问：${oneLine}\n\n${answer.text.replace(/^## /gm, "### ")}\n\n`);
   return json({ answer: answer.text, video: await describe(env, await getVideo(env, id)) });
+}
+
+// ---------- iPhone App 的 AI 报告 ----------
+// App 自己在手机上分析，录像和结果都不上传（隐私政策里写的）。要 AI 报告时登录（Apple / Google），而且要超级管理员给这个账号开通（测试功能），
+// 只把统计摘要的文字（里面有用户填的球员名字）和追问的问题交上来；这里转给模型，把回答发回去。
+// 摘要和回答都不存：ai_usage 里只记一行用量（谁、哪种、哪个模型、多少 token），video_id 固定是 "app"，用来算每月次数。
+//   GET  /app/review   能不能用、这个月还剩几次
+//   POST /app/review   {summary, question?} → {text, model, note, quota}；有 question 就是追问（只根据摘要回答）
+const APP_REVIEW_VIDEO = "app";
+const APP_SUMMARY_MAX = 120_000; // 字符；实际的摘要一两万字
+
+async function appReviewApi(req: Request, env: Env, path: string, who: Who): Promise<Response | null> {
+  if (path !== "/app/review") return null;
+  // 「测试功能」，要花模型的钱：只给超级管理员单独开过的账号（users.app_ai，2026-12-09 用户定；和批准成为网站成员无关），
+  // 和 App Store 审核员的演示账号。别的账号能登录，看到的是「还没开通」
+  const approved = who.owner || (who.status !== "disabled" && Boolean(who.email) && (who.appAi === true || who.demo === true));
+  if (req.method === "GET")
+    return json({ available: Boolean(aiKey(env)), approved, status: who.status, quota: who.owner || !approved ? null : await aiQuota(env, who) });
+  if (!approved) throw new HttpError(403, who.status === "disabled" ? "这个账号已停用" : "App 里的 AI 报告是测试功能，要管理员给你的账号开通后才能用");
+  if (req.method !== "POST") throw new HttpError(405, "不支持这个方法");
+  if (!aiKey(env)) throw new HttpError(503, "服务器还没有配置模型的 API key，出不了 AI 报告");
+  const body = (await req.json().catch(() => null)) as { summary?: unknown; question?: unknown } | null;
+  const summary = typeof body?.summary === "string" ? body.summary.trim() : "";
+  if (!summary) throw new HttpError(400, "缺少统计摘要");
+  if (summary.length > APP_SUMMARY_MAX) throw new HttpError(413, "统计摘要太长");
+  const question = typeof body?.question === "string" ? body.question.trim().slice(0, 1000) : "";
+  const kind = question ? "ask" : "report";
+  if (!who.owner) await requireAiQuota(env, who, kind);
+  const m = await pickModel(env, undefined);
+  const r: ReviewRequest = { max_tokens: 8000, system: APP_REVIEW_SYSTEM, user: summary, ask: APP_REVIEW_ASK };
+  const messages: Message[] = question
+    ? [
+        { role: "user", content: summary + "\n\n（先不用写点评，等我提问。）" },
+        { role: "assistant", content: "好的，请问。" },
+        { role: "user", content: APP_REVIEW_ASK.replace("{question}", question) },
+      ]
+    : [{ role: "user", content: summary }];
+  const answer = await askModel(env, m, r, messages);
+  await recordUsage(env, APP_REVIEW_VIDEO, kind, m, answer, who.owner ? "" : who.email);
+  return json({
+    text: answer.text,
+    model: m.label,
+    note: `由 ${m.label} 根据程序算出的统计数字生成，它没有看视频。数字以表和卡片为准。`,
+    quota: who.owner ? null : await aiQuota(env, who),
+  });
 }
 
 async function deleteResult(env: Env, id: string, name: string): Promise<void> {
@@ -1760,6 +1826,10 @@ async function analystApi(req: Request, env: Env, path: string, who: Who): Promi
   // 自己在手机上分析的录像：传结果、改状态
   if (v.source === "device") {
     if (rest === "/device-status" && m === "POST") return deviceStatus(req, env, id);
+    if (rest === "/device-redo" && m === "POST") return deviceRedo(req, env, id);
+    // 手机上重跑后处理：读回合胜负标注，重算完告诉网站同步到哪一次
+    if (rest === "/rally-labels" && m === "GET") return getRallyLabels(env, id);
+    if (rest === "/rally-labels/synced" && m === "POST") return rallyLabelsSynced(req, env, id);
     const result = rest.match(/^\/results\/([A-Za-z0-9][A-Za-z0-9._-]{0,119})(\/multipart)?$/);
     if (result && m === "PUT" && !result[2]) return putResult(req, env, id, result[1]);
     if (result && result[2] && (m === "POST" || m === "PUT")) return resultMultipart(req, env, id, result[1], new URL(req.url));
@@ -1771,7 +1841,7 @@ async function analystApi(req: Request, env: Env, path: string, who: Who): Promi
 const ANNOTATOR_PATHS = /^\/videos\/([0-9a-f-]{36})\/(annot\/files\/[^/]+|strokes\/files\/[^/]+|labels|stroke-labels)$/;
 
 async function api(req: Request, env: Env, path: string, url: URL): Promise<Response> {
-  const open = (await publicApi(req, env, path, url)) ?? (await appPublicApi(req, env, path));
+  const open = (await publicApi(req, env, path, url)) ?? (await appPublicApi(req, env, path)) ?? (await modelsPublicApi(req, env, path));
   if (open) return open;
   const who = await identify(req, env);
   if (!who || (who.mediaOnly && path === "/me")) throw new HttpError(401, "没有登录");
@@ -1781,6 +1851,8 @@ async function api(req: Request, env: Env, path: string, url: URL): Promise<Resp
   if (models) return models;
   const account = await appAccountApi(req, env, path, who);
   if (account) return account;
+  const appReview = await appReviewApi(req, env, path, who);
+  if (appReview) return appReview;
   const team = await teamApi(req, env, path, who);
   if (team) return team;
   if (!who.owner) {
@@ -1838,6 +1910,8 @@ async function api(req: Request, env: Env, path: string, url: URL): Promise<Resp
   if (match && m === "POST") return askReview(req, env, match[1], who);
   match = path.match(/^\/videos\/([0-9a-f-]{36})\/device-status$/);
   if (match && m === "POST") return deviceStatus(req, env, match[1]);
+  match = path.match(/^\/videos\/([0-9a-f-]{36})\/device-redo$/);
+  if (match && m === "POST") return deviceRedo(req, env, match[1]);
   match = path.match(/^\/videos\/([0-9a-f-]{36})\/original\/release$/);
   if (match && m === "POST") return releaseOriginal(env, match[1]);
   match = path.match(/^\/videos\/([0-9a-f-]{36})\/results\/([A-Za-z0-9][A-Za-z0-9._-]{0,119})$/);

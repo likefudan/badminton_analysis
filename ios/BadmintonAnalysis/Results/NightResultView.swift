@@ -1,3 +1,4 @@
+import AnalysisKit
 import AVKit
 import SwiftUI
 
@@ -5,12 +6,11 @@ import SwiftUI
 /// 再下面四个标签：概览、击球、跑位、AI 教练。改标题、重新分析、删除收在右上角「…」里。
 struct NightResultView: View {
     let videoId: String
-    @EnvironmentObject var app: AppState
     @EnvironmentObject var store: VideoStore
-    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var jobs: DeviceJobs
     @StateObject private var model: ResultModel
     @State private var chosen = false
-    @State private var showManage = false
+    @State private var manage: NightManageSheet.Start?
     @State private var labelling = false
     @State private var scroll = ScrollPosition()
 
@@ -23,50 +23,36 @@ struct NightResultView: View {
 
     private var video: Video? { store.video(videoId) }
 
-    private func canEdit(_ v: Video) -> Bool {
-        guard let me = app.me else { return false }
-        return me.isOwner || me.owns(v)
-    }
-
     var body: some View {
         Group {
             if let v = video {
                 content(v)
-            } else if store.loaded {
-                ContentUnavailableView("找不到这段录像", systemImage: "video.slash", description: Text("可能已经删除"))
             } else {
-                ProgressView().tint(Night.secondary)
+                ContentUnavailableView("找不到这段录像", systemImage: "video.slash", description: Text("可能已经删除"))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Night.bg.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Night.bg, for: .navigationBar)
-        .onChange(of: store.loaded && video == nil) { _, gone in if gone { dismiss() } }
     }
 
     private func content(_ v: Video) -> some View {
-        let edit = canEdit(v)
+        let edit = true   // 都是自己手机上的录像
         let table = model.points.map { RallyTable(doc: $0, labels: model.rallyLabels) }
         return ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     hero(v).id("top")
                     if let table, !table.rows.isEmpty, model.mainVideo(v) != nil {
-                        RallyStrip(table: table) { row in play(v, at: row.startS) }
+                        RallyStrip(table: table) { row in model.playMain(v, at: row.startS - 1) }
                             .padding(.horizontal, 16).padding(.top, 12)
                     }
                     titleBlock(v)
-                    if v.isDone || v.jobStatus == "archived" || !v.results.isEmpty && !v.isBusy && !v.isFailed {
-                        tabBar
-                        tab(v, edit: edit, table: table)
-                            .environmentObject(model)
-                            .padding(.horizontal, 16).padding(.top, 14)
-                    } else {
-                        notReady(v, edit: edit)
-                            .environmentObject(model)
-                            .padding(.horizontal, 16).padding(.top, 16)
-                    }
+                    tabBar
+                    tab(v, edit: edit, table: table)
+                        .environmentObject(model)
+                        .padding(.horizontal, 16).padding(.top, 14)
                 }
                 .padding(.bottom, 40)
                 Color.clear.frame(height: 1).id("bottom")
@@ -84,13 +70,13 @@ struct NightResultView: View {
         .refreshable { await store.refresh(); await model.load(v, canEdit: edit) }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { showManage = true } label: { Image(systemName: "ellipsis") }
-                    .accessibilityLabel("更多：改标题、球员名字、重新分析、删除")
+                Button { manage = .menu } label: { Image(systemName: "ellipsis") }
+                    .accessibilityLabel("更多：改标题、球员名字、存视频、重新分析、删除")
             }
         }
-        .sheet(isPresented: $showManage) {
-            NightManageSheet(video: v, edit: edit)
-                .environmentObject(model).environmentObject(store).environmentObject(app)
+        .sheet(item: $manage) { start in
+            NightManageSheet(video: v, start: start)
+                .environmentObject(model).environmentObject(store).environmentObject(jobs)
         }
         .navigationDestination(isPresented: $labelling) {
             NightRallyLabelView(video: v).environmentObject(model)
@@ -101,13 +87,20 @@ struct NightResultView: View {
                 model.tab = .overview
                 if let t = DemoData.arg("-demoTab").flatMap(ResultModel.Tab.init(rawValue:)), Self.tabs.contains(where: { $0.0 == t }) { model.tab = t }
                 await model.load(v, canEdit: edit)
-                if DemoData.arg("-demoSheet") == "manage" { showManage = true }
+                if DemoData.arg("-demoSheet") == "manage" { manage = .menu }
+                if DemoData.arg("-demoSheet") == "names" { manage = .names }
                 if DemoData.arg("-demoSheet") == "label" { labelling = true }
                 return
             }
             await model.load(v, canEdit: edit)
         }
-        .onDisappear { if !labelling { model.pauseAll() } }
+        .onDisappear {
+            if !labelling {
+                model.pauseAll()
+                // 名字或回合胜负改过：离开时重算统计（和旧界面一样）
+                Task { await jobs.refinishIfNeeded(videoId) }
+            }
+        }
     }
 
     // MARK: pieces
@@ -171,36 +164,50 @@ struct NightResultView: View {
         case .strokes: NightStrokesTab(video: v)
         case .cards: NightCardsTab(video: v)
         case .review: ReviewTab(video: v, edit: edit)
-        default: NightOverview(video: v, edit: edit, table: table, label: { labelling = true }, names: { showManage = true })
+        default: NightOverview(video: v, edit: edit, table: table, label: { labelling = true }, names: { manage = .names })
         }
     }
 
-    /// 还没分析完，或者没分析成。
-    private func notReady(_ v: Video, edit: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(v.isFailed ? "没分析成" : "还没分析完")
-                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(v.isFailed ? Night.red : Night.yellow)
-                Text(v.isFailed ? (v.job?.error?.isEmpty == false ? v.job!.error! : "处理失败") : store.statusText(v))
-                    .font(.system(size: 20, weight: .bold)).foregroundStyle(Night.text)
-            }
-            if edit { ProcessTab(video: v) } else { StepsView(video: v).nightCard() }
-        }
-    }
-
-    private func play(_ v: Video, at t: Double) {
-        guard let name = model.mainVideo(v) else { return }
-        let p = model.player(v, name)
-        p.seek(to: CMTime(seconds: max(0, t - 1), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-        p.play()
-    }
 }
 
 extension ResultModel {
-    /// 顶部播放器放哪个视频：轨迹 + 骨架优先。
+    /// 顶部播放器放哪个视频。手机上分析的只有剪出来的回合视频；Mac 分析的结果有带轨迹和骨架的全程视频。
     func mainVideo(_ v: Video) -> String? {
-        ["combined.mp4", "skeleton.mp4"].first(where: v.has)
-            ?? v.results.first(where: { $0.name.hasSuffix(".mp4") && !$0.name.hasPrefix("shot.") })?.name
+        ["combined.mp4", "skeleton.mp4", "rallies.mp4", "longest.mp4"].first(where: v.has)
+    }
+
+    /// 录像里的第 t 秒在这个视频里是第几秒。回合视频只留了回合（RallyCut.plan 剪的，前留 2 秒后留 1 秒），
+    /// 所以要按同样的剪法换算；落在两段之间的时间算到下一段的开头。全程视频不用换。
+    func videoTime(_ name: String, _ t: Double) -> Double {
+        guard name == "rallies.mp4" || name == "longest.mp4" else { return max(0, t) }
+        let all = (movement?["rallies"].array ?? []).compactMap { r -> (Double, Double)? in
+            guard let a = r["start_s"].double, let b = r["end_s"].double else { return nil }
+            return (a, b)
+        }
+        let duration = movement?["duration_s"].double
+        let clips: [RallyCut.Clip]
+        if name == "longest.mp4" {
+            let idx = RallyCut.longest(all, top: RallyCut.top)
+            clips = RallyCut.plan(idx.map { all[$0] }, durationS: duration, numbers: idx.map { $0 + 1 })
+        } else {
+            clips = RallyCut.plan(all, durationS: duration)
+        }
+        var at = 0.0
+        for c in clips {
+            if t < c.startS { return at }
+            if t <= c.endS { return at + (t - c.startS) }
+            at += c.durationS
+        }
+        return max(0, at - 0.05)
+    }
+
+    /// 从录像里的第 t 秒开始放顶部的视频，页面滚回顶部。
+    func playMain(_ v: Video, at t: Double) {
+        guard let name = mainVideo(v) else { return }
+        let p = player(v, name)
+        p.seek(to: CMTime(seconds: videoTime(name, t), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        p.play()
+        seekTick += 1
     }
 }
 
@@ -413,42 +420,5 @@ struct NightOverview: View {
             if edit { Button("改名字", action: names).buttonStyle(NightOutlineButtonStyle()) }
         }
         .nightCard(padding: 16, radius: 20)
-    }
-}
-
-/// 右上角「…」：球员名字、存视频到相册、处理步骤和重跑、改标题、删除。先沿用原来的控件，后面再按设计稿细化。
-struct NightManageSheet: View {
-    let video: Video
-    let edit: Bool
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    PlayersBox(video: video, edit: edit)
-                    let files = VideosTab.order.compactMap { name, title in video.result(name).map { ($0, title) } }
-                    if !files.isEmpty {
-                        VStack(alignment: .leading, spacing: 12) {
-                            SectionTitle("存视频到相册")
-                            ForEach(files, id: \.0.name) { r, title in
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text(title).font(.subheadline)
-                                    SaveVideoButton(video: video, file: r)
-                                }
-                            }
-                        }
-                        .card()
-                    }
-                    if edit { ProcessTab(video: video) }
-                }
-                .padding(16)
-            }
-            .background(Night.bg.ignoresSafeArea())
-            .navigationTitle(video.displayTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() } } }
-        }
-        .preferredColorScheme(.dark)
     }
 }

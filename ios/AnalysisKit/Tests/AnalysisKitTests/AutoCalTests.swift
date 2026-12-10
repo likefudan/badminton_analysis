@@ -110,6 +110,39 @@ final class AutoCalTests: XCTestCase {
         }
     }
 
+    /// Court from clicked markers, lens estimated from the frame (calibrate --points, ManualCal).
+    func testManualCalibration() throws {
+        guard case let .object(courts)? = try golden()["courts"] else { return XCTFail("no courts") }
+        for (name, c) in courts {
+            guard let m = c["manual"] else { continue }
+            let size = c["size"]!.ints
+            let img = ByteImage(width: size[0], height: size[1], channels: 3,
+                                data: decodeRLE(c["bgr"]!.string!, width: size[0], height: size[1], channels: 3))
+            let pts = m["points"]!.array!.map { p -> (String, Point) in
+                let xy = p.array![1].ds
+                return (p.array![0].string!, Point(xy[0], xy[1]))
+            }
+            let calib = try ManualCal.calibrate(img, points: pts)
+            if let want = m["lens"], case .object = want {
+                guard let lens = calib.lens else { XCTFail("\(name): no lens found"); continue }
+                XCTAssertEqual(lens.k1, want["k1"]!.d, accuracy: 2e-3, "\(name): lens k1")
+                XCTAssertEqual(lens.k2, want["k2"]!.d, accuracy: 2e-3, "\(name): lens k2")
+            } else {
+                XCTAssertNil(calib.lens, "\(name): lens")
+            }
+            XCTAssertEqual(calib.reprojectionErrorPx, m["reprojection_error_px"]!.d, accuracy: 0.05, "\(name): error")
+            let H = m["H"]!.array!.map(\.ds)
+            let probe = calib.toCourt(Point(Double(size[0]) / 2, Double(size[1]) * 0.6))
+            let flat = calib.undistort(Point(Double(size[0]) / 2, Double(size[1]) * 0.6))
+            let w = H[2][0] * flat.x + H[2][1] * flat.y + H[2][2]
+            XCTAssertEqual(probe.x, (H[0][0] * flat.x + H[0][1] * flat.y + H[0][2]) / w, accuracy: 0.02, "\(name): court x")
+            XCTAssertEqual(probe.y, (H[1][0] * flat.x + H[1][1] * flat.y + H[1][2]) / w, accuracy: 0.02, "\(name): court y")
+            // the markers of a court come back where they are
+            let again = ManualCal.guess(calib)
+            XCTAssertGreaterThanOrEqual(again.count, 4, "\(name): markers in the picture")
+        }
+    }
+
     /// Median frames of recordings (export_golden.py autocal-real), when available.
     func testRealRecordings() throws {
         guard let dir = ProcessInfo.processInfo.environment["BADMINTON_GOLDEN_DIR"] else {

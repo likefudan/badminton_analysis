@@ -1,131 +1,64 @@
+import Combine
 import Foundation
 import SwiftUI
 
-/// The video list (`GET /videos`), refreshed every 3 s while something is uploading or processing,
-/// like the website. Notices when a clip finishes processing and posts a local notification.
+/// The recordings in the list: the analyses finished on this phone (DeviceJobs), as `Video` values
+/// so that the result pages read them like the website's. Nothing comes from a server.
 @MainActor
 final class VideoStore: ObservableObject {
     @Published var videos: [Video] = []
-    @Published var node: Node?
     @Published var error: String?
-    @Published var loaded = false
-    /// Server clock minus phone clock, so "seconds since the Mac last reported" is right.
-    var clockSkew: TimeInterval = 0
+    @Published var loaded = true
 
-    private var poll: Task<Void, Never>?
-    private let api = APIClient.shared
+    private let jobs = DeviceJobs.shared
+    private var watch: AnyCancellable?
+    private var cache: [String: (key: String, files: [ResultFile])] = [:]
+    private static let iso = ISO8601DateFormatter()
+
+    init() {
+        rebuild(jobs.items)
+        watch = jobs.$items
+            .throttle(for: .milliseconds(300), scheduler: DispatchQueue.main, latest: true)
+            .sink { [weak self] items in MainActor.assumeIsolated { self?.rebuild(items) } }
+    }
 
     func video(_ id: String) -> Video? { videos.first { $0.id == id } }
 
-    func refresh() async {
-        do {
-            let list = try await api.get(VideoList.self, "/videos")
-            let before = Dictionary(uniqueKeysWithValues: videos.map { ($0.id, $0.jobStatus) })
-            if loaded { announce(list.videos, before: before) }
-            videos = list.videos
-            node = list.node
-            if let now = Fmt.date(list.now) { clockSkew = now.timeIntervalSinceNow }
-            error = nil
-            loaded = true
-            Self.rememberStates(list.videos)
-        } catch {
-            if (error as? APIError)?.isUnauthorized != true { self.error = error.localizedDescription }
+    func refresh() async { rebuild(jobs.items) }
+
+    private func rebuild(_ items: [DeviceJobs.Job]) {
+        let done = items.filter { $0.state == .done }.sorted { ($0.finished ?? $0.created) > ($1.finished ?? $1.created) }
+        var keep: [String: (key: String, files: [ResultFile])] = [:]
+        let list = done.map { job -> Video in
+            let key = "\(job.resultsVersion ?? 0)"
+            let files = cache[job.id]?.key == key ? cache[job.id]!.files : jobs.resultFiles(job)
+            keep[job.id] = (key, files)
+            return Self.video(job, files: files)
         }
-        schedule()
+        cache = keep
+        if list != videos { videos = list }
     }
 
-    private func schedule() {
-        poll?.cancel()
-        guard videos.contains(where: { $0.isBusy || !$0.isUploaded }) || UploadManager.shared.hasActive else { return }
-        poll = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(3))
-            if Task.isCancelled { return }
-            await self?.refresh()
+    /// A finished job as the website's video record.
+    static func video(_ job: DeviceJobs.Job, files: [ResultFile]) -> Video {
+        var options: [String: JSONValue] = ["mode": .string(job.mode)]
+        if let r = job.region, let v = JSONValue.parse(Data(r.utf8)) { options["region"] = v }
+        let steps = DeviceJobs.steps.map { s in
+            Step(label: s.label, status: job.steps[s.rawValue] ?? "done", percent: nil, seconds: job.stepSeconds[s.rawValue],
+                 etaSeconds: nil, estimateSeconds: nil, detail: job.stepDetail[s.rawValue])
         }
+        let progress = JobProgress(steps: steps, elapsedSeconds: nil, etaSeconds: nil, videoSeconds: job.meta["duration"])
+        return Video(id: job.id, title: job.title.isEmpty ? nil : job.title, filename: job.filename, size: job.size, status: "uploaded",
+                     meta: .object(job.meta.mapValues { .number($0) }), options: .object(options),
+                     createdAt: iso.string(from: job.created), completedAt: job.finished.map(iso.string(from:)),
+                     source: "device", job: Job(status: "done", progress: progress), results: files,
+                     playerNames: job.names, playerNamesWas: job.namesWas)
     }
 
-    func stop() { poll?.cancel() }
+    // MARK: status text
 
-    private func announce(_ now: [Video], before: [String: String?]) {
-        for v in now {
-            guard let was = before[v.id], was != v.jobStatus else { continue }
-            if v.jobStatus == "done" { UploadManager.shared.notify(title: "处理完成", body: "\(v.displayTitle) 的分析结果出来了") }
-            if v.jobStatus == "failed" { UploadManager.shared.notify(title: "处理失败", body: "\(v.displayTitle)：\(v.job?.error ?? "")") }
-        }
-    }
-
-    // MARK: background refresh
-
-    /// Job states seen last time, kept across launches for the background check.
-    static func rememberStates(_ videos: [Video]) {
-        let m = Dictionary(uniqueKeysWithValues: videos.map { ($0.id, $0.jobStatus ?? "") })
-        UserDefaults.standard.set(m, forKey: "jobStates")
-    }
-
-    /// Called from a background app refresh: tell the user about clips that finished since last time.
-    static func backgroundCheck() async {
-        guard APIClient.shared.token != nil,
-              let list = try? await APIClient.shared.get(VideoList.self, "/videos") else { return }
-        let before = UserDefaults.standard.dictionary(forKey: "jobStates") as? [String: String] ?? [:]
-        for v in list.videos {
-            guard let was = before[v.id], was != (v.jobStatus ?? "") else { continue }
-            if v.jobStatus == "done" { await UploadManager.shared.notify(title: "处理完成", body: "\(v.displayTitle) 的分析结果出来了") }
-            if v.jobStatus == "failed" { await UploadManager.shared.notify(title: "处理失败", body: v.displayTitle) }
-        }
-        rememberStates(list.videos)
-    }
-
-    // MARK: status text (same as the website's statusText / badgeOf)
-
-    func sinceReport(_ j: Job?) -> Double {
-        guard let d = Fmt.date(j?.updatedAt) else { return 0 }
-        return max(0, Date().addingTimeInterval(clockSkew).timeIntervalSince(d))
-    }
-
-    var nodeOnline: Bool {
-        guard let n = node, let d = Fmt.date(n.seenAt) else { return false }
-        return Date().addingTimeInterval(clockSkew).timeIntervalSince(d) < 90
-    }
-
-    func queueText(_ v: Video) -> String {
-        let ahead = v.job?.ahead ?? videos.filter { x in
-            x.id != v.id && x.isUploaded && (x.jobStatus == "processing" || (x.jobStatus == "queued" && (x.completedAt ?? "") < (v.completedAt ?? "")))
-        }.count
-        let whereText = ahead > 0 ? "排队中，前面还有 \(ahead) 局" : "排队中，下一个就是它"
-        if node == nil { return whereText + "。Mac 上的处理程序还没连接过" }
-        return whereText + (nodeOnline ? "" : "。Mac 现在离线，上线后自动开始")
-    }
-
-    func etaText(_ v: Video) -> String? {
-        guard let eta = v.job?.progress?.etaSeconds else { return nil }
-        return Fmt.about(max(0, eta - sinceReport(v.job))).replacingOccurrences(of: "约", with: "约剩")
-    }
-
-    func statusText(_ v: Video) -> String {
-        if !v.isUploaded { return "上传中 \(Int((v.overallProgress ?? 0) * 100))%" }
-        switch v.jobStatus {
-        case "queued": return queueText(v)
-        case "processing": return "处理中：" + (v.job?.stage ?? "") + (etaText(v).map { "，" + $0 } ?? "")
-        case "done": return "已完成"
-        case "failed": return "处理失败"
-        case "archived": return "云端结果已清理，Mac 上还有"
-        default: return "已上传"
-        }
-    }
+    func statusText(_ v: Video) -> String { v.isDone ? "已完成" : "分析中" }
 
     enum Tone { case busy, done, failed, warn, plain }
-    func badge(_ v: Video, uploading: Bool) -> (Tone, String) {
-        if !v.isUploaded {
-            let pct = Int((v.overallProgress ?? 0) * 100)
-            return uploading ? (.busy, "上传中 \(pct)%") : (.warn, "没传完 \(pct)%")
-        }
-        switch v.jobStatus {
-        case "queued": return (.busy, "排队中")
-        case "processing": return (.busy, "处理中" + (etaText(v).map { "，" + $0 } ?? ""))
-        case "done": return (.done, "已完成")
-        case "failed": return (.failed, "处理失败")
-        case "archived": return (.plain, "云端结果已清理")
-        default: return (.plain, "已上传")
-        }
-    }
+    func badge(_ v: Video) -> (Tone, String) { v.isDone ? (.done, "已完成") : (.busy, "分析中") }
 }

@@ -1,25 +1,20 @@
 import SwiftUI
 
 /// 夜场风格的首页：最新一场放最上面带比分，正在分析的排第二，其余是一行一段的列表，底部一个黄色按钮。
-/// 没有底部标签栏，「我」从右上角头像进。
+/// 没有底部标签栏，「我」从右上角头像进。录像都在这台手机上（DeviceJobs），不用登录。
 struct NightHomeView: View {
     @EnvironmentObject var app: AppState
     @EnvironmentObject var store: VideoStore
-    @EnvironmentObject var uploads: UploadManager
     @EnvironmentObject var jobs: DeviceJobs
     @StateObject private var summary = MatchSummary()
-    @State private var showUpload = DemoData.arg("-demoSheet") == "upload"
-    @State private var showMe = DemoData.arg("-demoRoot") == "settings"
+    @State private var showNew = DemoData.arg("-demoSheet") == "new"
+    @State private var showMe = DemoData.arg("-demoSheet") == "me"
     @State private var path: [String] = DemoData.arg("-demoOpen").map { [$0] } ?? []
 
-    private var me: Me? { app.me }
-    private var activeJobs: [DeviceJobs.Job] { jobs.items.filter { $0.state != .done } }
-    private var jobVideoIds: Set<String> { Set(activeJobs.compactMap(\.videoId)) }
-    private var featured: Video? { store.videos.first { $0.isDone } }
-    private var busy: [Video] { store.videos.filter { (!$0.isUploaded || $0.isBusy) && !jobVideoIds.contains($0.id) } }
-    private var earlier: [Video] { store.videos.filter { $0.id != featured?.id && $0.isUploaded && !$0.isBusy } }
-    private var isEmpty: Bool { store.videos.isEmpty && activeJobs.isEmpty && uploads.items.isEmpty }
-    private var canStart: Bool { me?.canStartAnalysis == true }
+    private var unfinished: [DeviceJobs.Job] { jobs.unfinished }
+    private var featured: Video? { store.videos.first }
+    private var earlier: [Video] { Array(store.videos.dropFirst()) }
+    private var isEmpty: Bool { store.videos.isEmpty && unfinished.isEmpty }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -27,10 +22,8 @@ struct NightHomeView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         header
-                        if !store.loaded && store.error == nil {
-                            ProgressView().tint(Night.secondary).frame(maxWidth: .infinity).padding(.top, 80)
-                        } else if isEmpty {
-                            NightEmptyHome(canStart: canStart) { showUpload = true }
+                        if isEmpty {
+                            NightEmptyHome { showNew = true }
                         } else {
                             if let f = featured {
                                 NavigationLink(value: f.id) { NightFeaturedCard(video: f, info: summary.info[f.id]) }
@@ -39,29 +32,21 @@ struct NightHomeView: View {
                             inProgress
                             earlierList
                         }
-                        if let e = store.error {
-                            Label("读取失败：" + e, systemImage: "exclamationmark.triangle")
-                                .font(.footnote).foregroundStyle(Night.red)
-                        }
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, 4)
                     .padding(.bottom, 130)
                 }
-                .refreshable { await store.refresh() }
-                if canStart && !isEmpty { startButton }
+                if !isEmpty { startButton }
             }
             .background(Night.bg.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: String.self) { NightResultView(videoId: $0) }
-            .sheet(isPresented: $showUpload) {
-                UploadSheet(macAllowed: me?.canUpload == true).environmentObject(uploads).environmentObject(jobs)
-            }
+            .navigationDestination(for: String.self) { NightRecordingView(id: $0) }
+            .fullScreenCover(isPresented: $showNew) { NightAnalyzeSheet().environmentObject(jobs) }
             .sheet(isPresented: $showMe) {
-                SettingsView().environmentObject(app).environmentObject(uploads)
+                NightMeView().environmentObject(app).environmentObject(store).environmentObject(jobs)
             }
-            .task { await store.refresh() }
-            .task(id: featured.map { "\($0.id)|\($0.results.count)" }) {
+            .task(id: featured.map { "\($0.id)|\(jobs.job($0.id)?.resultsVersion ?? 0)|\(jobs.job($0.id)?.rallyWinners?.hashValue ?? 0)" }) {
                 if let f = featured { await summary.load(f) }
             }
         }
@@ -72,32 +57,29 @@ struct NightHomeView: View {
             Text("录像").font(.system(size: 34, weight: .bold)).foregroundStyle(Night.text)
             Spacer()
             Button { showMe = true } label: {
-                Text(initial)
-                    .font(.system(size: 16, weight: .semibold)).foregroundStyle(Night.text)
-                    .frame(width: 44, height: 44)
-                    .background(Night.surface, in: Circle())
-                    .overlay(Circle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                Group {
+                    if let c = NightMeView.initial(app.me) {
+                        Text(c).font(.system(size: 16, weight: .semibold))
+                    } else {
+                        Image(systemName: "person.fill").font(.system(size: 17))
+                    }
+                }
+                .foregroundStyle(Night.text)
+                .frame(width: 44, height: 44)
+                .background(Night.surface, in: Circle())
+                .overlay(Circle().stroke(Color.white.opacity(0.14), lineWidth: 1))
             }
-            .accessibilityLabel("我")
+            .accessibilityLabel("我：占用空间、账号、帮助")
         }
         .frame(height: 44)
     }
 
-    private var initial: String {
-        let n = (me?.name?.isEmpty == false ? me?.name : me?.email) ?? ""
-        return n.first.map { String($0).uppercased() } ?? "我"
-    }
-
     @ViewBuilder
     private var inProgress: some View {
-        if !activeJobs.isEmpty || !busy.isEmpty || !uploads.items.isEmpty {
+        if !unfinished.isEmpty {
             VStack(spacing: 10) {
-                ForEach(activeJobs) { NightJobRow(job: $0) }
-                ForEach(uploads.items) { item in
-                    UploadRow(item: item).nightCard(padding: 14, radius: 20)
-                }
-                ForEach(busy) { v in
-                    NavigationLink(value: v.id) { NightBusyRow(video: v) }.buttonStyle(.plain)
+                ForEach(unfinished) { job in
+                    NavigationLink(value: job.id) { NightJobRow(job: job) }.buttonStyle(.plain)
                 }
             }
         }
@@ -108,7 +90,7 @@ struct NightHomeView: View {
         if !earlier.isEmpty {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(featured == nil ? "全部" : "更早的").font(.system(size: 20, weight: .bold)).foregroundStyle(Night.text)
+                    Text("更早的").font(.system(size: 20, weight: .bold)).foregroundStyle(Night.text)
                     Spacer()
                     Text("\(earlier.count) 段").font(.system(size: 14)).foregroundStyle(Night.secondary)
                 }
@@ -123,7 +105,7 @@ struct NightHomeView: View {
         VStack(spacing: 0) {
             LinearGradient(colors: [Night.bg.opacity(0), Night.bg], startPoint: .top, endPoint: .bottom)
                 .frame(height: 56).allowsHitTesting(false)
-            Button { showUpload = true } label: {
+            Button { showNew = true } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "plus").font(.system(size: 17, weight: .bold))
                     Text("分析新录像").font(.system(size: 17, weight: .bold))
@@ -136,6 +118,28 @@ struct NightHomeView: View {
             .frame(maxWidth: .infinity)
             .padding(.bottom, 12)
             .background(Night.bg)
+        }
+    }
+}
+
+/// 列表里点开的一段：分析完的是结果页，没分析完的是进度页；分析完的那一刻自己换成结果页。
+struct NightRecordingView: View {
+    let id: String
+    @EnvironmentObject var store: VideoStore
+    @EnvironmentObject var jobs: DeviceJobs
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        if store.video(id) != nil {
+            NightResultView(videoId: id)
+        } else if let job = jobs.job(id) {
+            if job.state == .done {
+                ProgressView().tint(Night.secondary).frame(maxWidth: .infinity, maxHeight: .infinity).background(Night.bg.ignoresSafeArea())
+            } else {
+                NightJobView(job: job)
+            }
+        } else {
+            Night.bg.ignoresSafeArea().onAppear { dismiss() }
         }
     }
 }
@@ -217,7 +221,8 @@ struct NightVideoRow: View {
             thumb
             VStack(alignment: .leading, spacing: 3) {
                 Text(video.displayTitle).font(.system(size: 16, weight: .semibold)).foregroundStyle(Night.text).lineLimit(1)
-                Text(sub).font(.system(size: 13)).foregroundStyle(video.isFailed ? Night.red : Night.secondary).lineLimit(2)
+                Text([Fmt.short(video.shotAt), video.isDoubles ? "双打" : "单打"].joined(separator: " · "))
+                    .font(.system(size: 13)).foregroundStyle(Night.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
             Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.hex(0x5E6B65))
@@ -228,9 +233,7 @@ struct NightVideoRow: View {
 
     private var thumb: some View {
         Group {
-            if video.isFailed {
-                Night.surface2.overlay(Image(systemName: "exclamationmark.triangle").font(.system(size: 20)).foregroundStyle(Night.red))
-            } else if let cover = video.coverName {
+            if let cover = video.coverName {
                 Color.clear.overlay { RemoteImage(videoId: video.id, name: cover, size: video.result(cover)?.size, contentMode: .fill) }
             } else {
                 Night.surface2.overlay(Image(systemName: "video").foregroundStyle(Night.dim))
@@ -239,7 +242,7 @@ struct NightVideoRow: View {
         .frame(width: 112, height: 63)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(alignment: .bottomTrailing) {
-            if !video.isFailed, let d = video.meta?["duration"].double {
+            if let d = video.meta?["duration"].double {
                 Text(Fmt.clock(d)).font(.system(size: 11, weight: .semibold).monospacedDigit()).foregroundStyle(Night.text)
                     .padding(.horizontal, 5).padding(.vertical, 1)
                     .background(Night.bg.opacity(0.75), in: RoundedRectangle(cornerRadius: 6))
@@ -247,103 +250,57 @@ struct NightVideoRow: View {
             }
         }
     }
-
-    private var sub: String {
-        if video.isFailed { return "没分析成" + ((video.job?.error?.isEmpty == false) ? "：\(video.job!.error!)" : "") }
-        var parts = [Fmt.short(video.shotAt), video.isDoubles ? "双打" : "单打"]
-        if video.jobStatus == "archived" { parts.append("结果已清理") }
-        return parts.joined(separator: " · ")
-    }
 }
 
-/// 在这台手机上分析的一段：圆环进度、现在在做什么、暂停或继续。
+/// 还没分析完的一段：圆环进度、现在在做什么。点进去是进度页（暂停、继续、手动标球场、删除都在那里）。
 struct NightJobRow: View {
-    @EnvironmentObject var jobs: DeviceJobs
     let job: DeviceJobs.Job
-    @State private var confirmRemove = false
 
     var body: some View {
         HStack(spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Night.surface2)
-                if job.state == .failed {
+                if job.needsAttention {
                     Image(systemName: "exclamationmark.triangle").font(.system(size: 20)).foregroundStyle(Night.red)
                 } else {
-                    NightRing(progress: job.overall, color: job.state == .paused ? Night.dim : Night.yellow)
+                    NightRing(progress: job.overall, color: job.state == .running ? Night.yellow : Night.dim)
                 }
             }
             .frame(width: 56, height: 56)
             VStack(alignment: .leading, spacing: 3) {
                 Text(job.displayTitle).font(.system(size: 16, weight: .semibold)).foregroundStyle(Night.text).lineLimit(1)
-                Text(status).font(.system(size: 13)).foregroundStyle(job.state == .failed ? Night.red : Night.secondary).lineLimit(2)
-            }
-            Spacer(minLength: 4)
-            if job.state == .running {
-                round("pause.fill", "暂停") { jobs.pause(job.id) }
-            } else if job.state == .paused || job.state == .failed {
-                round("play.fill", job.state == .failed ? "重试" : "继续") { jobs.resume(job.id) }
-            }
-            if job.state != .running && job.state != .uploading {
-                round("trash", "删除") { confirmRemove = true }
-            }
-        }
-        .nightCard(padding: 12, radius: 20)
-        .confirmationDialog("删除这次分析？", isPresented: $confirmRemove, titleVisibility: .visible) {
-            Button("删除", role: .destructive) { Task { await jobs.remove(job.id) } }
-        } message: {
-            Text("App 里拷的原片和分析到一半的结果都会删掉，相册里的原片不受影响。")
-        }
-    }
-
-    private var status: String {
-        switch job.state {
-        case .queued: return "排队，前面的分析完就开始"
-        case .failed: return "没分析成：" + (job.error ?? "")
-        case .done: return "分析完了"
-        case .paused: return "暂停在「\(job.step.label)」" + (job.note.map { " · " + $0 } ?? "")
-        case .uploading: return "正在上传结果"
-        case .running:
-            var s = job.step.label
-            if let e = job.etaSeconds { s += " · 约剩 \(max(1, Int((e / 60).rounded()))) 分钟" }
-            return s
-        }
-    }
-
-    private func round(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.text)
-                .frame(width: 44, height: 44).background(Night.surface2, in: Circle())
-        }
-        .accessibilityLabel(label)
-    }
-}
-
-/// 服务器上还在传或者还在处理的一段。
-struct NightBusyRow: View {
-    @EnvironmentObject var store: VideoStore
-    let video: Video
-
-    var body: some View {
-        HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Night.surface2)
-                NightRing(progress: video.overallProgress ?? 0)
-            }
-            .frame(width: 56, height: 56)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(video.displayTitle).font(.system(size: 16, weight: .semibold)).foregroundStyle(Night.text).lineLimit(1)
-                Text(store.statusText(video)).font(.system(size: 13)).foregroundStyle(Night.secondary).lineLimit(2)
+                Text(job.statusLine).font(.system(size: 13)).foregroundStyle(job.needsAttention ? Night.red : Night.secondary).lineLimit(2)
             }
             Spacer(minLength: 4)
             Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.hex(0x5E6B65))
         }
         .nightCard(padding: 12, radius: 20)
+        .contentShape(RoundedRectangle(cornerRadius: 20))
+    }
+}
+
+extension DeviceJobs.Job {
+    /// 要人动手才能继续：没分析成，或者自动标定没找到球场。
+    var needsAttention: Bool { state == .failed || needsCourt == true }
+
+    /// 列表里的一行说明。
+    var statusLine: String {
+        if needsCourt == true { return "没找到球场线，要你标一下" }
+        switch state {
+        case .queued: return redoOf != nil ? "重新分析：排队中" : "排队，前面的分析完就开始"
+        case .failed: return "没分析成" + (error.map { "：" + $0 } ?? "")
+        case .done, .uploading: return "分析完了"
+        case .paused: return "暂停在「\(step.label)」"
+        case .running:
+            var s = (redoOf != nil ? "重新分析：" : "") + step.label
+            if let e = etaSeconds { s += " · 约剩 \(max(1, Int((e / 60).rounded()))) 分钟" }
+            return s
+        }
     }
 }
 
 /// 第一次打开：教怎么拍，一个按钮选录像。
 struct NightEmptyHome: View {
-    let canStart: Bool
     let start: () -> Void
 
     var body: some View {
@@ -351,20 +308,25 @@ struct NightEmptyHome: View {
             PhoneBehindCourt().frame(height: 206)
             VStack(alignment: .leading, spacing: 6) {
                 Text("拍一段球，看清自己怎么打的").font(.system(size: 24, weight: .bold)).foregroundStyle(Night.text)
-                Text("录像在这台 iPhone 上分析。").font(.system(size: 15)).foregroundStyle(Night.secondary)
+                Text("录像在这台 iPhone 上分析，不用登录，也不上传。").font(.system(size: 15)).foregroundStyle(Night.secondary)
             }
-            VStack(alignment: .leading, spacing: 16) {
-                tip(1, "手机横着放在底线正后方", "架得越高越好，至少到胸口")
-                tip(2, "整块球场都在画面里", "四条边线和球网都要看得到")
-                tip(3, "用 4K 60 帧拍", "1080p 也能分析，球会更难找")
+            NightFilmingTips()
+            Button(action: start) {
+                HStack(spacing: 8) { Image(systemName: "plus").font(.system(size: 17, weight: .bold)); Text("选一段录像来分析") }
             }
-            if canStart {
-                Button(action: start) {
-                    HStack(spacing: 8) { Image(systemName: "plus").font(.system(size: 17, weight: .bold)); Text("选一段录像来分析") }
-                }
-                .buttonStyle(NightPrimaryButtonStyle())
-                .padding(.top, 8)
-            }
+            .buttonStyle(NightPrimaryButtonStyle())
+            .padding(.top, 8)
+        }
+    }
+}
+
+/// 怎么拍效果好：三条。首页空的时候和「我」里都用。
+struct NightFilmingTips: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            tip(1, "手机横着放在底线正后方", "架得越高越好，至少到胸口")
+            tip(2, "整块球场都在画面里", "四条边线和球网都要看得到")
+            tip(3, "用 4K 60 帧拍", "1080p 也能分析，球会更难找")
         }
     }
 
@@ -381,7 +343,7 @@ struct NightEmptyHome: View {
 }
 
 /// 示意图：球场和放在底线正后方的手机。
-private struct PhoneBehindCourt: View {
+struct PhoneBehindCourt: View {
     var body: some View {
         Canvas { ctx, size in
             let sx = size.width / 350, sy = size.height / 206
