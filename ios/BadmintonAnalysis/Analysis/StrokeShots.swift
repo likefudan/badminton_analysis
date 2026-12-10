@@ -121,23 +121,30 @@ enum StrokeShots {
             let active = shots[next...].filter { $0.first <= i && i <= $0.last }
             if active.isEmpty { continue }
             if i % 30 == 0 { progress(Double(i) / Double(max(1, end))) }
-            let frame = CIImage(cvPixelBuffer: try reader.upright(sb))
-            for s in active {
-                if i == s.pick.frame { s.sawHit = true }
-                if s.stillFrames.contains(i) && s.stills[i] == nil {
-                    let w = scaledWidth(s.crop.2, s.crop.3, to: panelHeight)
-                    let img = cut(frame, frameHeight: size.1, crop: s.crop, size: (w, panelHeight))
-                    s.stills[i] = context.createCGImage(img, from: img.extent, format: .BGRA8,
-                                                        colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+            // the writers first (waiting for an encoder may suspend), then everything that touches the
+            // decoded frame inside an autorelease pool: without it every 4K frame of a clip (33 MB)
+            // stayed alive until the pass ended, and at ~70 frames iOS reset its media services (-11819)
+            for s in active { try await ready(s) }
+            try autoreleasepool {
+                let frame = CIImage(cvPixelBuffer: try reader.upright(sb))
+                for s in active {
+                    if i == s.pick.frame { s.sawHit = true }
+                    if s.stillFrames.contains(i) && s.stills[i] == nil {
+                        let w = scaledWidth(s.crop.2, s.crop.3, to: panelHeight)
+                        let img = cut(frame, frameHeight: size.1, crop: s.crop, size: (w, panelHeight))
+                        s.stills[i] = context.createCGImage(img, from: img.extent, format: .BGRA8,
+                                                            colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+                    }
+                    append(s, cut(frame, frameHeight: size.1, crop: s.crop, size: s.clipSize), index: i, fps: fps)
                 }
-                try await append(s, cut(frame, frameHeight: size.1, crop: s.crop, size: s.clipSize), index: i, fps: fps)
             }
         }
         while next < shots.count { out += await finish(shots[next]); next += 1 }
         return out
     }
 
-    private static func append(_ s: Shot, _ img: CIImage, index: Int, fps: Double) async throws {
+    /// Starts the stroke's clip writer on its first frame, and waits until its encoder takes a frame.
+    private static func ready(_ s: Shot) async throws {
         if s.writer == nil {
             try? FileManager.default.removeItem(at: s.clipURL)
             let w = try AVAssetWriter(outputURL: s.clipURL, fileType: .mp4)
@@ -155,12 +162,17 @@ enum StrokeShots {
             w.startSession(atSourceTime: .zero)
             s.writer = w; s.input = input; s.adaptor = adaptor
         }
-        guard let w = s.writer, let input = s.input, let adaptor = s.adaptor, w.status == .writing else { return }
+        guard let w = s.writer, let input = s.input, w.status == .writing else { return }
+        while !input.isReadyForMoreMediaData && w.status == .writing { try await Task.sleep(nanoseconds: 2_000_000) }
+    }
+
+    /// One frame of the stroke's clip (after `ready`).
+    private static func append(_ s: Shot, _ img: CIImage, index: Int, fps: Double) {
+        guard let w = s.writer, let adaptor = s.adaptor, w.status == .writing else { return }
         var pb: CVPixelBuffer?
         if let pool = adaptor.pixelBufferPool { CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pb) }
         guard let pb else { return }
         context.render(img, to: pb)
-        while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 2_000_000) }
         let t = CMTime(value: CMTimeValue(index - s.first) * 1000, timescale: CMTimeScale((fps * 1000).rounded()))
         if adaptor.append(pb, withPresentationTime: t) { s.frames += 1 }
     }
