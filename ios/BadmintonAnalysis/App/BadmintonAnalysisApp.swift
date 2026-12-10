@@ -13,7 +13,7 @@ struct BadmintonAnalysisApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
-                .tint(Night.yellow)
+                .tint(Night.tint)
                 .preferredColorScheme(.dark)   // 只有深色一种样子，不跟系统的浅色模式走
                 .environmentObject(app)
                 .environmentObject(store)

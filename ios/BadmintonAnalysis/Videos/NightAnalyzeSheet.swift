@@ -36,7 +36,6 @@ struct NightAnalyzeSheet: View {
             .background(Night.bg.ignoresSafeArea())
             .navigationTitle("新分析")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Night.bg, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.disabled(busy != nil) }
             }
@@ -50,7 +49,7 @@ struct NightAnalyzeSheet: View {
         PhotosPicker(selection: $picked, maxSelectionCount: 20, selectionBehavior: .ordered, matching: .videos, preferredItemEncoding: .current) {
             VStack(spacing: 10) {
                 Image(systemName: picked.isEmpty ? "video.badge.plus" : "checkmark.circle.fill")
-                    .font(.system(size: 34)).foregroundStyle(Night.yellow)
+                    .font(.system(size: 34)).foregroundStyle(Night.tint)
                 Text(picked.isEmpty ? "从相册选录像" : "选好了 \(picked.count) 段")
                     .font(.system(size: 19, weight: .bold)).foregroundStyle(Night.text)
                 Text(picked.isEmpty ? "可以一次选几段，按选的顺序一段一段分析" : "点这里重选")
@@ -60,7 +59,7 @@ struct NightAnalyzeSheet: View {
             .background(Night.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .stroke(picked.isEmpty ? Night.outline : Night.yellow, style: StrokeStyle(lineWidth: 1.5, dash: picked.isEmpty ? [6, 6] : []))
+                    .stroke(picked.isEmpty ? Night.outline : Night.tint, style: StrokeStyle(lineWidth: 1.5, dash: picked.isEmpty ? [6, 6] : []))
             }
         }
         .disabled(busy != nil)
@@ -71,9 +70,9 @@ struct NightAnalyzeSheet: View {
         return Button { mode = value } label: {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Image(systemName: icon).font(.system(size: 20)).foregroundStyle(on ? Night.yellow : Night.secondary)
+                    Image(systemName: icon).font(.system(size: 20)).foregroundStyle(on ? Night.tint : Night.secondary)
                     Spacer()
-                    Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 20)).foregroundStyle(on ? Night.yellow : Night.muted)
+                    Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 20)).foregroundStyle(on ? Night.tint : Night.muted)
                 }
                 Text(title).font(.system(size: 20, weight: .bold)).foregroundStyle(Night.text)
                 Text(sub).font(.system(size: 13)).foregroundStyle(Night.secondary)
@@ -81,7 +80,7 @@ struct NightAnalyzeSheet: View {
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Night.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(on ? Night.yellow : Color.clear, lineWidth: 2) }
+            .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(on ? Night.tint : Color.clear, lineWidth: 2) }
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -112,7 +111,7 @@ struct NightAnalyzeSheet: View {
             Text("第一次要先下载分析模型").font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.text)
             switch models.phase {
             case .downloading, .installing:
-                ProgressView(value: models.fraction).tint(Night.yellow)
+                ProgressView(value: models.fraction).tint(Night.tint)
                 Text(models.phase == .installing ? "在手机上准备模型…" : "已下载 \(models.received / 1_048_576)/\(models.total / 1_048_576) MB")
                     .font(.system(size: 13)).foregroundStyle(Night.secondary)
             case .failed(let message):

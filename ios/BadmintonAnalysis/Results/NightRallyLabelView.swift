@@ -46,7 +46,6 @@ struct NightRallyLabelView: View {
         .background(Night.bg.ignoresSafeArea())
         .navigationTitle("谁赢了这一分")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Night.bg, for: .navigationBar)
         .task(id: model.points == nil) {
             if !started, let t = table { started = true; go(next(t, after: nil)) }
         }
@@ -78,8 +77,8 @@ struct NightRallyLabelView: View {
             }
             .padding(.horizontal, 16).padding(.top, 22)
             HStack(spacing: 12) {
-                winner(t, r, "near", "近端赢", Night.yellow)
-                winner(t, r, "far", "远端赢", Night.blue)
+                winner(t, r, "near", "近端赢", Night.near)
+                winner(t, r, "far", "远端赢", Night.far)
             }
             .padding(.horizontal, 16).padding(.top, 22)
             HStack(spacing: 12) {
@@ -98,9 +97,9 @@ struct NightRallyLabelView: View {
             Image(systemName: "checkmark.circle.fill").font(.system(size: 54)).foregroundStyle(Night.green)
             Text(todo(t).isEmpty ? "都标完了" : "这一轮看完了").font(.system(size: 24, weight: .bold)).foregroundStyle(Night.text)
             HStack(spacing: 0) {
-                Text("\(t.sides["near"] ?? 0)").foregroundStyle(Night.yellow)
+                Text("\(t.sides["near"] ?? 0)").foregroundStyle(Night.near)
                 Text(" : ").foregroundStyle(Night.dim)
-                Text("\(t.sides["far"] ?? 0)").foregroundStyle(Night.blue)
+                Text("\(t.sides["far"] ?? 0)").foregroundStyle(Night.far)
             }
             .font(Night.num(44))
             Text("\(t.total) 个回合里判出 \(t.judged) 个" + (todo(t).isEmpty ? "" : "，还有 \(todo(t).count) 个跳过了"))
@@ -119,9 +118,9 @@ struct NightRallyLabelView: View {
         let names = t.players.filter { $0.side == side }.map { model.names(video)[$0.id] ?? "球员 \($0.id)" }
         return Button { Task { await label(t, r, side) } } label: {
             VStack(spacing: 2) {
-                Text(title).font(.system(size: 18, weight: .bold)).foregroundStyle(on ? Night.onYellow : color)
+                Text(title).font(.system(size: 18, weight: .bold)).foregroundStyle(on ? Night.onSide : color)
                 if !names.isEmpty {
-                    Text(names.joined(separator: "、")).font(.system(size: 13)).foregroundStyle(on ? Night.onYellow.opacity(0.8) : Night.secondary).lineLimit(1)
+                    Text(names.joined(separator: "、")).font(.system(size: 13)).foregroundStyle(on ? Night.onSide.opacity(0.8) : Night.secondary).lineLimit(1)
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 76)

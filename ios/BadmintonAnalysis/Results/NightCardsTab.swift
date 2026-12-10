@@ -66,7 +66,7 @@ struct NightCardsTab: View {
                 GeometryReader { g in
                     HStack(spacing: 2) {
                         Rectangle().fill(Night.side(side)).frame(width: max(0, (g.size.width - 2) * left / 100))
-                        Rectangle().fill(Night.hex(0x3D4A44))
+                        Rectangle().fill(Night.band)
                     }
                     .clipShape(Capsule())
                 }
@@ -173,7 +173,7 @@ struct NightCardsTab: View {
                 HStack {
                     Text("这些数字是怎么算的").font(.system(size: 16, weight: .semibold)).foregroundStyle(Night.text)
                     Spacer()
-                    Image(systemName: showHow ? "chevron.up" : "chevron.down").font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.hex(0x5E6B65))
+                    Image(systemName: showHow ? "chevron.up" : "chevron.down").font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.faint)
                 }
                 .frame(minHeight: 44).contentShape(Rectangle())
             }
@@ -207,7 +207,7 @@ struct HalfCourt: View {
             func local(_ x: Double, _ y: Double) -> (Double, Double) {
                 side == "far" ? (Self.width - x, y - Self.depth) : (x, Self.depth - y)
             }
-            ctx.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 10), with: .color(Night.hex(0x10342A)))
+            ctx.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 10), with: .color(Night.court))
 
             for (h, color) in heat {
                 let xs = h["x_edges"].array.compactMap(\.double), ys = h["y_edges"].array.compactMap(\.double)

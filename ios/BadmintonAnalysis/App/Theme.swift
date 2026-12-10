@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 几个老控件（卡片、小按钮）还在用的颜色，现在都指到夜场的配色（Night）上。
 enum Theme {
-    static var accent: Color { Night.yellow }
+    static var accent: Color { Night.tint }
     static var card: Color { Night.surface }
     static let radius: CGFloat = 18
 }

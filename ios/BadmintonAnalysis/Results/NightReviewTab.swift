@@ -91,8 +91,8 @@ extension ReviewTab {
                     question = ""
                     Task { await run(question: q) }
                 } label: {
-                    Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)).foregroundStyle(Night.onYellow)
-                        .frame(width: 44, height: 44).background(Night.yellow, in: Circle())
+                    Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)).foregroundStyle(Night.onAccent)
+                        .frame(width: 44, height: 44).background(Night.accent, in: Circle())
                 }
                 .disabled(q.isEmpty)
                 .opacity(q.isEmpty ? 0.4 : 1)

@@ -2,8 +2,9 @@ import AnalysisKit
 import AVKit
 import SwiftUI
 
-/// 夜场风格的结果页：回放视频放最上面，下面一条时间条（一格一个回合，竖线可以拖），
-/// 再下面四个标签：概览、击球、跑位、AI 教练。改标题、重新分析、删除收在右上角「…」里。
+/// 结果页：回放视频顶到状态栏下面，下面一条时间条（一格一个回合，竖线可以拖），再下面是当前标签的内容。
+/// 没有顶栏：返回、四个标签（概览、击球、跑位、AI 教练）和「…」（改标题、重新分析、删除）都在底部一条悬浮的栏里，
+/// 滚到哪里都够得着。
 struct NightResultView: View {
     let videoId: String
     @EnvironmentObject var store: VideoStore
@@ -13,6 +14,7 @@ struct NightResultView: View {
     @State private var manage: NightManageSheet.Start?
     @State private var labelling = false
     @State private var scroll = ScrollPosition()
+    @Environment(\.dismiss) private var dismiss
 
     static let tabs: [(ResultModel.Tab, String)] = [(.overview, "概览"), (.strokes, "击球"), (.cards, "跑位"), (.review, "AI 教练")]
 
@@ -33,8 +35,8 @@ struct NightResultView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Night.bg.ignoresSafeArea())
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Night.bg, for: .navigationBar)
+        .toolbar(.hidden, for: .navigationBar)
+        .nightFloatingBar(edge: .bottom) { bottomBar }
     }
 
     private func content(_ v: Video) -> some View {
@@ -50,12 +52,11 @@ struct NightResultView: View {
                             .padding(.horizontal, 16).padding(.top, 4)
                     }
                     titleBlock(v)
-                    tabBar
                     tab(v, edit: edit, table: table)
                         .environmentObject(model)
                         .padding(.horizontal, 16).padding(.top, 14)
                 }
-                .padding(.bottom, 40)
+                .padding(.bottom, 24)
                 Color.clear.frame(height: 1).id("bottom")
             }
             .task {
@@ -69,12 +70,6 @@ struct NightResultView: View {
             .onChange(of: model.seekTick) { _, _ in withAnimation { proxy.scrollTo("top", anchor: .top) } }
         }
         .refreshable { await store.refresh(); await model.load(v, canEdit: edit) }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { manage = .menu } label: { Image(systemName: "ellipsis") }
-                    .accessibilityLabel("更多：改标题、球员名字、存视频、重新分析、删除")
-            }
-        }
         .sheet(item: $manage) { start in
             NightManageSheet(video: v, start: start)
                 .environmentObject(model).environmentObject(store).environmentObject(jobs)
@@ -138,25 +133,41 @@ struct NightResultView: View {
         return parts.joined(separator: " · ")
     }
 
-    private var tabBar: some View {
-        HStack(spacing: 2) {
-            ForEach(Self.tabs, id: \.0) { t, label in
-                let on = model.tab == t
-                Button { withAnimation(.snappy(duration: 0.2)) { model.tab = t } } label: {
-                    Text(label)
-                        .font(.system(size: 15, weight: on ? .bold : .semibold))
-                        .foregroundStyle(on ? Night.onYellow : Night.hex(0xC9D3CE))
-                        .frame(maxWidth: .infinity, minHeight: 38)
-                        .background(on ? Night.yellow : Color.clear, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                        .contentShape(Rectangle())
+    /// 底部悬浮的栏：返回、四个标签、更多。
+    private var bottomBar: some View {
+        HStack(spacing: 8) {
+            NightGlassCircle(size: 52, action: { dismiss() }) {
+                Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold))
+            }
+            .accessibilityLabel("返回")
+            if video != nil {
+                HStack(spacing: 0) {
+                    ForEach(Self.tabs, id: \.0) { t, label in
+                        let on = model.tab == t
+                        Button { withAnimation(.snappy(duration: 0.2)) { model.tab = t } } label: {
+                            Text(label)
+                                .font(.system(size: 14, weight: on ? .bold : .medium))
+                                .foregroundStyle(on ? Night.onAccent : Night.soft)
+                                .lineLimit(1).fixedSize()
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .background(on ? Night.accent : Color.clear, in: Capsule())
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? .isSelected : [])
+                .padding(4)
+                .nightGlass(in: Capsule())
+                NightGlassCircle(size: 52, action: { manage = .menu }) {
+                    Image(systemName: "ellipsis").font(.system(size: 18, weight: .semibold))
+                }
+                .accessibilityLabel("更多：改标题、球员名字、存视频、重新分析、删除")
+            } else {
+                Spacer()
             }
         }
-        .padding(3)
-        .background(Night.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .padding(.horizontal, 16).padding(.top, 16)
+        .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 2)
     }
 
     @ViewBuilder
@@ -257,8 +268,8 @@ struct RallyStrip: View {
                 HStack(spacing: 12) {
                     Text("一格一个回合，点一下跳过去").lineLimit(1).minimumScaleFactor(0.8)
                     Spacer(minLength: 0)
-                    dot(Night.yellow, "近端赢")
-                    dot(Night.blue, "远端赢")
+                    dot(Night.near, "近端赢")
+                    dot(Night.far, "远端赢")
                 }
                 .font(.system(size: 12)).foregroundStyle(Night.secondary)
             }
@@ -304,14 +315,14 @@ struct NightOverview: View {
     private func score(_ t: RallyTable) -> some View {
         VStack(spacing: 14) {
             HStack(alignment: .center) {
-                sideBlock("近端", sideNames(t, "near"), Night.yellow, .leading)
+                sideBlock("近端", sideNames(t, "near"), Night.near, .leading)
                 HStack(spacing: 0) {
-                    Text("\(t.sides["near"] ?? 0)").foregroundStyle(Night.yellow)
+                    Text("\(t.sides["near"] ?? 0)").foregroundStyle(Night.near)
                     Text(" : ").foregroundStyle(Night.dim)
-                    Text("\(t.sides["far"] ?? 0)").foregroundStyle(Night.blue)
+                    Text("\(t.sides["far"] ?? 0)").foregroundStyle(Night.far)
                 }
                 .font(Night.num(44)).fixedSize()
-                sideBlock("远端", sideNames(t, "far"), Night.blue, .trailing)
+                sideBlock("远端", sideNames(t, "far"), Night.far, .trailing)
             }
             Rectangle().fill(Night.line).frame(height: 1)
             HStack {
@@ -320,10 +331,10 @@ struct NightOverview: View {
                 Spacer()
                 if edit && t.judged < t.total {
                     Button("补标剩下的 \(t.total - t.judged) 个", action: label)
-                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.yellow)
+                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.tint)
                         .frame(minHeight: 44)
                 } else if edit {
-                    Button("改判", action: label).font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.yellow).frame(minHeight: 44)
+                    Button("改判", action: label).font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.tint).frame(minHeight: 44)
                 }
             }
         }
@@ -365,7 +376,7 @@ struct NightOverview: View {
                     }
                     GeometryReader { g in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(Night.hex(0x232D29))
+                            Capsule().fill(Night.track)
                             Capsule().fill(Night.side(p["side"].string)).frame(width: max(8, g.size.width * d / most))
                         }
                     }

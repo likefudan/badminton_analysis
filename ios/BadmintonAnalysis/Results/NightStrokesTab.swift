@@ -134,7 +134,7 @@ struct NightStrokesTab: View {
                         let on = item.0 == g.0
                         Button { group = item.0 } label: {
                             Text("\(item.0) \(item.1.count)").font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(on ? Night.bg : Night.hex(0xC9D3CE))
+                                .foregroundStyle(on ? Night.bg : Night.soft)
                                 .padding(.horizontal, 12).frame(height: 36)
                                 .background(on ? Night.text : Night.surface2, in: Capsule())
                         }
@@ -155,8 +155,8 @@ struct NightStrokesTab: View {
             } else {
                 ForEach(rows, id: \.label) { RangeRow(data: $0) }
                 HStack(spacing: 14) {
-                    HStack(spacing: 5) { Capsule().fill(Night.hex(0x3D4A44)).frame(width: 18, height: 8); Text("职业选手的常见范围") }
-                    HStack(spacing: 5) { Circle().fill(Night.yellow).frame(width: 10, height: 10); Text("你的中位数") }
+                    HStack(spacing: 5) { Capsule().fill(Night.band).frame(width: 18, height: 8); Text("职业选手的常见范围") }
+                    HStack(spacing: 5) { Circle().fill(Night.near).frame(width: 10, height: 10); Text("你的中位数") }
                 }
                 .font(.system(size: 12)).foregroundStyle(Night.secondary)
             }
@@ -187,7 +187,7 @@ struct NightStrokesTab: View {
                     ForEach(shown.indices, id: \.self) { i in NightShot(video: video, stroke: shown[i]) }
                     if list.count > 3 {
                         Button(showAll ? "收起" : "看全部 \(list.count) 拍") { showAll.toggle() }
-                            .font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.yellow)
+                            .font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.tint)
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                 }
@@ -206,7 +206,7 @@ struct NightStrokesTab: View {
                 HStack {
                     Text("这些数字是怎么算的").font(.system(size: 16, weight: .semibold)).foregroundStyle(Night.text)
                     Spacer()
-                    Image(systemName: showHow ? "chevron.up" : "chevron.down").font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.hex(0x5E6B65))
+                    Image(systemName: showHow ? "chevron.up" : "chevron.down").font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.faint)
                 }
                 .frame(minHeight: 44).contentShape(Rectangle())
             }
@@ -271,16 +271,16 @@ struct RangeRow: View {
                 Text(d.label).font(.system(size: 14)).foregroundStyle(Night.text)
                 if off { Text(d.mine > d.hi ? "偏高" : "偏低").font(.system(size: 12, weight: .semibold)).foregroundStyle(Night.red) }
                 Spacer()
-                Text(Fmt.num(d.mine, d.digits) + d.unit).font(Night.num(16)).foregroundStyle(off ? Night.red : Night.yellow)
+                Text(Fmt.num(d.mine, d.digits) + d.unit).font(Night.num(16)).foregroundStyle(off ? Night.red : Night.near)
                 Text("职业 " + Fmt.num(d.mid, d.digits) + d.unit).font(.system(size: 12)).foregroundStyle(Night.secondary)
             }
             GeometryReader { g in
                 let w = g.size.width
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Night.hex(0x232D29)).frame(height: 4)
-                    Capsule().fill(Night.hex(0x3D4A44)).frame(width: max(4, w * (pos(d.hi) - pos(d.lo))), height: 8).offset(x: w * pos(d.lo))
-                    Rectangle().fill(Night.hex(0xC9D3CE)).frame(width: 2, height: 12).offset(x: w * pos(d.mid) - 1)
-                    Circle().fill(off ? Night.red : Night.yellow).frame(width: 14, height: 14)
+                    Capsule().fill(Night.track).frame(height: 4)
+                    Capsule().fill(Night.band).frame(width: max(4, w * (pos(d.hi) - pos(d.lo))), height: 8).offset(x: w * pos(d.lo))
+                    Rectangle().fill(Night.soft).frame(width: 2, height: 12).offset(x: w * pos(d.mid) - 1)
+                    Circle().fill(off ? Night.red : Night.near).frame(width: 14, height: 14)
                         .overlay(Circle().stroke(Night.surface, lineWidth: 2))
                         .offset(x: w * pos(d.mine) - 7)
                 }
@@ -332,7 +332,7 @@ private struct NightShot: View {
                 if video.has(mp4) {
                     Button { playing.toggle() } label: {
                         Image(systemName: playing ? "photo" : "play.fill").font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.text)
-                            .frame(width: 44, height: 44).background(Night.hex(0x2A3530), in: Circle())
+                            .frame(width: 44, height: 44).background(Night.chip, in: Circle())
                     }
                     .accessibilityLabel(playing ? "回到截图" : "慢放这一拍")
                 }
