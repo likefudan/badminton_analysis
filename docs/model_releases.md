@@ -23,20 +23,21 @@ python scripts/publish_app_models.py --from ~/ba-models          # 传文件、�
 
 ## 让每一层都在神经引擎上
 
-`src/badminton/coreml_native.py` 转换前改写 ONNX 图，数学上不变：
+`src/badminton/coreml_native.py` 转换前改写 ONNX 图。只留输出和旧模型逐位相同的改写：
 
-* `chain_spp_pools`：SPP 里并排的 5×5、9×9、13×13 最大池化改成三个 5×5 串起来（SPPF）。Core ML 把 9×9、13×13 放在 CPU 上，整张图被切成「神经引擎 → CPU → 神经引擎」三段。
-* `split_wide_convs`：RTMPose-m 最后那层 7×7、768 → 17 的卷积在 2 人、4 人版本里落到 CPU，按输入通道拆成两个卷积再相加。
+* `chain_spp_pools`：SPP 里并排的 5×5、9×9、13×13 最大池化改成三个 5×5 串起来（SPPF）。Core ML 把 9×9、13×13 放在 CPU 上，整张图被切成「神经引擎 → CPU → 神经引擎」三段。取最大值没有舍入，所以改写后 YOLOX-m、RTMPose-m（1/2/4 人）在 Mac 的 CPU、GPU、神经引擎上对真实画面的输出都和旧模型逐位相同（34 到 40 帧）；iPhone 16 Pro Max 上三段录像（1080p 双打、4K 双打、单打）App 的人体记录和找球记录逐字节相同。节点只在必要时挪位置，其余顺序不变：整体重排过一次，GPU 上的结果就不再逐位相同。
 
-`scripts/export_yolox_coco_coreml.py` 另外把 YOLOX 的 Focus（四个隔行隔列切片拼起来再卷积）换成一个 6×6、步长 2 的卷积。
+试过但没留下的（输出不再逐位相同）：
 
-M5 Mac 上的神经引擎耗时（毫秒，交替测，中位数）：
+* YOLOX 的 Focus（四个隔行隔列切片拼起来再卷积）换成一个 6×6、步长 2 的卷积：省约 1 ms，CPU 和 GPU 上分数最大差 0.06。
+* RTMPose-m 末尾 7×7、768 → 17 的卷积（2 人、4 人版本里在 CPU 上）按输入通道拆成两半再相加，留在神经引擎上：Mac 上 4 人版 1.9 → 1.7 ms，求和顺序变了，输出最大差 0.06。真机上拆不拆骨架耗时一样。
 
-| 模型 | 改之前 | 改之后 |
+| 模型 | 真机（iPhone 16 Pro Max）改之前 | 改之后 |
 | --- | --- | --- |
-| YOLOX-m 640 | 32.6 | 7.9 |
-| RTMPose-m 1 人 | 2.4 | 0.7 |
-| RTMPose-m 2 人 | 4.4 | 1.1 |
-| RTMPose-m 4 人 | 7.9 | 1.7 |
+| YOLOX-m 检测，1080p 双打 | 51.0 ms | 9.6 ms |
+| 整体逐帧速度，1080p60 双打 40 秒 | 28.6 帧/秒 | 41.7 帧/秒 |
+| 整体逐帧速度，4K60 双打 20 秒 | 22.9 帧/秒 | 30.7 帧/秒 |
+
+`check` 对变了的模型逐个计算单元比较原始输出（`bit_identical`），`compare` 比较两次 App 分析的 people.log、shuttle.log 是否逐字节相同。
 
 缓存里模型的文件名带着改写的名字（`REWRITES`），所以改写变了就会重新转换，不会拿到旧的。

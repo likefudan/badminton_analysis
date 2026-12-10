@@ -69,23 +69,3 @@ def test_spp_pools_chained_give_the_same_output():
     onnx.checker.check_model(m)
     assert all(list(a.ints) == [5, 5] for n in m.graph.node if n.op_type == "MaxPool" for a in n.attribute if a.name == "kernel_shape")
     np.testing.assert_array_equal(_run(m, x), before)
-
-
-def test_wide_conv_split_by_input_channels():
-    from onnx import TensorProto, helper, numpy_helper
-
-    from badminton.coreml_native import split_wide_convs
-
-    rng = np.random.RandomState(1)
-    w, b = rng.randn(3, 8, 7, 7).astype(np.float32), rng.randn(3).astype(np.float32)
-    g = helper.make_graph([helper.make_node("Conv", ["input", "w", "b"], ["out"], kernel_shape=[7, 7], pads=[3] * 4, name="final")], "c",
-                          [helper.make_tensor_value_info("input", TensorProto.FLOAT, [2, 8, 8, 6])],
-                          [helper.make_tensor_value_info("out", TensorProto.FLOAT, [2, 3, 8, 6])],
-                          [numpy_helper.from_array(w, "w"), numpy_helper.from_array(b, "b")])
-    m = helper.make_model(g, opset_imports=[helper.make_opsetid("", 11)], ir_version=7)
-    x = rng.randn(2, 8, 8, 6).astype(np.float32)
-    before = _run(m, x)
-    assert split_wide_convs(m.graph, limit=7 * 7 * 4) == 1
-    assert [n.op_type for n in m.graph.node] == ["Split", "Conv", "Conv", "Add"]
-    np.testing.assert_allclose(_run(m, x), before, rtol=1e-5, atol=1e-5)
-    assert split_wide_convs(m.graph, limit=7 * 7 * 4) == 0  # the halves are within the limit

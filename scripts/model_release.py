@@ -71,7 +71,10 @@ MODELS = [
      "source": {"upstream": RTMPOSE, "license": "Apache-2.0（权重）；训练数据有非商用的，见 NOTICE",
                 "training_data": "body7（7 个人体关键点数据集）"},
      "export": {"script": "src/badminton/coreml_native.py", "precision": "fp16", "target": "iOS 16 / macOS 13",
-                "batches": [1, 2, 4], "input": "nx3x256x192"}},
+                "batches": [1, 2, 4], "input": "nx3x256x192"},
+     # 2 and 4 at once: Core ML runs the last 7x7, 768 -> 17 conv on the CPU. Split in two it stays on the
+     # Neural Engine, but the sums' order changes and the outputs are no longer the old ones bit for bit.
+     "allow_off_unit": {"conv": "2 人、4 人版本末尾 7×7 卷积在 CPU 上：拆开能留在神经引擎，但输出就不再逐位相同"}},
     {"kind": "shuttle", "name": "tracknet", "label": "TrackNetV3（微调 tracknet-ft-v1）", "units": "neural_engine",
      "match": lambda n: n.startswith("tracknetv3_tracknet_fp16_"),
      "source": {"upstream": "https://github.com/likefudan/badminton_analysis/releases/download/tracknet-ft-v1/tracknetv3_tracknet_fp16_b2.mlpackage.zip",
@@ -271,7 +274,41 @@ def compare(kind: str, old: Path, new: Path, frames: list[np.ndarray]) -> dict:
             dd = np.concatenate(d)
             res["keypoint_diff_px"] = {"median": round(float(np.median(dd)), 2), "p95": round(float(np.percentile(dd, 95)), 2),
                                        "n": int(len(dd))}
+    res["bit_identical"] = bit_identical(kind, old, new, frames)
     return res
+
+
+def bit_identical(kind: str, old: Path, new: Path, frames: list[np.ndarray]) -> dict:
+    """Are the raw outputs of the two packages the same bit for bit, on each compute unit? Inputs: two
+    random ones and the real frames (letterboxed for the detector, middle crops for pose)."""
+    import coremltools as ct
+
+    units = ["CPU_ONLY"] if kind == "stroke" else ["CPU_ONLY", "CPU_AND_NE", "CPU_AND_GPU"]
+    out: dict = {}
+    for u in units:
+        cu = getattr(ct.ComputeUnit, u)
+        a, b = ct.models.MLModel(str(old), compute_units=cu), ct.models.MLModel(str(new), compute_units=cu)
+        rng = np.random.RandomState(1)
+        feeds = [_inputs(a, rng, None) for _ in range(2)]
+        if kind == "detector":
+            feeds += [{"input": letterbox(fr)} for fr in frames]
+        if kind == "pose" and frames:
+            import cv2
+
+            shape = list(a.get_spec().description.input[0].type.multiArrayType.shape)
+            mean, std = np.array([123.675, 116.28, 103.53]), np.array([58.395, 57.12, 57.375])
+            crops = []
+            for fr in frames:
+                h, w = fr.shape[:2]
+                c = cv2.resize(fr[h // 4:3 * h // 4, w // 3:2 * w // 3], (shape[3], shape[2]))
+                crops.append(((c - mean) / std).transpose(2, 0, 1).astype(np.float32))
+            feeds += [{"input": np.stack(crops[i:i + shape[0]])} for i in range(0, len(crops) - shape[0] + 1, shape[0])]
+        same = 0
+        for f in feeds:
+            oa, ob = a.predict(f), b.predict(f)
+            same += all(np.array_equal(np.asarray(oa[k]), np.asarray(ob[k])) for k in oa)
+        out[u] = {"inputs": len(feeds), "identical": same}
+    return out
 
 
 def check(folder: Path, previous: Path | None, video: Path | None, previous_record: dict | None) -> dict[str, dict]:
@@ -297,7 +334,11 @@ def check(folder: Path, previous: Path | None, video: Path | None, previous_reco
                 c["ops"][p.name] = n
                 if spec["units"] == "neural_engine" and off:
                     c["ops_off_unit"][p.name] = off
-                    problems.append(f"{p.name}：{sum(off.values())} 个操作不在神经引擎上 {off}")
+                    allowed = spec.get("allow_off_unit", {})
+                    if all(op.split("@")[0] in allowed for op in off):
+                        print(f"{p.name}：{off}，已知：{'；'.join(allowed.values())}")
+                    else:
+                        problems.append(f"{p.name}：{sum(off.values())} 个操作不在神经引擎上 {off}")
                 runits = {"neural_engine": "CPU_AND_NE", "cpu": "CPU_ONLY"}[spec["units"]]
                 c["mac_ms"][p.name] = {"app_unit": time_model(p, runits)}
                 if spec["units"] == "neural_engine":  # the CPU models (BST) can crash Core ML's GPU path
@@ -362,6 +403,9 @@ def compare_results(old: Path, new: Path) -> dict:
         return json.loads(f.read_text()) if f else None
 
     out: dict = {}
+    for log in ("people.log", "shuttle.log"):
+        if (old / log).exists() and (new / log).exists():
+            out[log.replace(".", "_") + "_identical"] = (old / log).read_bytes() == (new / log).read_bytes()
     if (old / "people.log").exists() and (new / "people.log").exists():
         a, b = read_people_log(old / "people.log"), read_people_log(new / "people.log")
         frames = sorted(set(a) & set(b))

@@ -15,10 +15,11 @@ graph ends exactly like rtmlib's YOLOX cut before NMS (src/badminton/detector.py
   boxes  (1, 8400, 4)  x0, y0, x1, y1 in model-input pixels
   scores (1, 8400, 80) objectness x class score (column 0 = person)
 
-Two rewrites keep every layer on the Neural Engine, with the same maths: Focus becomes a 6x6
-stride-2 conv (focus_to_conv here) and SPP's 9x9 / 13x13 max pools become 5x5 pools in a row
-(coreml_native.chain_spp_pools, used for every model the Mac converts). On an M5 the Neural
-Engine went from 32 to 8 ms per frame.
+The conversion chains SPP's 9x9 / 13x13 max pools into 5x5 pools in a row
+(coreml_native.chain_spp_pools, used for every model the Mac converts), which keeps every layer on
+the Neural Engine with outputs bit for bit the same (iPhone 16 Pro Max: 51 -> 9 ms per frame).
+Focus is left as it is: as a 6x6 stride-2 conv it saved ~1 ms but changed the sums' order, so the
+CPU and GPU outputs were no longer the same.
 
 It then converts it to Core ML fp16 the way coreml_native does, so iOS (PersonModels.swift) and
 the Mac's coremlnative backend take it unchanged. Outputs, in the badminton cache:
@@ -59,50 +60,6 @@ def fetch(src: Path | None) -> Path:
     return path
 
 
-def focus_to_conv(g) -> None:
-    """YOLOX's Focus (four stride-2 slices of the image, concatenated, then a 3x3 conv) -> one
-    6x6 stride-2 conv on the image with the same weights rearranged (YOLOv5 did the same in v6.0).
-    The same sums in another order: outputs agree to fp32 rounding (max 2e-3 px on a real frame)."""
-    from onnx import helper, numpy_helper
-
-    init = {i.name: i for i in g.initializer}
-    def const(name):
-        return int(numpy_helper.to_array(init[name]).reshape(-1)[0])
-
-    made = {o: n for n in g.node for o in n.output}
-    cat = next(n for n in g.node if n.op_type == "Concat" and len(n.input) == 4)
-    offsets = []  # (row, column) offset of each concatenated block
-    for x in cat.input:
-        off = {}
-        while x != "input":
-            sl = made[x]
-            if sl.op_type != "Slice" or const(sl.input[4]) != 2:
-                raise SystemExit(f"Focus 不是预期的样子：{sl.op_type} {sl.name}")
-            off[const(sl.input[3])] = const(sl.input[1])
-            x = sl.input[0]
-        offsets.append((off[2], off[3]))
-    conv = next(n for n in g.node if n.op_type == "Conv" and n.input[0] == cat.output[0])
-    w = numpy_helper.to_array(init[conv.input[1]])  # (out, 12, 3, 3), stride 1, pad 1
-    k = np.zeros((w.shape[0], 3, 6, 6), w.dtype)
-    for b, (dh, dw) in enumerate(offsets):
-        for kh in range(3):
-            for kw in range(3):
-                k[:, :, 2 * kh + dh, 2 * kw + dw] = w[:, 3 * b:3 * b + 3, kh, kw]
-    g.initializer.append(numpy_helper.from_array(k, "focus_conv_w"))
-    stem = helper.make_node("Conv", ["input", "focus_conv_w", conv.input[2]], [conv.output[0]], name="focus_conv",
-                            kernel_shape=[6, 6], strides=[2, 2], pads=[2, 2, 2, 2])
-    dead = {id(conv), id(cat)}
-    todo = list(cat.input)
-    while todo:
-        n = made[todo.pop()]
-        if id(n) not in dead:
-            dead.add(id(n))
-            todo += [i for i in n.input[:1] if i != "input"]
-    keep = [n for n in g.node if id(n) not in dead]
-    del g.node[:]
-    g.node.extend([stem] + keep)
-
-
 def decoded(src: Path, dst: Path) -> None:
     import onnx
     from onnx import TensorProto, helper, numpy_helper
@@ -113,7 +70,6 @@ def decoded(src: Path, dst: Path) -> None:
     for n in g.node:
         n.input[:] = ["input" if i == old_in else i for i in n.input]
     g.input[0].name = "input"
-    focus_to_conv(g)
     raw = g.output[0].name
     grids, strides = [], []
     for s in STRIDES:
