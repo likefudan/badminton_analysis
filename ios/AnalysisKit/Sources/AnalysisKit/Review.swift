@@ -54,7 +54,7 @@ public enum Review {
     static func compact(_ j: JSON, maxList: Int = 40) -> JSON {
         switch j {
         case let .object(o):
-            return .object(o.filter { !["heatmap", "counts", "x_edges", "y_edges"].contains($0.0) && !$0.0.hasPrefix("_") }
+            return .object(o.filter { !["heatmap", "counts", "x_edges", "y_edges", "rally_frames", "rally_zone_frames"].contains($0.0) && !$0.0.hasPrefix("_") }
                 .map { ($0.0, compact($0.1, maxList: maxList)) })
         case let .array(a):
             if a.count > maxList { return .string("（\(a.count) 项，已省略）") }

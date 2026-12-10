@@ -289,8 +289,19 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("inputs", nargs="+", help="badminton technique 输出的 *.technique.json")
     s.add_argument("--min-n", type=int, default=10, help="一个指标至少要这么多拍才进参考，默认 10")
 
+    s = sub.add_parser("findings", help="教练报告的发现：按 16 条规则从统计里挑出每位球员的 1 个优点和最多 2 个改进点")
+    s.add_argument("movement", help="badminton movement 输出的 *.movement.json；同目录同名的 positioning / strokes / points / "
+                   "technique / review.summary 会自动读入")
+    s.add_argument("--summary", help="review 的 *.review.summary.json（里面有每人的位置误差），默认找同目录同名的")
+    s.add_argument("--quiet", action="store_true", help="只列选出的发现，不列每条规则的数")
+    s.add_argument("-o", "--out-dir", help="输出目录，默认和输入同目录")
+
+    s = sub.add_parser("coach-report", help="教练报告：每位球员一份短报告（模板拼出来的，不用大模型），并写出给大模型润色用的短提示词")
+    s.add_argument("findings", help="badminton findings 输出的 *.findings.json")
+    s.add_argument("-o", "--out-dir", help="输出目录，默认和输入同目录")
+
     a = p.parse_args(argv)
-    return {"info": cmd_info, "hits": cmd_hits, "sdr": cmd_sdr, "calibrate": cmd_calibrate,
+    return {"info": cmd_info, "findings": cmd_findings, "coach-report": cmd_coach_report, "hits": cmd_hits, "sdr": cmd_sdr, "calibrate": cmd_calibrate,
             "skeleton": cmd_skeleton, "bench": cmd_bench, "profile": cmd_profile,
             "label": cmd_label, "movement": cmd_movement, "shuttle": cmd_shuttle,
             "stabilize": cmd_stabilize, "overlay": cmd_overlay, "annotate": cmd_annotate,
@@ -1374,6 +1385,52 @@ def cmd_node(a) -> int:
         return _service(service.NODE, a.action, ["node", *extra])
 
     return node.run(node.Config.load(a.url, a.work_dir), once=a.once, interval=a.interval)
+
+
+def cmd_findings(a) -> int:
+    from . import findings as fd
+    from .review import stem_of
+
+    path = Path(a.movement)
+    stem = stem_of(path)
+
+    def load(suffix):
+        f = path.parent / f"{stem}.{suffix}.json"
+        return json.loads(f.read_text()) if f.exists() else None
+
+    summary = json.loads(Path(a.summary).read_text()) if a.summary else load("review.summary")
+    doc = fd.find(json.loads(path.read_text()), load("positioning"), load("strokes"), load("points"), load("technique"),
+                  fd.sigma_from_summary(summary), source=stem)
+    out_dir = Path(a.out_dir) if a.out_dir else path.parent
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / f"{stem}.findings.json"
+    out.write_text(json.dumps(doc, ensure_ascii=False, indent=1))
+    print("\n".join(fd.text_lines(doc, all_checks=not a.quiet)))
+    print(f"已写入 {out}")
+    return 0
+
+
+def cmd_coach_report(a) -> int:
+    from . import coach_report as cr
+
+    path = Path(a.findings)
+    doc = json.loads(path.read_text())
+    out = cr.build_document(doc)
+    md = []
+    for rep in out["reports"]:
+        times, values = cr.allowed_numbers(doc, rep["player_id"])
+        bad = cr.check_numbers(rep["text"], times, values)
+        if bad:  # the template must pass its own check: a bug, not a data problem
+            raise SystemExit(f"{rep['name']} 的报告里有来源不明的数字：{bad}")
+        md.append(f"## {rep['name']}\n\n{rep['text']}")
+    out_dir = Path(a.out_dir) if a.out_dir else path.parent
+    out_dir.mkdir(parents=True, exist_ok=True)
+    stem = path.name.removesuffix(".findings.json")
+    (out_dir / f"{stem}.coach.json").write_text(json.dumps(out, ensure_ascii=False, indent=1))
+    (out_dir / f"{stem}.coach.md").write_text("\n".join(md))
+    print("\n".join(md))
+    print(f"已写入 {out_dir / (stem + '.coach.json')}")
+    return 0
 
 
 def cmd_review(a) -> int:

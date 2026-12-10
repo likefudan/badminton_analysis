@@ -147,6 +147,22 @@ public enum Positioning {
         fields.append(("spacing_m", spacing))
         fields.append(("position", position))
         fields.append(("open_court", openCourt))
+        // per rally, frames with both partners seen: [all, front-back, side-by-side, close, biggest hole per zone]
+        let zoneKeys = zones.map { "\($0.0)_\($0.1)" }
+        var zoneIdx = Array(repeating: -1, count: F)
+        for (k, i) in okIdx.enumerated() { zoneIdx[i] = zoneKeys.firstIndex(of: zs[k]) ?? -1 }
+        let rallyFrames: [JSON] = PyMath.runs(inPlay).map { (s, e) in
+            var c = Array(repeating: 0, count: 4 + zoneKeys.count)
+            for i in s..<e {
+                if ok[i] { c[0] += 1 }
+                if fb[i] { c[1] += 1 }
+                if sbs[i] { c[2] += 1 }
+                if close[i] { c[3] += 1 }
+                if zoneIdx[i] >= 0 { c[4 + zoneIdx[i]] += 1 }
+            }
+            return .ints(c)
+        }
+        fields.append(("rally_frames", .array(rallyFrames)))
         fields.append(("coverage_pct", coverage))
         let json: JSON = .object(fields)
         return Report(json: json, series: (angle, dist, ok, gapPt))

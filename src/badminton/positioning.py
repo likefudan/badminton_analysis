@@ -124,6 +124,16 @@ def pair_report(a_xy: np.ndarray, b_xy: np.ndarray, side: int, t: np.ndarray, in
     def pct(m):
         return round(100 * float(m.sum()) / n, 1)
 
+    # per rally (a run of in-play frames), frames with both partners seen:
+    # [all, front-back, side-by-side, closer than CLOSE_M, biggest hole in each of ZONES]
+    zone_idx = np.full(len(t), -1)
+    zone_idx[ok] = [ZONES.index(z) for z in zones]
+    rally_frames = []
+    for a, b in _runs(in_play):
+        m = ok[a:b]
+        rally_frames.append([int(m.sum()), int(fb[a:b].sum()), int(sbs[a:b].sum()), int((ok & (dist < CLOSE_M))[a:b].sum())]
+                            + [int((zone_idx[a:b] == k).sum()) for k in range(len(ZONES))])
+
     minutes = n * dt / 60
     return base | {
         "formation_pct": {"front_back": pct(fb), "side_by_side": pct(sbs), "transition": pct(trans)},
@@ -143,6 +153,7 @@ def pair_report(a_xy: np.ndarray, b_xy: np.ndarray, side: int, t: np.ndarray, in
                        "p90_gap_m": round(float(np.nanpercentile(gap_dist[ok], 90)), 2),
                        "biggest_gap_zone_pct": zone_pct,
                        "heatmap": {"x_edges": xe.round(3).tolist(), "y_edges": ye.round(3).tolist(), "counts": gap_hist.T.astype(int).tolist()}},
+        "rally_frames": rally_frames,
         "coverage_pct": {names[0]: round(100 * float(np.nanmean(share_a[ok])), 1),
                          names[1]: round(100 * (1 - float(np.nanmean(share_a[ok]))), 1)},
         "_series": {"angle": angle, "dist": dist, "ok": ok, "gap_pt": gap_pt},
