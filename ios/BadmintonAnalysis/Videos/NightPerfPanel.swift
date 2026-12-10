@@ -37,10 +37,18 @@ struct NightPerfPanel: View {
 
             if s.points.count > 1 { chart }
 
-            HStack(spacing: 8) {
-                tile("发热", Self.thermalName(s.thermal), "第 \(s.thermal.rawValue + 1) 档 / 共 4 档", color: Self.thermalColor(s.thermal))
-                tile("CPU（本 App）", s.cpuCores.map { String(format: "%.1f 核", $0) } ?? "—", "共 \(ProcessInfo.processInfo.activeProcessorCount) 核")
-                tile("内存", s.memoryMB.map(Self.size) ?? "—", s.availableMB.map { "还可用 " + Self.size($0) } ?? " ")
+            Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+                GridRow {
+                    tile("发热", Self.thermalName(s.thermal), "第 \(s.thermal.rawValue + 1) 档 / 共 4 档", color: Self.thermalColor(s.thermal))
+                    tile("内存", s.memoryMB.map(Self.size) ?? "—", s.availableMB.map { "还可用 " + Self.size($0) } ?? " ")
+                }
+                GridRow {
+                    tile("CPU（本 App）", s.cpuCores.map { String(format: "%.1f 核", $0) } ?? "—",
+                         "共 \(ProcessInfo.processInfo.activeProcessorCount) 核" + (s.cpuWatts.map { String(format: " · 约 %.1f 瓦", $0) } ?? ""))
+                    // 只算本 App 占用 GPU 的时间；模型都在神经引擎上时这里本来就接近 0
+                    tile("GPU（本 App）", s.gpuShare.map { String(format: "%.0f%%", min($0, 1) * 100) } ?? "—",
+                         s.gpuShare == nil ? "读不到" : (s.gpuSeen ? "占用时间比例" : "还没有读数"))
+                }
             }
 
             if s.thermal == .critical {

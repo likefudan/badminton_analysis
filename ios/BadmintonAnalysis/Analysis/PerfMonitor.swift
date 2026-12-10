@@ -43,6 +43,9 @@ final class PerfMonitor: ObservableObject {
         var stages: [Stage] = []
         var thermal = ProcessInfo.ThermalState.nominal
         var cpuCores: Double?             // cores' worth of CPU this app used in the last second
+        var cpuWatts: Double?             // the CPU energy this app used in the last second (the kernel's estimate)
+        var gpuShare: Double?             // 0...1: GPU time of this app per second of wall time
+        var gpuSeen = false               // the GPU counter has moved at all in this run
         var memoryMB: Double?
         var availableMB: Double?
         var lowPower = false
@@ -58,6 +61,8 @@ final class PerfMonitor: ObservableObject {
     private var baseFrom: PerfSnapshot?
     private var base: (fps: Double, ms: [Double])?
     private var lastCPU: (t: Double, used: Double)?
+    private var lastPower: (t: Double, gpuNs: UInt64, energyNj: UInt64)?
+    private var firstGpuNs: UInt64?
 
     /// One report of the frame loop (about one a second while frames are being analysed).
     func record(_ jobId: String, _ s: PerfSnapshot?) {
@@ -91,7 +96,7 @@ final class PerfMonitor: ObservableObject {
     }
 
     private func reset(_ jobId: String) {
-        snaps = []; first = nil; baseFrom = nil; base = nil
+        snaps = []; first = nil; baseFrom = nil; base = nil; firstGpuNs = nil
         state = State(jobId: jobId)
     }
 
@@ -116,6 +121,15 @@ final class PerfMonitor: ObservableObject {
         let used = Self.cpuSeconds()
         if let l = lastCPU, t - l.t > 0.2, t - l.t < 30 { st.cpuCores = max(0, used - l.used) / (t - l.t) }
         lastCPU = (t, used)
+        if let p = Self.power() {
+            if let l = lastPower, t - l.t > 0.2, t - l.t < 30, p.gpuNs >= l.gpuNs, p.energyNj >= l.energyNj {
+                st.gpuShare = Double(p.gpuNs - l.gpuNs) / 1e9 / (t - l.t)
+                st.cpuWatts = p.energyNj > 0 ? Double(p.energyNj - l.energyNj) / 1e9 / (t - l.t) : nil
+            }
+            if firstGpuNs == nil { firstGpuNs = p.gpuNs }
+            st.gpuSeen = p.gpuNs > (firstGpuNs ?? 0)
+            lastPower = (t, p.gpuNs, p.energyNj)
+        }
         st.memoryMB = Self.footprint().map { Double($0) / 1_048_576 }
         let free = os_proc_available_memory()
         st.availableMB = free > 0 ? Double(free) / 1_048_576 : nil
@@ -131,6 +145,25 @@ final class PerfMonitor: ObservableObject {
         guard getrusage(RUSAGE_SELF, &u) == 0 else { return 0 }
         return Double(u.ru_utime.tv_sec) + Double(u.ru_utime.tv_usec) / 1e6
             + Double(u.ru_stime.tv_sec) + Double(u.ru_stime.tv_usec) / 1e6
+    }
+
+    /// What the kernel has charged this app so far: GPU time (nanoseconds) and CPU energy (nanojoules).
+    /// task_info(TASK_POWER_INFO_V2) of the public SDK header mach/task_info.h; only this process, not
+    /// the whole phone. The Neural Engine is not in it.
+    private static func power() -> (gpuNs: UInt64, energyNj: UInt64)? {
+        var info = task_power_info_v2_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_power_info_v2_data_t>.size / MemoryLayout<natural_t>.size)
+        let kr = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_POWER_INFO_V2), $0, &count)
+            }
+        }
+        guard kr == KERN_SUCCESS else { return nil }
+        #if arch(arm64)
+        return (info.gpu_energy.task_gpu_utilisation, info.task_energy)
+        #else
+        return (info.gpu_energy.task_gpu_utilisation, 0)
+        #endif
     }
 
     /// The memory iOS counts against this app (what the memory limit is about), in bytes.
@@ -163,7 +196,7 @@ final class PerfMonitor: ObservableObject {
                      Stage(name: "人体检测", chip: "GPU", ms: 21.5, base: 19.7),
                      Stage(name: "骨架", chip: "神经引擎", ms: 12.1, base: 8.8),
                      Stage(name: "解码和缩图", chip: "硬解 + CPU", ms: 6.3, base: 6.2)]
-        st.thermal = .serious; st.cpuCores = 3.4; st.memoryMB = 1229; st.availableMB = 2150
+        st.thermal = .serious; st.cpuCores = 3.4; st.cpuWatts = 2.6; st.gpuShare = 0.04; st.gpuSeen = true; st.memoryMB = 1229; st.availableMB = 2150
         st.battery = 0.82; st.charging = true
         state = st
     }
