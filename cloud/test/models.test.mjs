@@ -233,6 +233,8 @@ test("App 的 AI 报告：要登录，只交摘要和问题，服务器只记次
   // 追问带着训练库（问怎么练就从里面挑），写报告不带
   assert.ok(aiCalls[1].body.system.startsWith(block("systemPrompt") + "\n\n【训练库】"));
   assert.ok(aiCalls[1].body.system.includes("「后场两点回中」") && aiCalls[1].body.system.includes("一次只说一两点"));
+  assert.ok(aiCalls[1].body.system.includes("常见原因：打完后场球习惯站着看球的结果") && aiCalls[1].body.system.includes("入门：只发正手后场一个点"));
+  assert.ok(aiCalls[1].body.system.includes("入门不用这条；刚过入门的：先不让搭档猜"));
   assert.ok(!aiCalls[0].body.system.includes("训练库"));
 
   // 教练报告：交了每位球员的草稿就按草稿写短报告，一人问一次；数字对不上或没问成的用草稿，只有一两句话的不问
