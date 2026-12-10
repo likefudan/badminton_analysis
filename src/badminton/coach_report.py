@@ -70,9 +70,25 @@ def _sentence(r: dict) -> str:
     return text
 
 
-def drill_text(d: dict) -> str:
+LEVELS = ("入门", "熟练")  # a player's level, when they chose one; without it the drills read as written
+
+
+def drill_text(d: dict, level: str | None = None, library: dict | None = None) -> str:
     steps = "，".join(s.rstrip("。") for s in d["steps"])
-    return f"练「{d['name']}」（{d['people']}）：{steps}。{d['volume']}；要点是{d['cues'][0]}。"
+    text = f"练「{d['name']}」（{d['people']}）：{steps}。{d['volume']}；要点是{d['cues'][0]}。"
+    lv = ((library or {}).get("levels") or {}).get(d["id"]) if level in LEVELS else None
+    if lv:
+        text += ("刚开始先这样做：" + lv["easier"]) if level == "入门" else ("想加难度就这样做：" + lv["harder"])
+    return text
+
+
+def pick_drill(ids: list, level: str | None, library: dict) -> dict | None:
+    """The drill a finding gets: the first one; for a beginner the first one that is not marked as not for beginners."""
+    drills = {d["id"]: d for d in library["drills"]}
+    if level == "入门":
+        ok = [i for i in ids if (library.get("levels") or {}).get(i, {}).get("beginner") is not False]
+        ids = ok or ids
+    return drills.get(ids[0]) if ids else None
 
 
 def _target(r: dict) -> str:
@@ -95,10 +111,10 @@ def _notes(doc: dict, p: dict, used: list[dict]) -> list[str]:
     return out[:MAX_NOTES]
 
 
-def build_report(doc: dict, player_id: int, library: dict | None = None) -> dict:
-    """One player's report as blocks (and as text, see render())."""
+def build_report(doc: dict, player_id: int, library: dict | None = None, level: str | None = None) -> dict:
+    """One player's report as blocks (and as text, see render()). level: 入门 / 熟练 when the player chose one."""
     library = library or load_drills()
-    drills = {d["id"]: d for d in library["drills"]}
+    level = level if level in LEVELS else None
     m = doc["match"]
     p = next(q for q in doc["players"] if q["id"] == player_id)
     by_rule = {r["rule"]: r for r in p["checks"]}
@@ -113,10 +129,10 @@ def build_report(doc: dict, player_id: int, library: dict | None = None) -> dict
     summary = f"这段约 {m['minutes']} 分钟的{m['format']}切出 {m['rallies']} 个回合，{head}。"
     items = []
     for r in improvements:
-        drill = drills.get(r["drills"][0]) if r["drills"] else None
+        drill = pick_drill(r["drills"], level, library)
         items.append({"rule": r["rule"], "title": r["title"], "tier": r["tier"], "saw": _sentence(r),
                       "examples": [mmss(t) for t in r["examples_s"]], "why": WHY[r["rule"]],
-                      "drill_id": drill["id"] if drill else None, "drill": drill_text(drill) if drill else "",
+                      "drill_id": drill["id"] if drill else None, "drill": drill_text(drill, level, library) if drill else "",
                       "target": _target(r)})
     hint = ""
     if not improvements and not m["too_short"]:
@@ -129,6 +145,8 @@ def build_report(doc: dict, player_id: int, library: dict | None = None) -> dict
            "strength": {"rule": strength["rule"], "title": strength["title"], "tier": strength["tier"],
                         "text": _sentence(strength)} if strength else None,
            "improvements": items, "hint": hint, "notes": _notes(doc, p, used)}
+    if level:
+        rep["level"] = level
     rep["text"] = render(rep)
     return rep
 
@@ -151,21 +169,23 @@ def render(rep: dict) -> str:
     return "\n".join(lines).strip() + "\n"
 
 
-def build_reports(doc: dict, library: dict | None = None) -> dict:
+def build_reports(doc: dict, library: dict | None = None, levels: dict | None = None) -> dict:
+    """levels: {player id: 入门 / 熟练} for the players who chose one."""
     library = library or load_drills()
     return {"schema": SCHEMA, "source": doc.get("source", ""), "match": doc["match"],
-            "reports": [build_report(doc, p["id"], library) for p in doc["players"]]}
+            "reports": [build_report(doc, p["id"], library, (levels or {}).get(p["id"])) for p in doc["players"]]}
 
 
-def build_document(doc: dict, library: dict | None = None) -> dict:
+def build_document(doc: dict, library: dict | None = None, levels: dict | None = None) -> dict:
     """<stem>.coach.json: every player's report with the prompt that asks a model to reword it and the
     numbers the answer may contain, and one prompt for all players (what the App's 复制提示词 copies)."""
-    out = build_reports(doc, library)
+    library = library or load_drills()
+    out = build_reports(doc, library, levels)
     for rep in out["reports"]:
         system, user = build_prompt(rep)
         rep["prompt"] = {"system": system, "user": user, "max_tokens": MAX_TOKENS}
         # what check_numbers needs, so that whoever asks the model (the web site, for one) can check the answer
-        times, values = allowed_numbers(doc, rep["player_id"], library)
+        times, values = allowed_numbers(doc, rep["player_id"], library, rep.get("level"))
         rep["allowed"] = {"times": sorted(times), "values": sorted(set(values))}
     out["prompt_all"] = build_prompt_all(out["reports"])
     return out
@@ -198,7 +218,7 @@ def _collect(obj, out: list) -> None:
             _collect(v, out)
 
 
-def allowed_numbers(doc: dict, player_id: int, library: dict | None = None) -> tuple[set, list]:
+def allowed_numbers(doc: dict, player_id: int, library: dict | None = None, level: str | None = None) -> tuple[set, list]:
     """(example times, numbers) a report for this player may contain: the match facts, the numbers of
     the findings chosen for the player, their targets, and what the drills say."""
     library = library or load_drills()
@@ -217,6 +237,8 @@ def allowed_numbers(doc: dict, player_id: int, library: dict | None = None) -> t
         times |= {mmss(t) for t in r["examples_s"]}
         for d in r["drills"]:
             _collect({k: v for k, v in drills[d].items() if k not in ("id", "source", "findings")}, values)
+            if level in LEVELS:  # the easier / harder way of doing it has numbers of its own
+                _collect({k: v for k, v in ((library.get("levels") or {}).get(d) or {}).items() if k != "beginner"}, values)
     values += [float(k) for k in range(1, len(p["improvements"]) + 1)]  # "最该改的 1 / 2"
     return times, values
 
@@ -256,6 +278,6 @@ def build_prompt_all(reports: list[dict], compact: bool = False) -> str:
 
 def accept(model_text: str, doc: dict, report: dict, library: dict | None = None) -> tuple[str, list[str]]:
     """The model's text when its numbers check out, else the template report. Returns (text, bad numbers)."""
-    times, values = allowed_numbers(doc, report["player_id"], library)
+    times, values = allowed_numbers(doc, report["player_id"], library, report.get("level"))
     bad = check_numbers(model_text, times, values)
     return (report["text"] if bad else model_text.strip() + "\n"), bad

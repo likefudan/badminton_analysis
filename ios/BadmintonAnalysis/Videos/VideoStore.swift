@@ -52,7 +52,7 @@ final class VideoStore: ObservableObject {
                      meta: .object(job.meta.mapValues { .number($0) }), options: .object(options),
                      createdAt: iso.string(from: job.created), completedAt: job.finished.map(iso.string(from:)),
                      source: "device", job: Job(status: "done", progress: progress), results: files,
-                     playerNames: job.names, playerNamesWas: job.namesWas)
+                     playerNames: job.names, playerNamesWas: job.namesWas, playerLevels: job.levels)
     }
 
     // MARK: status text

@@ -56,6 +56,7 @@ final class DeviceJobs: ObservableObject {
         var region: String?         // the analysis region, JSON {"keep": [...], "drop": [...]} (normalised)
         var names: [String: String]?            // player id -> name, typed on the result page
         var namesWas: [String: [String]]?       // names shown before (the AI report may still use them; NameSwap)
+        var levels: [String: String]?           // player id -> 入门 | 熟练, chosen on the result page (the coach report's drills follow it)
         var rallyWinners: [String: String]?     // rally's last frame -> near | far | none, set by hand
         var needsRefinish: Bool?    // names or rally winners changed since the results were made
         var resultsVersion: Int?    // goes up when the result files change (the views reload)
@@ -185,6 +186,7 @@ final class DeviceJobs: ObservableObject {
         if let old = self.job(video.id) {
             job.names = old.names
             job.namesWas = old.namesWas
+            job.levels = old.levels
             job.rallyWinners = old.rallyWinners
         }
         items.append(job)
@@ -424,6 +426,22 @@ final class DeviceJobs: ObservableObject {
             j.names = names
             j.needsRefinish = true
         }
+    }
+
+    /// The level a player chose (入门 / 熟练; nil: the drills as written). Only the coach report reads it,
+    /// when it is made, so nothing is analysed again.
+    func setLevel(_ id: String, player: String, level: String?) {
+        update(id) { j in
+            var l = j.levels ?? [:]
+            l[player] = level
+            j.levels = l.isEmpty ? nil : l
+        }
+    }
+
+    func levels(_ id: String) -> [Int: String] {
+        var out: [Int: String] = [:]
+        for (k, v) in items.first(where: { $0.id == id })?.levels ?? [:] { if let i = Int(k) { out[i] = v } }
+        return out
     }
 
     /// Who won the rally that ends at `frame`: near | far | none, or nil for the program's own call.

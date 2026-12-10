@@ -303,6 +303,7 @@ def main(argv: list[str] | None = None) -> int:
 
     s = sub.add_parser("coach-report", help="教练报告：每位球员一份短报告（模板拼出来的，不用大模型），并写出给大模型润色用的短提示词")
     s.add_argument("findings", help="badminton findings 输出的 *.findings.json")
+    s.add_argument("--levels", help="球员自己选的水平，如 1=入门,3=熟练（球员编号=入门 或 熟练）；没写的按训练原样")
     s.add_argument("-o", "--out-dir", help="输出目录，默认和输入同目录")
 
     a = p.parse_args(argv)
@@ -1443,10 +1444,16 @@ def cmd_coach_report(a) -> int:
 
     path = Path(a.findings)
     doc = json.loads(path.read_text())
-    out = cr.build_document(doc)
+    levels = {}
+    for part in filter(None, (a.levels or "").split(",")):
+        pid, _, level = part.partition("=")
+        if level.strip() not in cr.LEVELS:
+            raise SystemExit(f"水平只能是 {' 或 '.join(cr.LEVELS)}：{part}")
+        levels[int(pid)] = level.strip()
+    out = cr.build_document(doc, levels=levels)
     md = []
     for rep in out["reports"]:
-        times, values = cr.allowed_numbers(doc, rep["player_id"])
+        times, values = cr.allowed_numbers(doc, rep["player_id"], level=rep.get("level"))
         bad = cr.check_numbers(rep["text"], times, values)
         if bad:  # the template must pass its own check: a bug, not a data problem
             raise SystemExit(f"{rep['name']} 的报告里有来源不明的数字：{bad}")

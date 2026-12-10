@@ -5,6 +5,7 @@ import os
 import pytest
 
 from badminton import coach_report as cr
+from badminton import findings as fd
 
 RUNS = sorted(glob.glob(os.environ.get("COACH_RUNS", "/nonexistent") + "/*/*.findings.json"))
 
@@ -97,3 +98,35 @@ def test_prompt_for_all_players():
     out = cr.build_document(doc)
     assert out["prompt_all"].startswith(cr.SYSTEM_PROMPT) and out["reports"][0]["text"] in out["prompt_all"]
     assert out["reports"][0]["prompt"]["max_tokens"] == cr.MAX_TOKENS
+
+
+def test_levels_change_the_drill_and_nothing_else():
+    doc, pid = _doc(), 1
+    library = fd.load_drills()
+    plain = cr.build_report(doc, pid)
+    easy, hard = (cr.build_report(doc, pid, level=lv) for lv in cr.LEVELS)
+    assert "level" not in plain and easy["level"] == "入门" and hard["level"] == "熟练"
+    d = plain["improvements"][0]["drill_id"]
+    assert easy["improvements"][0]["drill"] == plain["improvements"][0]["drill"] + "刚开始先这样做：" + library["levels"][d]["easier"]
+    assert hard["improvements"][0]["drill"] == plain["improvements"][0]["drill"] + "想加难度就这样做：" + library["levels"][d]["harder"]
+    for k in ("summary", "strength", "notes", "hint"):
+        assert easy[k] == plain[k] == hard[k]
+    assert cr.build_report(doc, pid, level="别的") == plain
+    # the numbers of the easier way pass the check only with the level
+    for rep in (easy, hard):
+        t, v = cr.allowed_numbers(doc, pid, level=rep["level"])
+        assert cr.check_numbers(rep["text"], t, v) == []
+    out = cr.build_document(doc, levels={pid: "入门"})
+    assert [r.get("level") for r in out["reports"]].count("入门") == 1 and "刚开始先这样做" in out["prompt_all"]
+
+
+def test_every_drill_has_both_levels_and_beginners_skip_some():
+    library = fd.load_drills()
+    assert set(library["levels"]) == {d["id"] for d in library["drills"]}
+    assert all(v["easier"] and v["harder"] for v in library["levels"].values())
+    hard_ones = [k for k, v in library["levels"].items() if v.get("beginner") is False]
+    assert len(hard_ones) == 5
+    assert cr.pick_drill(["O04", "O02"], "入门", library)["id"] == "O02"   # not for beginners: the next one
+    assert cr.pick_drill(["O04", "O02"], None, library)["id"] == "O04"
+    assert cr.pick_drill(["O04"], "入门", library)["id"] == "O04"          # nothing else fits: still that one
+    assert cr.pick_drill([], "入门", library) is None

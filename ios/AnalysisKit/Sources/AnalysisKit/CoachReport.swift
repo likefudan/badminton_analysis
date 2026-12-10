@@ -77,10 +77,27 @@ public enum CoachReport {
         return s
     }
 
-    public static func drillText(_ d: JSON) -> String {
+    /// A player's level, when they chose one; without it the drills read as written.
+    public static let levels = ["入门", "熟练"]
+
+    public static func drillText(_ d: JSON, level: String? = nil, library: JSON = Findings.drills) -> String {
         let steps = (d["steps"]?.array ?? []).map { rstrip($0.string ?? "", "。") }.joined(separator: "，")
         let cue = d["cues"]?.array?.first?.string ?? ""
-        return "练「\(d["name"]?.string ?? "")」（\(d["people"]?.string ?? "")）：\(steps)。\(d["volume"]?.string ?? "")；要点是\(cue)。"
+        var text = "练「\(d["name"]?.string ?? "")」（\(d["people"]?.string ?? "")）：\(steps)。\(d["volume"]?.string ?? "")；要点是\(cue)。"
+        if let level, levels.contains(level), let lv = library["levels"]?[d["id"]?.string ?? ""], lv != .null {
+            text += level == "入门" ? "刚开始先这样做：" + (lv["easier"]?.string ?? "") : "想加难度就这样做：" + (lv["harder"]?.string ?? "")
+        }
+        return text
+    }
+
+    /// The drill a finding gets: the first one; for a beginner the first one not marked as not for beginners.
+    static func pickDrill(_ ids: [String], level: String?, library: JSON) -> JSON? {
+        var ids = ids
+        if level == "入门" {
+            let ok = ids.filter { library["levels"]?[$0]?["beginner"]?.bool != false }
+            if !ok.isEmpty { ids = ok }
+        }
+        return ids.first.flatMap { drill($0, library) }
     }
 
     static func target(_ r: JSON) -> String {
@@ -108,8 +125,9 @@ public enum CoachReport {
     static func drill(_ id: String, _ library: JSON) -> JSON? { (library["drills"]?.array ?? []).first { $0["id"]?.string == id } }
 
     /// One player's report as blocks, and as text.
-    public static func buildReport(_ doc: JSON, playerId: JSON, library: JSON = Findings.drills) -> JSON {
+    public static func buildReport(_ doc: JSON, playerId: JSON, library: JSON = Findings.drills, level: String? = nil) -> JSON {
         guard let m = doc["match"], let p = player(doc, playerId) else { return .null }
+        let level = level.flatMap { levels.contains($0) ? $0 : nil }
         let checks = p["checks"]?.array ?? []
         func byRule(_ k: String?) -> JSON? { k.flatMap { k in checks.first { $0["rule"]?.string == k } } }
         let strength = byRule(p["strength"]?.string)
@@ -125,13 +143,13 @@ public enum CoachReport {
         let summary = "这段约 \(m["minutes"].flatMap(g) ?? "") 分钟的\(m["format"]?.string ?? "")切出 \(m["rallies"].flatMap(g) ?? "") 个回合，\(head)。"
         var items: [JSON] = []
         for r in improvements {
-            let d = r["drills"]?.array?.first?.string.flatMap { drill($0, library) }
+            let d = pickDrill((r["drills"]?.array ?? []).compactMap(\.string), level: level, library: library)
             let rule = r["rule"]?.string ?? ""
             items.append(.object([
                 ("rule", .string(rule)), ("title", r["title"] ?? .null), ("tier", r["tier"] ?? .null), ("saw", .string(sentence(r))),
                 ("examples", .array((r["examples_s"]?.array ?? []).map { .string(mmss(Findings.num($0) ?? 0)) })),
                 ("why", .string(T["why"]?[rule]?.string ?? "")), ("drill_id", d?["id"] ?? .null),
-                ("drill", .string(d.map(drillText) ?? "")), ("target", .string(target(r))),
+                ("drill", .string(d.map { drillText($0, level: level, library: library) } ?? "")), ("target", .string(target(r))),
             ]))
         }
         let tooShort = m["too_short"]?.bool == true, far = p["side"]?.string == "far"
@@ -150,6 +168,7 @@ public enum CoachReport {
             ("strength", strengthJ), ("improvements", .array(items)), ("hint", .string(hint)),
             ("notes", .array(notes(doc, p, used).map { .string($0) })),
         ]
+        if let level { rep.append(("level", .string(level))) }
         rep.append(("text", .string(render(.object(rep)))))
         return .object(rep)
     }
@@ -185,13 +204,15 @@ public enum CoachReport {
     }
 
     /// <stem>.coach.json (build_document): every player's report with its prompt, and one prompt for all.
-    public static func document(_ doc: JSON, library: JSON = Findings.drills) -> JSON {
+    /// levels: player id -> 入门 / 熟练, for the players who chose one.
+    public static func document(_ doc: JSON, library: JSON = Findings.drills, levels: [Int: String] = [:]) -> JSON {
         var reports: [JSON] = []
         for p in doc["players"]?.array ?? [] {
-            guard case var .object(rep) = buildReport(doc, playerId: p["id"] ?? .null, library: library) else { continue }
+            let level = p["id"]?.int.flatMap { levels[$0] }
+            guard case var .object(rep) = buildReport(doc, playerId: p["id"] ?? .null, library: library, level: level) else { continue }
             let (system, user) = buildPrompt(.object(rep))
             rep.append(("prompt", .object([("system", .string(system)), ("user", .string(user)), ("max_tokens", .int(maxTokens))])))
-            let (times, values) = allowedNumbers(doc, playerId: p["id"] ?? .null, library: library)
+            let (times, values) = allowedNumbers(doc, playerId: p["id"] ?? .null, library: library, level: JSON.object(rep)["level"]?.string)
             let sortedTimes = times.sorted { Array($0.unicodeScalars.map(\.value)).lexicographicallyPrecedes($1.unicodeScalars.map(\.value)) }
             rep.append(("allowed", .object([("times", .array(sortedTimes.map { .string($0) })),
                                             ("values", .array(Set(values).sorted().map { .double($0) }))])))
@@ -203,20 +224,23 @@ public enum CoachReport {
 
     /// The prompt for all players from a recording's result files (short names: movement.json, …):
     /// coach.json's when the analysis wrote one, else worked out from the older files.
-    public static func promptAll(load: (String) -> JSON?) -> String? {
-        document(load: load)?["prompt_all"]?.string
+    public static func promptAll(load: (String) -> JSON?, levels: [Int: String] = [:]) -> String? {
+        document(load: load, levels: levels)?["prompt_all"]?.string
     }
 
     /// coach.json from a recording's result files: the one the analysis wrote, else (older results, or one
     /// written before the reports carried their allowed numbers) worked out from the other files.
-    public static func document(load: (String) -> JSON?) -> JSON? {
-        if let c = load("coach.json"), let reports = c["reports"]?.array, !reports.isEmpty,
+    /// With levels chosen (coach.json is written without them) the reports are made again from findings.json.
+    public static func document(load: (String) -> JSON?, levels: [Int: String] = [:]) -> JSON? {
+        let levels = levels.filter { CoachReport.levels.contains($0.value) }
+        if !levels.isEmpty, let f = load("findings.json"), !(f["players"]?.array ?? []).isEmpty { return document(f, levels: levels) }
+        if levels.isEmpty, let c = load("coach.json"), let reports = c["reports"]?.array, !reports.isEmpty,
            reports.allSatisfy({ $0["allowed"] != nil }), c["prompt_all"]?.string?.isEmpty == false { return c }
         guard let movement = load("movement.json"), !(movement["players"]?.array ?? []).isEmpty else { return nil }
         let findings = Findings.find(movement: movement, positioning: load("positioning.json")?.array ?? [],
                                      strokes: load("strokes.json"), points: load("points.json"), technique: load("technique.json"),
                                      sigma: Findings.sigma(fromSummary: load("review.summary.json")))
-        return document(findings)
+        return document(findings, levels: levels)
     }
 
     // MARK: the number check
@@ -245,7 +269,7 @@ public enum CoachReport {
     }
 
     /// (example times, numbers) a report for this player may contain.
-    public static func allowedNumbers(_ doc: JSON, playerId: JSON, library: JSON = Findings.drills) -> (times: Set<String>, values: [Double]) {
+    public static func allowedNumbers(_ doc: JSON, playerId: JSON, library: JSON = Findings.drills, level: String? = nil) -> (times: Set<String>, values: [Double]) {
         guard let p = player(doc, playerId), let m = doc["match"] else { return ([], []) }
         var values: [Double] = [Findings.num(m["minutes"]) ?? 0, Findings.num(m["rallies"]) ?? 0]
         var times = Set<String>()
@@ -260,6 +284,10 @@ public enum CoachReport {
             for id in r["drills"]?.array ?? [] {
                 guard case let .object(d)? = id.string.flatMap({ drill($0, library) }) else { continue }
                 collect(.object(d.filter { !["id", "source", "findings"].contains($0.0) }), &values)
+                // the easier / harder way of doing it has numbers of its own
+                if let level, levels.contains(level), case let .object(lv)? = id.string.flatMap({ library["levels"]?[$0] }) {
+                    collect(.object(lv.filter { $0.0 != "beginner" }), &values)
+                }
             }
         }
         if !improvements.isEmpty { values += (1...improvements.count).map(Double.init) }
@@ -281,7 +309,7 @@ public enum CoachReport {
 
     /// The model's text when its numbers check out, else the template report.
     public static func accept(_ modelText: String, doc: JSON, report: JSON, library: JSON = Findings.drills) -> (text: String, bad: [String]) {
-        let (times, values) = allowedNumbers(doc, playerId: report["player_id"] ?? .null, library: library)
+        let (times, values) = allowedNumbers(doc, playerId: report["player_id"] ?? .null, library: library, level: report["level"]?.string)
         let bad = checkNumbers(modelText, times: times, values: values)
         return (bad.isEmpty ? modelText.trimmingCharacters(in: .whitespacesAndNewlines) + "\n" : report["text"]?.string ?? "", bad)
     }

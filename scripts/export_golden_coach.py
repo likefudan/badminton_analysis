@@ -33,7 +33,15 @@ def case(name, movement, positioning=None, strokes=None, points=None, technique=
         times, values = cr.allowed_numbers(doc, rep["player_id"])
         checks.append({"player_id": rep["player_id"],
                        "bad": [cr.check_numbers(t, times, values) for t in [rep["text"], *PROBES]]})
-    return {"name": name, "movement": movement, "positioning": positioning, "strokes": strokes, "points": points,
+    # the same match with levels chosen: the first player a beginner, the second advanced
+    ids = [p["id"] for p in doc["players"]]
+    levels = dict(zip(ids, cr.LEVELS))
+    leveled = cr.build_document(doc, levels=levels)
+    for rep in leveled["reports"]:
+        times, values = cr.allowed_numbers(doc, rep["player_id"], level=rep.get("level"))
+        assert not cr.check_numbers(rep["text"], times, values), (name, rep["name"])
+    return {"levels": {str(k): v for k, v in levels.items()}, "coach_levels": json.dumps(leveled, ensure_ascii=False, indent=1),
+            "name": name, "movement": movement, "positioning": positioning, "strokes": strokes, "points": points,
             "technique": technique, "sigma": {str(k): v for k, v in (sigma or {}).items()} or None,
             "findings": json.dumps(doc, ensure_ascii=False, indent=1), "coach": json.dumps(coach, ensure_ascii=False, indent=1),
             "probes": PROBES, "checks": checks}

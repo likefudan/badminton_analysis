@@ -47,7 +47,7 @@ struct ReviewTab: View {
     /// Recordings without movement results fall back to the old one (system prompt and statistics summary).
     func prompt() async -> String? {
         await jobs.refinishIfNeeded(video.id)
-        if let p = CoachPrompt.text({ jobs.resultURL(video.id, $0) }) { return p }
+        if let p = CoachPrompt.text({ jobs.resultURL(video.id, $0) }, levels: jobs.levels(video.id)) { return p }
         guard let u = jobs.resultURL(video.id, "review.request.json"), let d = try? Data(contentsOf: u), let r = JSONValue.parse(d),
               let user = r["user"].string, !user.isEmpty else { return nil }
         return [r["system"].string ?? "", user].filter { !$0.isEmpty }.joined(separator: "\n\n")

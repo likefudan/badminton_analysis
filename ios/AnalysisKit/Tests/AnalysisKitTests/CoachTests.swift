@@ -15,6 +15,11 @@ final class CoachTests: XCTestCase {
             assertSameText(doc.serialized(indent: 1), c["findings"]!.string!, "\(name): findings")
             let coach = CoachReport.document(doc)
             assertSameText(coach.serialized(indent: 1), c["coach"]!.string!, "\(name): coach")
+            if let want = c["coach_levels"]?.string, case let .object(lv)? = c["levels"] {   // the same with levels chosen
+                var levels: [Int: String] = [:]
+                for (k, v) in lv { levels[Int(k)!] = v.string }
+                assertSameText(CoachReport.document(doc, levels: levels).serialized(indent: 1), want, "\(name): coach with levels")
+            }
             let probes = (c["probes"]?.array ?? []).compactMap(\.string)
             for (rep, chk) in zip(coach["reports"]?.array ?? [], c["checks"]?.array ?? []) {
                 let (times, values) = CoachReport.allowedNumbers(doc, playerId: rep["player_id"]!)

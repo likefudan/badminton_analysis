@@ -120,6 +120,7 @@ struct Video: Codable, Identifiable, Equatable {
     var results: [ResultFile]
     var playerNames: [String: String]?
     var playerNamesWas: [String: [String]]?
+    var playerLevels: [String: String]?   // 球员自己选的水平（入门 / 熟练），只有手机上分析的录像有
     var rallyLabels: RallyLabelsInfo?
     var ai: [AIUsage]?
     var originalDeleted: Bool?
