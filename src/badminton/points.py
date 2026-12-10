@@ -83,6 +83,28 @@ def split_rallies(strokes: list[dict], fps: float, gap_s: float = RALLY_GAP_S) -
     return out
 
 
+def program_rallies(doc: dict | None) -> list[dict]:
+    """THE list of rallies of a recording, from its points document: [{"start_s", "end_s"}] from
+    the first hit to the last, in time order, never overlapping (checked: ValueError). The runs the
+    program took for the shuttle being passed back are left out; a person's 不算 does not change
+    the list, so videos cut from it and distances added up over it stay valid after labelling.
+    The rally videos (cut.py) and the movement statistics (movement.py) both use this."""
+    out = [{"start_s": r["start_s"], "end_s": r["end_s"]} for r in (doc or {}).get("rallies", [])
+           if not (r.get("program") or r).get("dead_ball")]
+    check_rallies(out)
+    return out
+
+
+def check_rallies(rallies: list[dict]) -> None:
+    """Rallies happen one after another: each must end no earlier than it starts and start no
+    earlier than the one before ended. Raises ValueError otherwise."""
+    for i, r in enumerate(rallies):
+        if r["end_s"] < r["start_s"]:
+            raise ValueError(f"回合 {i + 1} 的结束（{r['end_s']} 秒）早于开始（{r['start_s']} 秒）")
+        if i and r["start_s"] < rallies[i - 1]["end_s"]:
+            raise ValueError(f"回合 {i + 1}（{r['start_s']} 秒开始）和回合 {i}（{rallies[i - 1]['end_s']} 秒结束）在时间上重叠")
+
+
 # ---------------------------------------------------------------- the spot where the shuttle lay
 
 

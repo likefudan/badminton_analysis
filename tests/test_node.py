@@ -274,13 +274,13 @@ def test_progress_times_steps_and_estimates_the_rest_from_earlier_runs(tmp_path)
     first = p.to_json()
     assert first["etaSeconds"] is None and first["elapsedSeconds"] == 10
     assert first["steps"][0]["seconds"] == 10 and "estimateSeconds" not in first["steps"][3]
-    for key, seconds in (("sdr", 8), ("calibrate", 6), ("skeleton", 40), ("label", 2), ("stats", 4), ("cut", 6), ("shuttle", 10), ("technique", 4), ("shots", 3), ("upload", 12), ("review", 30)):
+    for key, seconds in (("sdr", 8), ("calibrate", 6), ("skeleton", 40), ("label", 2), ("stats", 4), ("shuttle", 10), ("technique", 4), ("shots", 3), ("cut", 6), ("upload", 12), ("review", 30)):
         p.start(key)          # starting the next step finishes the one before
         clock.t += seconds
     p.done("review")
     done = p.to_json()
     assert [s["status"] for s in done["steps"]] == ["done"] * 12
-    assert [s["seconds"] for s in done["steps"]] == [10, 8, 6, 40, 2, 4, 6, 10, 4, 3, 12, 30]
+    assert [s["seconds"] for s in done["steps"]] == [10, 8, 6, 40, 2, 4, 10, 4, 3, 6, 12, 30]
     assert done["etaSeconds"] == 0
 
     # second recording, twice as long and twice as big: estimates scale with it

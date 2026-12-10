@@ -150,6 +150,9 @@ struct NightRallyLabelView: View {
     }
 
     private func why(_ r: RallyTable.Row) -> String {
+        if let name = model.mainVideo(video), !model.inMainVideo(name, Double(r.lastFrame) / max(1, fps)) {
+            return name == "longest.mp4" ? "回合精简版没有剪成，现在只有最长几个回合的集锦，里面没有这个回合，放不出来。" : "这段回合视频是旧办法剪的，里面没有这个回合，放不出来。重新分析这段录像后就有了。"
+        }
         if r.labelFrame != nil { return "这个回合你标过了，可以改。" }
         if r.winnerSide != nil { return "程序猜了一个结果，但把握不大，所以没算进比分。" }
         return "程序没看到有人捡球，所以没判。"
@@ -168,6 +171,8 @@ struct NightRallyLabelView: View {
         at = frame
         error = nil
         guard let frame, let r = table?.rows.first(where: { $0.lastFrame == frame }) else { clearStopper(); model.pauseAll(); return }
+        // a rally the video does not hold is not played: it would show some other rally
+        if let name = model.mainVideo(video), !model.inMainVideo(name, Double(r.lastFrame) / max(1, fps)) { clearStopper(); model.pauseAll(); return }
         replay(r)
     }
 

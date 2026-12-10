@@ -116,6 +116,20 @@ public final class PeopleAnalysis {
                       positioning: reps, playersPerSide: perSide)
     }
 
+    /// The movement statistics and positioning again over the recording's rallies as the hits give
+    /// them (`badminton movement --points`): a recording has one list of rallies, the points table's.
+    /// The tracking is kept. No rallies (no hits found): the result is returned as it is.
+    public static func rebase(_ r: Result, rallies: [(Double, Double)]) -> Result {
+        guard !rallies.isEmpty else { return r }
+        let mv = Movement.analyse(r.tracking, rallies: rallies)
+        var out = r
+        out.movement = mv.json
+        out.inPlay = mv.inPlay
+        out.smoothed = mv.smoothed
+        out.positioning = Positioning.analysePairs(r.tracking, inPlay: mv.inPlay)
+        return out
+    }
+
     /// The JSON files `badminton analyze` leaves for these steps, by file name.
     public static func files(_ r: Result, stem: String, video: String, court: String) -> [String: Data] {
         var out: [String: Data] = [:]

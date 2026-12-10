@@ -129,6 +129,17 @@ final class MatchTests: XCTestCase {
         if let lines = g["positioning_summary"]?.array {
             XCTAssertEqual(reps.map { Positioning.summaryLines($0.json) }, lines.map { ($0.array ?? []).compactMap(\.string) })
         }
+        // the same over rallies as the hits give them (the points table's rallies)
+        if let hits = g["hit_rallies"]?.array {
+            let resH = Movement.analyse(tr, rallies: hits.map { ($0.array![0].double!, $0.array![1].double!) })
+            XCTAssertEqual(resH.inPlay, g["in_play_hits"]!.bools, "in play (hit rallies)")
+            var dh = Diff(tol: 1e-9)
+            dh.compare(resH.json, g["movement_hits"]!)
+            dh.check("movement.json (hit rallies)")
+            var ph = Diff(tol: 1e-9)
+            ph.compare(.array(Positioning.analysePairs(tr, inPlay: resH.inPlay).map(\.json)), g["positioning_hits"]!)
+            ph.check("positioning.json (hit rallies)")
+        }
     }
 }
 

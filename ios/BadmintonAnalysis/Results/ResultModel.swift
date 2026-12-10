@@ -15,6 +15,8 @@ final class ResultModel: ObservableObject {
     @Published var movement: JSONValue?
     @Published var technique: JSONValue?
     @Published var points: JSONValue?
+    /// cut.json: which rallies the rally videos were cut from (results made before it existed have none).
+    @Published var cut: JSONValue?
     @Published var rallyLabels: [String: String] = [:]   // frame → near | far | none
     @Published var report: String?
     @Published var answers: String?
@@ -54,7 +56,8 @@ final class ResultModel: ObservableObject {
             async let mv = json(v, "movement.json")
             async let tq = json(v, "technique.json")
             async let pt = json(v, "points.json")
-            (movement, technique, points) = await (mv, tq, pt)
+            async let ct = json(v, "cut.json")
+            (movement, technique, points, cut) = await (mv, tq, pt, ct)
             rallyLabels = jobs.job(v.id)?.rallyWinners ?? [:]
         }
         await loadReview(v)
