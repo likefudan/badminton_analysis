@@ -3,7 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject var app: AppState
     @State private var showBench = false
-    @AppStorage("uiStyle") private var style = "court"
+    @AppStorage("uiStyle") private var style = "night"
     @AppStorage("detectorOnGPU") private var detectorOnGPU = false
 
     #if DEBUG
@@ -18,11 +18,12 @@ struct SettingsView: View {
                 AccountSection()
                 Section {
                     Picker("界面风格", selection: $style) {
+                        Text("夜场").tag("night")
                         Text("球场绿").tag("court")
                         Text("苹果原生").tag("native")
                     }
                     .pickerStyle(.segmented)
-                } header: { Text("界面风格") } footer: { Text("球场绿用 logo 的绿色和大封面卡片；苹果原生用系统蓝和分组列表。") }
+                } header: { Text("界面风格") } footer: { Text("夜场是新设计：深色、视频放最上面。另外两种是旧界面，夜场做完后会去掉。") }
                 Section("关于") {
                                         Link("隐私政策", destination: APIClient.site.appendingPathComponent("privacy.html"))
                     Link("服务条款", destination: APIClient.site.appendingPathComponent("terms.html"))
