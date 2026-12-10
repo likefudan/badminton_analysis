@@ -81,12 +81,14 @@ final class CoachTests: XCTestCase {
                 let doc = Findings.find(movement: c["movement"]!, positioning: opt("positioning")?.array ?? [], strokes: opt("strokes"),
                                         points: opt("points"), technique: opt("technique"), sigma: sigma, source: c["name"]?.string ?? "?")
                 let coach = CoachReport.document(doc, lang: lang)
+                // Player names in the test data are Chinese (甲, 乙…); a report may name the partner too.
+                let names = (coach["reports"]?.array ?? []).compactMap { $0["name"]?.string }.filter { !$0.isEmpty }
                 for rep in coach["reports"]?.array ?? [] {
                     let text = rep["text"]?.string ?? ""
                     XCTAssertFalse(text.contains("{") || text.contains("}"), "\(lang): unfilled field in\n\(text)")
                     if lang == .en {
-                        let name = rep["name"]?.string ?? ""
-                        XCTAssertNil(text.replacingOccurrences(of: name, with: "").range(of: "[\\u{4e00}-\\u{9fff}]", options: .regularExpression),
+                        let stripped = names.reduce(text) { $0.replacingOccurrences(of: $1, with: "") }
+                        XCTAssertNil(stripped.range(of: "[\\u{4e00}-\\u{9fff}]", options: .regularExpression),
                                      "en: Chinese left in\n\(text)")
                     } else {
                         for zh in ["这", "们", "练", "场", "动", "数", "说", "时"] { XCTAssertFalse(text.contains(zh), "zh-Hant: \(zh) in\n\(text)") }
