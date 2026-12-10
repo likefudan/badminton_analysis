@@ -412,11 +412,18 @@ def test_review_inputs_use_what_the_analysis_produced(tmp_path):
     assert node.review_inputs(work, court, tmp_path, [], run=run)
     assert calls == [["review", str(tmp_path / "v.movement.json"), str(tmp_path / "v.positioning.json"),
                       "--court", str(court), "-o", str(tmp_path), "--shuttle", str(tmp_path / "v.shuttle.csv"),
-                      "--video", str(work)]]
+                      "--video", str(work)],
+                     # then each player's short report, for the site to have a model reword
+                     ["findings", str(tmp_path / "v.movement.json"), "--quiet", "-o", str(tmp_path)],
+                     ["coach-report", str(tmp_path / "v.findings.json"), "-o", str(tmp_path)]]
     (tmp_path / "v.technique.json").write_text("{}")
     calls.clear()
     assert node.review_inputs(work, court, tmp_path, [], run=run)
     assert calls[0][-2:] == ["--technique", str(tmp_path / "v.technique.json")]
+    # the short report failing does not fail the summary, and leaves no stale report behind
+    (tmp_path / "v.coach.json").write_text("{}")
+    assert node.review_inputs(work, court, tmp_path, [], run=lambda args, *a, **k: int(args[0] == "findings"))
+    assert not (tmp_path / "v.coach.json").exists()
 
 
 def test_rally_points_runs_after_strokes_and_feeds_the_review(tmp_path):
@@ -435,7 +442,7 @@ def test_rally_points_runs_after_strokes_and_feeds_the_review(tmp_path):
     assert node.rally_points(work, court, tmp_path, True, run=run) == tmp_path / "v.points.json"
     assert calls[0][0] == "points" and "--singles" in calls[0] and "--players" not in calls[0]
     assert node.review_inputs(work, court, tmp_path, [], run=run)
-    assert calls[1][-2:] == ["--points", str(tmp_path / "v.points.json")]
+    assert calls[1][0] == "review" and calls[1][-2:] == ["--points", str(tmp_path / "v.points.json")]
     # a failure leaves no stale file behind
     assert node.rally_points(work, court, tmp_path, False, run=lambda *a, **k: 1) is None
     assert not (tmp_path / "v.points.json").exists()
@@ -472,7 +479,7 @@ def test_sync_rally_labels_writes_csv_recomputes_and_uploads(tmp_path):
 
     node.sync_rally_labels(FakeApi(), cfg, video, run=run)
     assert (job / "game.points.labels.csv").read_text().splitlines() == ["frame,winner,note", "40,none,热身", "120,near,"]
-    assert [c[0] for c in calls] == ["points", "review"] and "--singles" not in calls[0]
+    assert [c[0] for c in calls] == ["points", "review", "findings", "coach-report"] and "--singles" not in calls[0]
     assert ("UPLOAD", "points.json", "game.points.json") in sent and ("UPLOAD", "review.request.json", "game.review.request.json") in sent
     assert sent[-1] == ("POST", f"/videos/{video['id']}/rally-labels/synced", {"changedAt": "2026-11-18T03:00:00Z"})
 
@@ -682,7 +689,7 @@ def test_cards_only_adds_stroke_pictures_to_an_older_result(cloud, tmp_path, mon
     monkeypatch.setattr(stroke_shots, "make_shots", fake_shots)
     monkeypatch.setattr(node, "web_video", lambda f, dst: (_ for _ in ()).throw(AssertionError("clips are not re-encoded")))
     assert node.run(config(cloud, tmp_path), once=True, analyse_fn=fake_analyse) == 0
-    assert [c[0] for c in calls] == ["analyze", "technique", "review"] and "--singles" in calls[1]
+    assert [c[0] for c in calls] == ["analyze", "technique", "review", "findings", "coach-report"] and "--singles" in calls[1]
     assert {"technique.json", "shot.30.jpg", "shot.30.mp4", "movement.json"} <= set(cloud.results)
     steps = {s["key"]: s for s in cloud.jobs[-1]["progress"]["steps"]}
     assert steps["technique"]["status"] == steps["shots"]["status"] == "done"

@@ -8,6 +8,8 @@ extension ReviewTab {
             Label("只根据算出来的数字写，没有看视频", systemImage: "sparkles")
                 .font(.system(size: 13)).foregroundStyle(Night.secondary)
             if let r = model.report, !r.isEmpty {
+                // 旧报告很长，下面那张「正在写」要滚到底才看得到：切走再回来是在最上面，所以上面也放一张
+                if busy { nightBusy }
                 MarkdownView(text: NameSwap.apply(r, video)).foregroundStyle(Night.text).nightCard(padding: 16)
             }
             if let a = model.answers, !a.isEmpty {
@@ -21,8 +23,7 @@ extension ReviewTab {
                 Label(error, systemImage: "exclamationmark.triangle").font(.system(size: 14)).foregroundStyle(Night.red)
             }
             if busy {
-                HStack(spacing: 10) { ProgressView().tint(Night.secondary); Text("正在写，大约要一分钟…").font(.system(size: 15)).foregroundStyle(Night.secondary) }
-                    .nightCard(padding: 16, radius: 20)
+                nightBusy
             } else if !canMake {
                 if model.report == nil {
                     Text("这段录像没有可以写报告的统计摘要。").font(.system(size: 15)).foregroundStyle(Night.secondary).nightCard(padding: 16, radius: 20)
@@ -32,6 +33,17 @@ extension ReviewTab {
                 nightOwnAI
             }
         }
+    }
+
+    /// 正在写报告或者正在回答哪个问题。请求在 ReviewRunner 里，切到别的标签再回来还在。
+    private var nightBusy: some View {
+        HStack(spacing: 10) {
+            ProgressView().tint(Night.secondary)
+            Text(running?.question.map { "正在回答「\($0)」，大约要一分钟…" } ?? "正在写报告，大约要一分钟…")
+                .font(.system(size: 15)).foregroundStyle(Night.secondary)
+            Spacer(minLength: 0)
+        }
+        .nightCard(padding: 16, radius: 20)
     }
 
     /// 在 App 里写（测试功能）：要登录，并且账号要开通。
@@ -108,7 +120,7 @@ extension ReviewTab {
         if let list = model.ai?.models, !list.isEmpty { modelPicker(list) }
         if model.report == nil {
             Text("大约要一分钟。").font(.system(size: 14)).foregroundStyle(Night.secondary)
-            Button("写一份报告") { Task { await run(question: nil) } }.buttonStyle(NightPrimaryButtonStyle(height: 52))
+            Button("写一份报告") { run(question: nil) }.buttonStyle(NightPrimaryButtonStyle(height: 52))
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Self.starters + (video.isDoubles ? ["我和搭档的站位有什么问题？"] : []), id: \.self) { q in
@@ -130,7 +142,7 @@ extension ReviewTab {
                 let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
                 Button {
                     question = ""
-                    Task { await run(question: q) }
+                    run(question: q)
                 } label: {
                     Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)).foregroundStyle(Night.onAccent)
                         .frame(width: 44, height: 44).background(Night.accent, in: Circle())
@@ -145,7 +157,7 @@ extension ReviewTab {
                 .font(.system(size: 13)).foregroundStyle(Night.secondary)
         }
         if model.report != nil {
-            Button("重新写一份报告") { Task { await run(question: nil) } }.buttonStyle(NightOutlineButtonStyle())
+            Button("重新写一份报告") { run(question: nil) }.buttonStyle(NightOutlineButtonStyle())
         }
     }
 

@@ -52,7 +52,7 @@ final class DemoProtocol: URLProtocol {
                 s.close()
             }
             let j = JSONValue.parse(sent)
-            NSLog("demo POST /app/review model=%@ question=%@", j?["model"].string ?? "(没交)", j?["question"].string ?? "(没有)")
+            NSLog("demo POST /app/review model=%@ question=%@ coach=%d", j?["model"].string ?? "(没交)", j?["question"].string ?? "(没有)", j?["coach"].array.count ?? 0)
         } else if request.httpMethod ?? "GET" != "GET" {
             body = Data("{}".utf8)
         } else if path == "/me" {
@@ -61,9 +61,13 @@ final class DemoProtocol: URLProtocol {
             body = try? Data(contentsOf: dir.appendingPathComponent(DemoData.arg("-demoLogin") == "owner" ? "ai-owner.json" : "ai.json"))
         }
         let res = HTTPURLResponse(url: url, statusCode: body == nil ? 404 : 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
-        client?.urlProtocol(self, didReceive: res, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: body ?? Data(#"{"error":"示例数据里没有"}"#.utf8))
-        client?.urlProtocolDidFinishLoading(self)
+        // `-demoSlow <秒>`：写报告和追问的回答晚这么久才回来（核对等的时候切走再回来）
+        let wait = path == "/app/review" && request.httpMethod == "POST" ? DemoData.arg("-demoSlow").flatMap(Double.init) ?? 0 : 0
+        DispatchQueue.global().asyncAfter(deadline: .now() + wait) { [self] in
+            client?.urlProtocol(self, didReceive: res, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: body ?? Data(#"{"error":"示例数据里没有"}"#.utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        }
     }
 }
 #endif

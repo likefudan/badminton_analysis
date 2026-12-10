@@ -6,11 +6,26 @@ import Foundation
 /// 新分析的结果里有 coach.json；以前分析的录像没有，就用已有的结果文件现算（和 Mac 上逐字相同）。
 enum CoachPrompt {
     /// resultURL: the recording's result file of that short name (movement.json, …), if it exists.
-    static func text(_ resultURL: (String) -> URL?) -> String? {
-        func load(_ name: String) -> JSON? {
+    static func text(_ resultURL: @escaping (String) -> URL?) -> String? {
+        CoachReport.promptAll(load: loader(resultURL))
+    }
+
+    /// What the server needs to write the short reports (`coach` of POST /app/review): every player's
+    /// name, draft, and the numbers and times the draft may contain, so the server can check the model's
+    /// wording against them and fall back to the draft.
+    static func players(_ resultURL: @escaping (String) -> URL?) -> [[String: Any]]? {
+        guard let reports = CoachReport.document(load: loader(resultURL))?["reports"]?.array, !reports.isEmpty else { return nil }
+        return reports.map { r in
+            ["name": r["name"]?.string ?? "", "draft": r["text"]?.string ?? "",
+             "times": (r["allowed"]?["times"]?.array ?? []).compactMap(\.string),
+             "values": (r["allowed"]?["values"]?.array ?? []).compactMap(\.double)]
+        }
+    }
+
+    private static func loader(_ resultURL: @escaping (String) -> URL?) -> (String) -> JSON? {
+        { name in
             guard let u = resultURL(name), let d = try? Data(contentsOf: u) else { return nil }
             return try? JSON.parse(String(decoding: d, as: UTF8.self))
         }
-        return CoachReport.promptAll(load: load)
     }
 }
