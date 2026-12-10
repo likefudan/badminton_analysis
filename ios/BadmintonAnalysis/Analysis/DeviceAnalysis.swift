@@ -28,6 +28,7 @@ final class DeviceAnalysis {
         var detail: String
         var framesPerSecond: Double?
         var etaSeconds: Double?    // whole job, when it can be guessed
+        var perf: PerfSnapshot? = nil  // the frame pass's counters, for the performance panel
     }
 
     let dir: URL          // the job's folder
@@ -442,6 +443,7 @@ final class DeviceAnalysis {
                                 people.add(frameIndex: i, pose: pose, image: img)
                                 PeopleLog.write(peopleLog, frame: i, pose: pose, appearance: people.lastAppearance)
                                 clock.add(\.appearance, now() - a0)
+                                clock.note(models)
                             }
                             peopleDone = i + 1
                         }
@@ -465,7 +467,8 @@ final class DeviceAnalysis {
                     progress(Progress(step: .frames, fraction: Double(i + 1) / Double(max(estimate, 1)),
                                       detail: "第 \(i + 1)/\(estimate) 帧" + (rate.map { String(format: " · %.1f 帧/秒", $0) } ?? "")
                                           + (cp.runs > 1 ? "（接着上次）" : ""),
-                                      framesPerSecond: rate, etaSeconds: left.map { $0 + 60 }))
+                                      framesPerSecond: rate, etaSeconds: left.map { $0 + 60 },
+                                      perf: clock.snapshot(frames: framesThisRun, detectorOnGPU: models.detectorUnits == .cpuAndGPU)))
                 }
                 if ProcessInfo.processInfo.thermalState == .critical {  // too hot: let it cool rather than be throttled hard
                     try await Task.sleep(for: .seconds(5))
@@ -869,6 +872,21 @@ final class FrameClock: @unchecked Sendable {
 
     func add(_ k: ReferenceWritableKeyPath<FrameClock, Double>, _ ms: Double) {
         lock.lock(); self[keyPath: k] += ms; lock.unlock()
+    }
+
+    /// The people line's own counters as of now (called on that line after each frame), so that
+    /// `snapshot` can be read from the decoding loop without touching the models.
+    private var people = (prep: 0.0, det: 0.0, pose: 0.0, frames: 0)
+    func note(_ m: PersonModels) {
+        lock.lock(); people = (m.prepMs, m.detMs, m.poseMs, m.frames); lock.unlock()
+    }
+
+    /// The running totals, for the performance panel (PerfMonitor). Only reads.
+    func snapshot(frames: Int, detectorOnGPU: Bool) -> PerfSnapshot {
+        lock.lock(); defer { lock.unlock() }
+        return PerfSnapshot(t: ProcessInfo.processInfo.systemUptime, frames: frames, decode: decode, shrink: shrink,
+                            tracknet: tracknet, merge: merge, prep: people.prep, det: people.det, pose: people.pose,
+                            appearance: appearance, peopleFrames: people.frames, detectorOnGPU: detectorOnGPU)
     }
 
     func summary(frames: Int, seconds: Double, models: PersonModels, detectorUnits: MLComputeUnits) -> String {
