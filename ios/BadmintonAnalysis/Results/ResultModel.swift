@@ -35,7 +35,7 @@ final class ResultModel: ObservableObject {
     func names(_ v: Video) -> [String: String] {
         var n: [String: String] = [:]
         for p in movement?["players"].array ?? [] {
-            if let id = p["id"].string, let name = p["name"].string, !name.isEmpty { n[id] = name }
+            if let id = p["id"].string, let name = p["name"].string, !name.isEmpty { n[id] = L10n.name(name) }
         }
         for (k, val) in v.playerNames ?? [:] { n[k] = val }
         return n
@@ -108,6 +108,8 @@ enum NameSwap {
         var pats: [(String, String, Int)] = []
         for (id, name) in now {
             pats.append(("球员\\s?\(NSRegularExpression.escapedPattern(for: id))(?!\\d)", name, 99))
+            // the report written in English or Traditional Chinese calls them Player N / 球員 N
+            pats.append(("(?:Player|球員)\\s?\(NSRegularExpression.escapedPattern(for: id))(?!\\d)", name, 99))
             if let n = Int(id), zh.indices.contains(n) { pats.append(("球员\(zh[n])(?![一二三四五六七八九十])", name, 99)) }
             for old in was[id] ?? [] where !old.isEmpty && old != name && old.range(of: "^球员\\s?\\d+$", options: .regularExpression) == nil {
                 pats.append((NSRegularExpression.escapedPattern(for: old), name, old.count))

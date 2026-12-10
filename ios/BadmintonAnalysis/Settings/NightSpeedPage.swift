@@ -28,7 +28,7 @@ final class SpeedTest: ObservableObject {
         UIApplication.shared.isIdleTimerDisabled = true
         Task {
             do { try await ModelStore.shared.ensureReady() } catch {
-                self.error = "分析模型没下载成：\(error.localizedDescription)"
+                self.error = String(localized: "分析模型没下载成：\(error.localizedDescription)")
                 self.finish()
                 return
             }
@@ -116,29 +116,29 @@ struct NightSpeedPage: View {
     }
 
     private var subline: String {
-        if test.running { return test.fps == nil ? "开始测…" : "帧/秒" }
-        return (test.fps ?? Pace.benchFps) == nil ? "还没测过" : "帧/秒"
+        if test.running { return test.fps == nil ? String(localized: "开始测…") : String(localized: "帧/秒") }
+        return (test.fps ?? Pace.benchFps) == nil ? String(localized: "还没测过") : String(localized: "帧/秒")
     }
 
     private var caption: String {
         if test.running {
-            if !models.isReady || models.phase == .downloading { return "先下载分析模型…" }
-            return "还要 \(max(0, Int(SpeedTest.seconds - test.elapsed))) 秒"
+            if !models.isReady || models.phase == .downloading { return String(localized: "先下载分析模型…") }
+            return String(localized: "还要 \(max(0, Int(SpeedTest.seconds - test.elapsed))) 秒")
         }
-        guard let f = Pace.benchFps else { return "测一次大约两分钟" }
+        guard let f = Pace.benchFps else { return String(localized: "测一次大约两分钟") }
         let minutes = Int((36000 / f / Pace.framesShare / 60).rounded())
-        var s = "10 分钟 1080p 60 帧的录像，大约要分析 \(minutes) 分钟"
-        if let t = SpeedTest.testedAt { s += "\n\(Fmt.short(t)) 测的" }
+        var s = String(localized: "10 分钟 1080p 60 帧的录像，大约要分析 \(minutes) 分钟")
+        if let t = SpeedTest.testedAt { s += String(localized: "\n\(Fmt.short(t)) 测的") }
         return s
     }
 
     private var buttonTitle: String {
-        if test.running { return "正在测…" }
-        if !models.isReady { return "下载分析模型并测速" }
-        return Pace.benchFps == nil ? "开始测速" : "再测一次"
+        if test.running { return String(localized: "正在测…") }
+        if !models.isReady { return String(localized: "下载分析模型并测速") }
+        return Pace.benchFps == nil ? String(localized: "开始测速") : String(localized: "再测一次")
     }
 
-    private func line(_ icon: String, _ title: String, _ sub: String) -> some View {
+    private func line(_ icon: String, _ title: LocalizedStringKey, _ sub: LocalizedStringKey) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon).font(.system(size: 17)).foregroundStyle(Night.secondary).frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {

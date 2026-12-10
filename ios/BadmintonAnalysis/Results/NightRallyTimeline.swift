@@ -92,7 +92,7 @@ struct RallyTimeline: View {
             .frame(height: touchHeight)
             .accessibilityElement()
             .accessibilityLabel("回合时间条")
-            .accessibilityValue(status.0 + "，" + status.1)
+            .accessibilityValue(status.0.isEmpty ? status.1 : status.0 + (L10n.lang == "en" ? ", " : "，") + status.1)
             .accessibilityAdjustableAction { dir in step(dir == .increment ? 1 : -1) }
 
             HStack(spacing: 8) {
@@ -124,10 +124,10 @@ struct RallyTimeline: View {
     private var status: (String, String) {
         let at = "\(Fmt.clock(now)) / \(Fmt.clock(duration))"
         guard let i = current else { return ("", at) }
-        return ("回合 \(spans[i].n) · \(spans[i].hits) 拍", at)
+        return (String(localized: "回合 \(spans[i].n) · \(spans[i].hits) 拍"), at)
     }
 
-    private func dot(_ c: Color, _ t: String) -> some View {
+    private func dot(_ c: Color, _ t: LocalizedStringKey) -> some View {
         HStack(spacing: 5) { Circle().fill(c).frame(width: 8, height: 8); Text(t).fixedSize() }
     }
 

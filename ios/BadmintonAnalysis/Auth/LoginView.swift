@@ -68,11 +68,11 @@ struct LoginView: View {
         switch result {
         case .failure(let e):
             if (e as? ASAuthorizationError)?.code == .canceled { return }
-            app.error = "通过 Apple 登录没有成功：" + e.localizedDescription
+            app.error = String(localized: "通过 Apple 登录没有成功：\(e.localizedDescription)")
         case .success(let auth):
             guard let c = auth.credential as? ASAuthorizationAppleIDCredential,
                   let tokenData = c.identityToken, let token = String(data: tokenData, encoding: .utf8) else {
-                app.error = "Apple 没有给出登录凭证"
+                app.error = String(localized: "Apple 没有给出登录凭证")
                 return
             }
             var body: [String: Any] = ["identityToken": token, "nonce": appleNonce]
@@ -92,7 +92,7 @@ struct LoginView: View {
             guard let idToken = try await GoogleLogin.idToken(webAuth: webAuth) else { return }
             await app.signIn(path: "/auth/google/native", body: ["idToken": idToken.token, "nonce": idToken.nonce])
         } catch {
-            app.error = "用 Google 登录没有成功：" + error.localizedDescription
+            app.error = String(localized: "用 Google 登录没有成功：\(error.localizedDescription)")
         }
     }
 }

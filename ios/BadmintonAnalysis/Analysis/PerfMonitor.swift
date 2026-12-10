@@ -81,10 +81,10 @@ final class PerfMonitor: ObservableObject {
             let fps = Self.fps(o, s), ms = Self.ms(o, s)
             st.recentFps = fps
             st.stages = [
-                Stage(name: "找球 TrackNet", chip: "神经引擎", ms: ms[0], base: base?.ms[0]),
-                Stage(name: "人体检测", chip: s.detectorOnGPU ? "GPU" : "神经引擎", ms: ms[1], base: base?.ms[1]),
-                Stage(name: "骨架", chip: "神经引擎", ms: ms[2], base: base?.ms[2]),
-                Stage(name: "解码和缩图", chip: "硬解 + CPU", ms: ms[3], base: base?.ms[3]),
+                Stage(name: String(localized: "找球 TrackNet"), chip: String(localized: "神经引擎"), ms: ms[0], base: base?.ms[0]),
+                Stage(name: String(localized: "人体检测"), chip: s.detectorOnGPU ? "GPU" : String(localized: "神经引擎"), ms: ms[1], base: base?.ms[1]),
+                Stage(name: String(localized: "骨架"), chip: String(localized: "神经引擎"), ms: ms[2], base: base?.ms[2]),
+                Stage(name: String(localized: "解码和缩图"), chip: String(localized: "硬解 + CPU"), ms: ms[3], base: base?.ms[3]),
             ]
             st.points.append(Point(t: s.t, fps: fps, thermal: ProcessInfo.processInfo.thermalState))
             st.points.removeAll { $0.t < s.t - Self.history }

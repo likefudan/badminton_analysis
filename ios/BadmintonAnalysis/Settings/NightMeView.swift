@@ -53,7 +53,7 @@ struct NightMeView: View {
                                 NightRow(icon: "square.stack.3d.up", title: "分析模型") { trailing(modelsLine) }
                             }
                             NavigationLink(value: Page.speed) {
-                                NightRow(icon: "speedometer", title: "测速") { trailing(Pace.benchFps.map { String(format: "%.0f 帧/秒", $0) } ?? "没测过") }
+                                NightRow(icon: "speedometer", title: "测速") { trailing(Pace.benchFps.map { String(localized: "\(Int($0.rounded())) 帧/秒") } ?? String(localized: "没测过")) }
                             }
                             NightRow(icon: "person.2", title: "默认打法") {
                                 Picker("默认打法", selection: $mode) {
@@ -115,7 +115,7 @@ struct NightMeView: View {
     }
 
     /// 第二层的页面：一列内容加标题。
-    private func second<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+    private func second<Content: View>(_ title: LocalizedStringKey, @ViewBuilder _ content: () -> Content) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) { content() }
                 .buttonStyle(.plain)
@@ -135,9 +135,10 @@ struct NightMeView: View {
     /// 「分析模型」那一行右边的字。
     private var modelsLine: String {
         switch models.phase {
-        case .downloading: return "下载中 \(Int(models.fraction * 100))%"
-        case .installing: return "准备中"
-        default: return models.isReady ? (models.hasUpdate ? "有更新" : "已装好") : (usage?.models ?? 0) > 0 ? "没下完" : "没下载"
+        case .downloading: return String(localized: "下载中 \(Int(models.fraction * 100))%")
+        case .installing: return String(localized: "准备中")
+        default: return models.isReady ? (models.hasUpdate ? String(localized: "有更新") : String(localized: "已装好"))
+            : (usage?.models ?? 0) > 0 ? String(localized: "没下完") : String(localized: "没下载")
         }
     }
 
@@ -151,7 +152,7 @@ struct NightMeView: View {
             .foregroundStyle(Night.text)
             .frame(width: 52, height: 52).background(Night.surface2, in: Circle())
             VStack(alignment: .leading, spacing: 3) {
-                Text(app.isSignedIn ? (app.me?.name?.isEmpty == false ? app.me!.name! : app.me?.email ?? "已登录") : "没有登录")
+                Text(app.isSignedIn ? (app.me?.name?.isEmpty == false ? app.me!.name! : app.me?.email ?? String(localized: "已登录")) : String(localized: "没有登录"))
                     .font(.system(size: 18, weight: .bold)).foregroundStyle(Night.text).lineLimit(1)
                 Text(accountLine).font(.system(size: 13)).foregroundStyle(Night.secondary).lineLimit(1)
             }
@@ -163,10 +164,10 @@ struct NightMeView: View {
     }
 
     private var accountLine: String {
-        guard app.isSignedIn else { return "不登录也能用，只有 AI 教练要登录" }
-        if let q = ai?.quota, ai?.approved != false { return "AI 教练 · 这个月还剩 \(max(0, q.reports.limit - q.reports.used)) 次报告" }
-        if ai?.approved == false { return "AI 教练还没有开通" }
-        return app.me?.email ?? "已登录"
+        guard app.isSignedIn else { return String(localized: "不登录也能用，只有 AI 教练要登录") }
+        if let q = ai?.quota, ai?.approved != false { return String(localized: "AI 教练 · 这个月还剩 \(max(0, q.reports.limit - q.reports.used)) 次报告") }
+        if ai?.approved == false { return String(localized: "AI 教练还没有开通") }
+        return app.me?.email ?? String(localized: "已登录")
     }
 
     // MARK: 占用空间（「存储空间」页也用）
@@ -210,7 +211,7 @@ struct NightMeView: View {
         .nightCard(padding: 16, radius: 20)
     }
 
-    private static func legend(_ c: Color, _ title: String, _ bytes: Int64) -> some View {
+    private static func legend(_ c: Color, _ title: LocalizedStringKey, _ bytes: Int64) -> some View {
         HStack(spacing: 8) {
             Circle().fill(c).frame(width: 9, height: 9)
             Text(title).font(.system(size: 14)).foregroundStyle(Night.text)
@@ -230,7 +231,7 @@ struct NightMeView: View {
         struct Folder: Sendable { var id: String; var title: String; var sub: String; var url: URL }
         let folders = jobs.items.sorted { ($0.finished ?? $0.created) > ($1.finished ?? $1.created) }.map { j in
             Folder(id: j.id, title: j.displayTitle,
-                   sub: j.state == .done ? Fmt.short(j.finished ?? j.created) : (j.needsAttention ? "没分析成" : "还没分析完，里面有一份原片"),
+                   sub: j.state == .done ? Fmt.short(j.finished ?? j.created) : (j.needsAttention ? String(localized: "没分析成") : String(localized: "还没分析完，里面有一份原片")),
                    url: jobs.dir(j))
         }
         let models = ModelStore.root
@@ -278,7 +279,7 @@ struct NightMeView: View {
 
     // MARK: 帮助
 
-    private func link(_ icon: String, _ title: String, _ page: String) -> some View {
+    private func link(_ icon: String, _ title: LocalizedStringKey, _ page: String) -> some View {
         Link(destination: APIClient.site.appendingPathComponent(page)) {
             NightRow(icon: icon, title: title) {
                 Image(systemName: "arrow.up.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Night.faint)
@@ -318,7 +319,7 @@ private struct NightAccountPage: View {
         .sheet(isPresented: $showLogin) { LoginSheet() }
         .confirmationDialog("删除账号？", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("永久删除账号", role: .destructive) {
-                Task { do { try await app.deleteAccount() } catch { self.error = "删除失败：" + error.localizedDescription } }
+                Task { do { try await app.deleteAccount() } catch { self.error = String(localized: "删除失败：\(error.localizedDescription)") } }
             }
         } message: {
             Text("会删除你的账号和登录记录，删除后不能恢复。手机里的录像和分析结果不受影响。")
@@ -332,9 +333,9 @@ private struct NightAccountPage: View {
     private var account: some View {
         if app.isSignedIn, let me = app.me {
             NightGroup {
-                NightRow(icon: "person.crop.circle", title: me.name?.isEmpty == false ? me.name! : (me.email ?? "已登录"),
-                         sub: [me.email, me.via == "apple" ? "用 Apple 登录" : me.via == "demo" ? "演示账号" : "用 Google 登录"].compactMap { $0 }.joined(separator: " · ")) { EmptyView() }
-                NightRow(icon: "sparkles", title: "AI 教练", sub: quotaNote ?? "这个月还剩") {
+                NightRow(icon: "person.crop.circle", title: me.name?.isEmpty == false ? me.name! : (me.email ?? String(localized: "已登录")),
+                         sub: [me.email, me.via == "apple" ? String(localized: "用 Apple 登录") : me.via == "demo" ? String(localized: "演示账号") : String(localized: "用 Google 登录")].compactMap { $0 }.joined(separator: " · ")) { EmptyView() }
+                NightRow(icon: "sparkles", title: "AI 教练", sub: quotaNote ?? String(localized: "这个月还剩")) {
                     if let q = ai?.quota, ai?.approved != false {
                         Text("\(max(0, q.reports.limit - q.reports.used)) 次报告 · \(max(0, q.asks.limit - q.asks.used)) 次追问")
                             .font(.system(size: 14)).foregroundStyle(Night.secondary)
@@ -364,7 +365,7 @@ private struct NightAccountPage: View {
         }
     }
 
-    private func fact(_ icon: String, _ title: String, _ sub: String) -> some View {
+    private func fact(_ icon: String, _ title: LocalizedStringKey, _ sub: LocalizedStringKey) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon).font(.system(size: 17)).foregroundStyle(Night.secondary).frame(width: 26)
             VStack(alignment: .leading, spacing: 2) {
@@ -376,12 +377,12 @@ private struct NightAccountPage: View {
 
     private var quotaNote: String? {
         guard let ai else { return nil }
-        if ai.approved == false { return "账号还没有开通 AI 报告，要管理员单独开" }
-        if !ai.available { return "服务器暂时出不了 AI 报告" }
+        if ai.approved == false { return String(localized: "账号还没有开通 AI 报告，要管理员单独开") }
+        if !ai.available { return String(localized: "服务器暂时出不了 AI 报告") }
         return nil
     }
 
-    private func note(_ t: String) -> some View {
+    private func note(_ t: LocalizedStringKey) -> some View {
         Text(t).font(.system(size: 13)).foregroundStyle(Night.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
     }
 }
@@ -429,7 +430,7 @@ private struct NightModelsPage: View {
 
     /// 有录像正在分析时不换模型：它用着现在这一套。
     private var analysing: Bool { jobs.items.contains { $0.state == .running } }
-    private func mb(_ n: Int64?) -> String { n.map { $0 > 0 ? "约 \(max(1, $0 / 1_048_576)) MB" : "约 200 MB" } ?? "约 200 MB" }
+    private func mb(_ n: Int64?) -> String { String(localized: "约 \(n.map { $0 > 0 ? max(1, $0 / 1_048_576) : 200 } ?? 200) MB") }
 
     var body: some View {
         ScrollView {
@@ -461,11 +462,11 @@ private struct NightModelsPage: View {
         VStack(alignment: .leading, spacing: 14) {
             switch models.phase {
             case .downloading:
-                head("arrow.down.circle", Night.text, "正在下载", "已下载 \(models.received / 1_048_576) / \(models.total / 1_048_576) MB，断了会接着下")
+                head("arrow.down.circle", Night.text, "正在下载", String(localized: "已下载 \(models.received / 1_048_576) / \(models.total / 1_048_576) MB，断了会接着下"))
                 ProgressView(value: models.fraction).tint(Night.tint)
                 Button("暂停下载") { models.cancel() }.buttonStyle(NightOutlineButtonStyle())
             case .installing:
-                head("gearshape.2", Night.text, "正在手机上准备", "下载好了，还要一两分钟")
+                head("gearshape.2", Night.text, "正在手机上准备", String(localized: "下载好了，还要一两分钟"))
                 ProgressView().tint(Night.secondary)
             case .checking:
                 head("arrow.triangle.2.circlepath", Night.text, "正在检查", nil)
@@ -474,17 +475,17 @@ private struct NightModelsPage: View {
                 Button("再试一次") { get() }.buttonStyle(NightPrimaryButtonStyle(height: 50))
             case .idle, .ready:
                 if !models.isReady, (bytes ?? 0) > 0 {
-                    head("arrow.down.circle", Night.text, "下载了一部分", "还差\(mb(models.pendingBytes))，会从停下的地方接着下。")
+                    head("arrow.down.circle", Night.text, "下载了一部分", String(localized: "还差\(mb(models.pendingBytes))，会从停下的地方接着下。"))
                     Button("接着下载") { get() }.buttonStyle(NightPrimaryButtonStyle(height: 50))
                 } else if !models.isReady {
-                    head("arrow.down.circle", Night.text, "还没有下载", "\(mb(models.pendingBytes))，建议连 Wi‑Fi。")
+                    head("arrow.down.circle", Night.text, "还没有下载", String(localized: "\(mb(models.pendingBytes))，建议连 Wi‑Fi。"))
                     Button("下载分析模型") { get() }.buttonStyle(NightPrimaryButtonStyle(height: 50))
                 } else if models.hasUpdate {
-                    head("arrow.up.circle", Night.text, "有新版本", analysing ? "有录像正在分析，分析完再更新。" : "\(mb(models.pendingBytes))，建议连 Wi‑Fi。现在这一套可以照常用。")
+                    head("arrow.up.circle", Night.text, "有新版本", analysing ? String(localized: "有录像正在分析，分析完再更新。") : String(localized: "\(mb(models.pendingBytes))，建议连 Wi‑Fi。现在这一套可以照常用。"))
                     Button("更新分析模型") { get() }.buttonStyle(NightPrimaryButtonStyle(height: 50)).disabled(analysing).opacity(analysing ? 0.4 : 1)
                 } else {
-                    head("checkmark.circle.fill", Night.green, "已全部装好", models.latestVersion == nil ? "可以直接分析录像。" : "已经是最新版本，可以直接分析录像。")
-                    Button("检查更新") { Task { note = await models.check() ? nil : "现在连不上服务器，稍后再试。" } }
+                    head("checkmark.circle.fill", Night.green, "已全部装好", models.latestVersion == nil ? String(localized: "可以直接分析录像。") : String(localized: "已经是最新版本，可以直接分析录像。"))
+                    Button("检查更新") { Task { note = await models.check() ? nil : String(localized: "现在连不上服务器，稍后再试。") } }
                         .buttonStyle(NightOutlineButtonStyle())
                 }
             }
@@ -493,7 +494,7 @@ private struct NightModelsPage: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func head(_ icon: String, _ color: Color, _ title: String, _ sub: String?) -> some View {
+    private func head(_ icon: String, _ color: Color, _ title: LocalizedStringKey, _ sub: String?) -> some View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: icon).font(.system(size: 30)).foregroundStyle(color).frame(width: 36)
             VStack(alignment: .leading, spacing: 4) {

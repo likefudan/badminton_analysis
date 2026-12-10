@@ -57,8 +57,8 @@ final class VideoStore: ObservableObject {
 
     // MARK: status text
 
-    func statusText(_ v: Video) -> String { v.isDone ? "已完成" : "分析中" }
+    func statusText(_ v: Video) -> String { v.isDone ? String(localized: "已完成") : String(localized: "分析中") }
 
     enum Tone { case busy, done, failed, warn, plain }
-    func badge(_ v: Video) -> (Tone, String) { v.isDone ? (.done, "已完成") : (.busy, "分析中") }
+    func badge(_ v: Video) -> (Tone, String) { v.isDone ? (.done, String(localized: "已完成")) : (.busy, String(localized: "分析中")) }
 }

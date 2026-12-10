@@ -12,12 +12,12 @@ struct NightStrokesTab: View {
     @State private var showHow = false
 
     static let metrics: [(key: String, label: String, unit: String, digits: Int)] = [
-        ("contact_height", "击球点", "", 2), ("stance", "步幅", "", 2), ("knee_deg", "膝角", "°", 0),
-        ("trunk_lean", "前倾", "°", 0), ("disguise", "像杀球", "", 2),
+        ("contact_height", String(localized: "击球点"), "", 2), ("stance", String(localized: "步幅"), "", 2), ("knee_deg", String(localized: "膝角"), "°", 0),
+        ("trunk_lean", String(localized: "前倾"), "°", 0), ("disguise", String(localized: "像杀球"), "", 2),
     ]
 
     private var names: [String: String] { model.names(video) }
-    private func name(_ id: String) -> String { names[id] ?? "球员 \(id)" }
+    private func name(_ id: String) -> String { names[id] ?? L10n.player(id) }
 
     private var technique: [JSONValue] { (model.technique?["strokes"].array ?? []).filter { $0["ok"].truthy } }
     private var pointPlayers: [JSONValue] { model.points?["players"].array ?? [] }
@@ -74,7 +74,7 @@ struct NightStrokesTab: View {
                 ForEach(groups, id: \.self) { g in
                     let s = sure[g] ?? 0, q = guess[g] ?? 0
                     HStack(spacing: 10) {
-                        Text(g).font(.system(size: 14)).foregroundStyle(Night.text).frame(width: 84, alignment: .leading).lineLimit(1).minimumScaleFactor(0.8)
+                        Text(L10n.term(g)).font(.system(size: 14)).foregroundStyle(Night.text).frame(width: 84, alignment: .leading).lineLimit(1).minimumScaleFactor(0.8)
                         GeometryReader { geo in
                             HStack(spacing: 0) {
                                 Rectangle().fill(color).frame(width: geo.size.width * CGFloat(s) / most)
@@ -88,7 +88,7 @@ struct NightStrokesTab: View {
                     }
                     .frame(height: 30)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(g) \(s + q) 拍" + (q > 0 ? "，其中 \(q) 拍没把握" : ""))
+                    .accessibilityLabel(String(localized: "\(L10n.term(g)) \(s + q) 拍") + (q > 0 ? String(localized: "，其中 \(q) 拍没把握") : ""))
                 }
             }
             if !guess.isEmpty {
@@ -133,7 +133,7 @@ struct NightStrokesTab: View {
                     ForEach(gs, id: \.0) { item in
                         let on = item.0 == g.0
                         Button { group = item.0 } label: {
-                            Text("\(item.0) \(item.1.count)").font(.system(size: 13, weight: .semibold))
+                            Text(verbatim: "\(L10n.term(item.0)) \(item.1.count)").font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(on ? Night.bg : Night.soft)
                                 .padding(.horizontal, 12).frame(height: 36)
                                 .background(on ? Night.text : Night.surface2, in: Capsule())
@@ -144,7 +144,8 @@ struct NightStrokesTab: View {
             }
             if let w = worst, max(w.low, w.high) >= 3, max(w.low, w.high) * 2 >= w.n {
                 let up = w.high >= w.low
-                Text("\(g.0)时\(w.label)\(up ? "偏高" : "偏低")：\(w.n) 拍里有 \(max(w.low, w.high)) 拍超出了职业选手的常见范围。")
+                Text(up ? "\(L10n.term(g.0))时\(w.label)偏高：\(w.n) 拍里有 \(max(w.low, w.high)) 拍超出了职业选手的常见范围。"
+                        : "\(L10n.term(g.0))时\(w.label)偏低：\(w.n) 拍里有 \(max(w.low, w.high)) 拍超出了职业选手的常见范围。")
                     .font(.system(size: 14)).foregroundStyle(Night.text)
                     .padding(.horizontal, 14).padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -212,9 +213,9 @@ struct NightStrokesTab: View {
             }
             .buttonStyle(.plain)
             if showHow {
-                Text("击球类型是模型认的，可能有错；每回合第一拍按规则算发球。动作只看近端球员，比的是中位数。击球点 = 手腕高出肩多少，步幅 = 两脚间距，都以躯干长（肩到髋）为单位；像杀球 = 吊球的引拍和自己杀球的差别，1 左右说明看不出来。常见范围是职业选手第 10 到第 90 百分位，来自 14 场职业单打转播里的近端球员。"
-                     + (skipped > 0 ? "另有 \(skipped) 拍关节看不清或类型可能判错，没有算。" : "")
-                     + "手腕速度、转体、起跳、发力顺序受机位影响大，算了但没列出。")
+                Text(String(localized: "击球类型是模型认的，可能有错；每回合第一拍按规则算发球。动作只看近端球员，比的是中位数。击球点 = 手腕高出肩多少，步幅 = 两脚间距，都以躯干长（肩到髋）为单位；像杀球 = 吊球的引拍和自己杀球的差别，1 左右说明看不出来。常见范围是职业选手第 10 到第 90 百分位，来自 14 场职业单打转播里的近端球员。")
+                     + (skipped > 0 ? String(localized: "另有 \(skipped) 拍关节看不清或类型可能判错，没有算。") : "")
+                     + String(localized: "手腕速度、转体、起跳、发力顺序受机位影响大，算了但没列出。"))
                     .font(.system(size: 13)).foregroundStyle(Night.secondary)
                     .padding(.bottom, 10)
             }
@@ -272,7 +273,7 @@ struct RangeRow: View {
                 if off { Text(d.mine > d.hi ? "偏高" : "偏低").font(.system(size: 12, weight: .semibold)).foregroundStyle(Night.red) }
                 Spacer()
                 Text(Fmt.num(d.mine, d.digits) + d.unit).font(Night.num(16)).foregroundStyle(off ? Night.red : Night.near)
-                Text("职业 " + Fmt.num(d.mid, d.digits) + d.unit).font(.system(size: 12)).foregroundStyle(Night.secondary)
+                Text("职业 \(Fmt.num(d.mid, d.digits) + d.unit)").font(.system(size: 12)).foregroundStyle(Night.secondary)
             }
             GeometryReader { g in
                 let w = g.size.width
@@ -304,9 +305,9 @@ private struct NightShot: View {
         var parts: [String] = []
         for m in NightStrokesTab.metrics {
             guard let p = stroke["percentiles"][m.key].double else { continue }
-            if p <= 10 { parts.append(m.label + "偏低") } else if p >= 90 { parts.append(m.label + "偏高") }
+            if p <= 10 { parts.append(String(localized: "\(m.label)偏低")) } else if p >= 90 { parts.append(String(localized: "\(m.label)偏高")) }
         }
-        return parts.isEmpty ? (stroke["notes"].array.first?.string ?? "") : parts.joined(separator: "，")
+        return parts.isEmpty ? L10n.techniqueNote(stroke["notes"].array.first?.string ?? "") : parts.joined(separator: L10n.lang == "en" ? ", " : "，")
     }
 
     var body: some View {
@@ -323,7 +324,7 @@ private struct NightShot: View {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Button { model.seek(video, t) } label: {
-                        Text("\(Fmt.clock(t)) · \(stroke["type"].string ?? "")").font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.text)
+                        Text(verbatim: "\(Fmt.clock(t)) · \(L10n.term(stroke["type"].string ?? ""))").font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.text)
                     }
                     .buttonStyle(.plain)
                     Text(hint).font(.system(size: 13)).foregroundStyle(Night.red).lineLimit(2)

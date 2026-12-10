@@ -229,15 +229,15 @@ struct ManualCourtView: View {
     private var prompt: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let n = current {
-                Text("请点：\(Self.names.firstIndex(of: n)! + 1) · \(ManualCal.labels[n] ?? n)").font(.headline)
+                Text("请点：\(Self.names.firstIndex(of: n)! + 1) · \(L10n.term(ManualCal.labels[n] ?? n))").font(.headline)
                 Text("看不到这个点就「跳过」。至少 4 个点，6 个以上远端更准。按住已经放好的点可以慢慢挪，放大镜里黄十字对准白线交叉处。")
                     .font(.footnote).foregroundStyle(.secondary)
             } else {
                 Text("所有点都问完了，检查绿线是否压在白线上，然后点「完成」。").font(.headline)
             }
             if let c = fit {
-                Text("\(points.count) 个点，平均误差 \(String(format: "%.1f", c.reprojectionErrorPx)) 像素"
-                     + (ManualCal.suspect(c).map { $0.1 < c.reprojectionErrorPx / 2 && c.reprojectionErrorPx > 3 ? "，「\(ManualCal.labels[$0.0] ?? $0.0)」可能点偏了" : "" } ?? ""))
+                Text(String(localized: "\(points.count) 个点，平均误差 \(String(format: "%.1f", c.reprojectionErrorPx)) 像素")
+                     + (ManualCal.suspect(c).map { $0.1 < c.reprojectionErrorPx / 2 && c.reprojectionErrorPx > 3 ? String(localized: "，「\(L10n.term(ManualCal.labels[$0.0] ?? $0.0))」可能点偏了") : "" } ?? ""))
                     .font(.footnote)
             }
             if let e = error { Text(e).font(.footnote).foregroundStyle(.red) }
@@ -264,7 +264,7 @@ struct ManualCourtView: View {
             onDone()
             dismiss()
         } catch {
-            self.error = "算不出球场：\(error.localizedDescription)"
+            self.error = String(localized: "算不出球场：\(error.localizedDescription)")
         }
     }
 }

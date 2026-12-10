@@ -105,12 +105,13 @@
 				};
 			};
 			buildConfigurationList = BA000000000000000000000B /* Build configuration list for PBXProject "BadmintonAnalysis" */;
-			developmentRegion = en;
+			developmentRegion = "zh-Hans";
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
 				Base,
 				"zh-Hans",
+				"zh-Hant",
 			);
 			mainGroup = BA0000000000000000000004;
 			minimizedProjectReferenceProxies = 1;

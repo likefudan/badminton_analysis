@@ -197,7 +197,7 @@ struct NightFeaturedCard: View {
         return parts.joined(separator: " · ")
     }
 
-    private func tag(_ t: String, fg: Color, bg: Color, weight: Font.Weight) -> some View {
+    private func tag(_ t: LocalizedStringKey, fg: Color, bg: Color, weight: Font.Weight) -> some View {
         Text(t).font(.system(size: 12, weight: weight)).foregroundStyle(fg)
             .padding(.horizontal, 10).padding(.vertical, 4)
             .background(bg, in: Capsule())
@@ -213,7 +213,7 @@ struct NightVideoRow: View {
             thumb
             VStack(alignment: .leading, spacing: 3) {
                 Text(video.displayTitle).font(.system(size: 16, weight: .semibold)).foregroundStyle(Night.text).lineLimit(1)
-                Text([Fmt.short(video.shotAt), video.isDoubles ? "双打" : "单打"].joined(separator: " · "))
+                Text([Fmt.short(video.shotAt), L10n.singles(!video.isDoubles)].joined(separator: " · "))
                     .font(.system(size: 13)).foregroundStyle(Night.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
@@ -282,15 +282,15 @@ extension DeviceJobs.Job {
 
     /// 列表里的一行说明。
     var statusLine: String {
-        if needsCourt == true { return "没找到球场线，要你标一下" }
+        if needsCourt == true { return String(localized: "没找到球场线，要你标一下") }
         switch state {
-        case .queued: return redoOf != nil ? "重新分析：排队中" : "排队，前面的分析完就开始"
-        case .failed: return "没分析成" + (error.map { "：" + $0 } ?? "")
-        case .done, .uploading: return "分析完了"
-        case .paused: return "暂停在「\(step.label)」"
+        case .queued: return redoOf != nil ? String(localized: "重新分析：排队中") : String(localized: "排队，前面的分析完就开始")
+        case .failed: return error.map { String(localized: "没分析成：\($0)") } ?? String(localized: "没分析成")
+        case .done, .uploading: return String(localized: "分析完了")
+        case .paused: return String(localized: "暂停在「\(step.label)」")
         case .running:
-            var s = (redoOf != nil ? "重新分析：" : "") + step.label
-            if let e = etaSeconds { s += " · 约剩 \(max(1, Int((e / 60).rounded()))) 分钟" }
+            var s = redoOf != nil ? String(localized: "重新分析：\(step.label)") : step.label
+            if let e = etaSeconds { s += String(localized: " · 约剩 \(max(1, Int((e / 60).rounded()))) 分钟") }
             return s
         }
     }
@@ -327,7 +327,7 @@ struct NightFilmingTips: View {
         }
     }
 
-    private func tip(_ n: Int, _ title: String, _ sub: String) -> some View {
+    private func tip(_ n: Int, _ title: LocalizedStringKey, _ sub: LocalizedStringKey) -> some View {
         HStack(alignment: .top, spacing: 14) {
             Text("\(n)").font(Night.num(15)).foregroundStyle(Night.tint)
                 .frame(width: 28, height: 28).background(Night.surface2, in: Circle())

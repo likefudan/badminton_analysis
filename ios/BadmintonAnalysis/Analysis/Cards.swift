@@ -161,15 +161,15 @@ enum Cards {
             }
             c.strokePath()
             c.restoreGState()
-            let side = p["side"]?.string == "near" ? "近端" : "远端"
-            text(p["name"]?.string ?? "", 0.52, 0.9, size: 20, bold: true)
-            text("跑动卡片 · \(side)", 0.52, 0.85, size: 10, color: "#555555")
+            let side = L10n.side(p["side"]?.string == "near" ? "near" : "far")
+            text(L10n.name(p["name"]?.string ?? ""), 0.52, 0.9, size: 20, bold: true)
+            text(String(localized: "跑动卡片 · \(side)"), 0.52, 0.85, size: 10, color: "#555555")
             var rows: [(String, String)] = [
-                ("跑动距离", "\(f(p["distance_m"]?.double, 0)) 米"),
-                ("最高速度", "\(f(p["max_speed_mps"]?.double, 1)) 米/秒"),
-                ("平均速度", "\(f(p["mean_speed_mps"]?.double, 1)) 米/秒"),
-                ("冲刺次数", "\(p["sprints"]?.int ?? 0) 次"),
-                ("回合内时间", "\(f(p["in_play_s"]?.double, 0)) 秒"),
+                (String(localized: "跑动距离"), String(localized: "\(f(p["distance_m"]?.double, 0)) 米")),
+                (String(localized: "最高速度"), String(localized: "\(f(p["max_speed_mps"]?.double, 1)) 米/秒")),
+                (String(localized: "平均速度"), String(localized: "\(f(p["mean_speed_mps"]?.double, 1)) 米/秒")),
+                (String(localized: "冲刺次数"), String(localized: "\(p["sprints"]?.int ?? 0) 次")),
+                (String(localized: "回合内时间"), String(localized: "\(f(p["in_play_s"]?.double, 0)) 秒")),
             ]
             var y = 0.75
             for (k, v) in rows {
@@ -179,21 +179,22 @@ enum Cards {
             }
             rows = []
             let z = p["zones_pct"]
-            let names = ["front": "前场", "mid": "中场", "back": "后场", "left": "左侧", "right": "右侧"]
-            text("站位", 0.52, y - 0.01, size: 11, color: "#555555")
+            let names = ["front": String(localized: "前场"), "mid": String(localized: "中场"), "back": String(localized: "后场"),
+                         "left": String(localized: "左侧"), "right": String(localized: "右侧")]
+            text(String(localized: "站位"), 0.52, y - 0.01, size: 11, color: "#555555")
             y -= 0.07
             for keys in [["front", "mid", "back"], ["left", "right"]] {
                 text(keys.map { "\(names[$0]!) \(f(z?[$0]?.double, 0))%" }.joined(separator: "   "), 0.52, y, size: 12)
                 y -= 0.055
             }
-            text("只统计回合内时间；左右按球员面向球网的方向", 0.52, 0.04, size: 8, color: "#888888")
+            text(String(localized: "只统计回合内时间；左右按球员面向球网的方向"), 0.52, 0.04, size: 8, color: "#888888")
         }
     }
 
     // MARK: positioning card (positioning.render_pair_card)
 
     static let pairColors = ["#ff9f1c", "#c77dff"]
-    static let zoneZH = ["front": "前场", "mid": "中场", "back": "后场", "left": "左", "right": "右"]
+
 
     static func zoneRect(_ zone: String, side: Int) -> (Double, Double, Double, Double) {
         let parts = zone.split(separator: "_").map(String.init)
@@ -228,7 +229,7 @@ enum Cards {
                 c.setLineDash(phase: 0, lengths: [4 * 1.4 * 150 / 72, 3 * 1.4 * 150 / 72])
                 c.stroke(r)
                 c.setLineDash(phase: 0, lengths: [])
-                let label = NSAttributedString(string: "空当", attributes: [.font: UIFont.systemFont(ofSize: 9 * 150 / 72),
+                let label = NSAttributedString(string: String(localized: "空当"), attributes: [.font: UIFont.systemFont(ofSize: 9 * 150 / 72),
                                                                           .foregroundColor: UIColor(hex: "#eaf5ff")])
                 let s = label.size()
                 label.draw(at: CGPoint(x: r.midX - s.width / 2, y: r.midY - s.height / 2))
@@ -253,9 +254,9 @@ enum Cards {
                 }
             }
             c.restoreGState()
-            let names = rep["names"]?.array?.compactMap(\.string) ?? []
+            let names = (rep["names"]?.array?.compactMap(\.string) ?? []).map(L10n.name)
             text(names.joined(separator: " / "), 0.52, 0.9, size: 18, bold: true)
-            text("双打站位报告 · " + (side == 0 ? "近端" : "远端"), 0.52, 0.85, size: 10, color: "#555555")
+            text(String(localized: "双打站位报告 · \(L10n.side(side == 0 ? "near" : "far"))"), 0.52, 0.85, size: 10, color: "#555555")
             if let fm = rep["formation_pct"], let r = rep["rotations"], let sp = rep["spacing_m"], let o = rep["open_court"],
                let zone {
                 let parts = zone.split(separator: "_").map(String.init)
@@ -263,14 +264,14 @@ enum Cards {
                 if case let .object(cv)? = rep["coverage_pct"] { cov = cv.compactMap { $0.1.double } }
                 let swaps = (r["front_back_swaps"]?.int ?? 0) + (r["left_right_swaps"]?.int ?? 0)
                 let rows: [(String, String)] = [
-                    ("前后站位", "\(f(fm["front_back"]?.double, 0))%"),
-                    ("左右站位", "\(f(fm["side_by_side"]?.double, 0))%"),
-                    ("轮转", "\(swaps) 次（\(f(r["per_minute"]?.double, 1))/分钟）"),
-                    ("搭档间距", "\(f(sp["mean"]?.double, 1)) 米"),
-                    ("太近 / 太远", "\(f(sp["too_close_pct"]?.double, 0))% / \(f(sp["too_far_pct"]?.double, 0))%"),
-                    ("最大空当", "\(f(o["mean_gap_m"]?.double, 1)) 米"),
-                    ("空当常在", (zoneZH[parts[0]] ?? "") + (zoneZH[parts[1]] ?? "") + "侧"),
-                    ("各自覆盖", "\(f(cov.first, 0))% / \(f(cov.count > 1 ? cov[1] : nil, 0))%"),
+                    (String(localized: "前后站位"), "\(f(fm["front_back"]?.double, 0))%"),
+                    (String(localized: "左右站位"), "\(f(fm["side_by_side"]?.double, 0))%"),
+                    (String(localized: "轮转"), String(localized: "\(swaps) 次（\(f(r["per_minute"]?.double, 1))/分钟）")),
+                    (String(localized: "搭档间距"), String(localized: "\(f(sp["mean"]?.double, 1)) 米")),
+                    (String(localized: "太近 / 太远"), "\(f(sp["too_close_pct"]?.double, 0))% / \(f(sp["too_far_pct"]?.double, 0))%"),
+                    (String(localized: "最大空当"), String(localized: "\(f(o["mean_gap_m"]?.double, 1)) 米")),
+                    (String(localized: "空当常在"), parts.count == 2 ? L10n.zone(parts[0], parts[1]) : zone),
+                    (String(localized: "各自覆盖"), "\(f(cov.first, 0))% / \(f(cov.count > 1 ? cov[1] : nil, 0))%"),
                 ]
                 var y = 0.76
                 for (k, v) in rows {
@@ -283,8 +284,8 @@ enum Cards {
                     text(name, 0.545 + 0.2 * Double(n), y - 0.01, size: 10, color: "#333333")
                 }
             }
-            text("色块：两人回合内站的位置，圆点是平均位置", 0.52, 0.055, size: 8, color: "#888888")
-            text("虚线框：最大空当最常出现的区域（左右按球员面向球网）", 0.52, 0.03, size: 8, color: "#888888")
+            text(String(localized: "色块：两人回合内站的位置，圆点是平均位置"), 0.52, 0.055, size: 8, color: "#888888")
+            text(String(localized: "虚线框：最大空当最常出现的区域（左右按球员面向球网）"), 0.52, 0.03, size: 8, color: "#888888")
         }
     }
 }

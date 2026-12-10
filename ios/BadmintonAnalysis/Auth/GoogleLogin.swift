@@ -20,7 +20,7 @@ enum GoogleLogin {
     static func idToken(webAuth: WebAuthenticationSession) async throws -> IDToken? {
         let config = try await APIClient.shared.get(AuthConfig.self, "/auth/config")
         guard let clientId = config.googleIosClientId, !clientId.isEmpty else {
-            throw Failure(message: "服务器还没有配置 App 的 Google 登录")
+            throw Failure(message: String(localized: "服务器还没有配置 App 的 Google 登录"))
         }
         // 123-abc.apps.googleusercontent.com → com.googleusercontent.apps.123-abc
         let scheme = clientId.split(separator: ".").reversed().joined(separator: ".")
@@ -50,8 +50,8 @@ enum GoogleLogin {
         }
         let q = URLComponents(url: back, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let value = { (k: String) in q.first { $0.name == k }?.value }
-        if let e = value("error") { throw Failure(message: e == "access_denied" ? "没有同意授权" : "Google 返回错误：\(e)") }
-        guard value("state") == state, let code = value("code") else { throw Failure(message: "Google 的回调不对，请再试一次") }
+        if let e = value("error") { throw Failure(message: e == "access_denied" ? String(localized: "没有同意授权") : String(localized: "Google 返回错误：\(e)")) }
+        guard value("state") == state, let code = value("code") else { throw Failure(message: String(localized: "Google 的回调不对，请再试一次")) }
 
         var r = URLRequest(url: URL(string: "https://oauth2.googleapis.com/token")!)
         r.httpMethod = "POST"
@@ -66,7 +66,7 @@ enum GoogleLogin {
         let (d, res) = try await URLSession.shared.data(for: r)
         let j = JSONValue.parse(d) ?? .null
         guard (res as? HTTPURLResponse)?.statusCode == 200, let idToken = j["id_token"].string else {
-            throw Failure(message: "换 Google 令牌失败：" + (j["error_description"].string ?? j["error"].string ?? "未知错误"))
+            throw Failure(message: String(localized: "换 Google 令牌失败：\(j["error_description"].string ?? j["error"].string ?? String(localized: "未知错误"))"))
         }
         return IDToken(token: idToken, nonce: nonce)
     }
