@@ -472,7 +472,8 @@ def rule_p2(c: Context, p: dict) -> dict | None:
     ok = all(n >= 2 and ((_pct(a, n) >= P2_LOST_PCT - 2 * HALF_SLACK_PCT) if fired else
                          (100.0 - _pct(a, n) >= P2_LOST_PCT - 2 * HALF_SLACK_PCT)) for a, n in halves)
     return _check("P2", lost_pct, P2_LOST_PCT, "%", fired=fired, good=good, excess=abs(lost_pct - 50.0) - (P2_LOST_PCT - 50.0),
-                  numbers={"short_rallies": len(short), "short_lost": len(lost), "short_lost_pct": lost_pct,
+                  numbers={"short_rallies": len(short), "short_lost": len(lost), "short_won": len(short) - len(lost),
+                           "short_lost_pct": lost_pct,
                            "max_hits": P2_HITS, "lost_of_short_halves": halves},
                   gates={"sample": _points_sample(c) and len(short) >= P2_MIN, "halves": ok if (fired or good) else True},
                   examples=_spread([r["start_s"] for r in lost]) if fired else [],
@@ -774,7 +775,7 @@ def find(movement: dict, positioning: list | None = None, strokes: dict | None =
                         "improvements": [r["rule"] for r in improvements],
                         "checks": rows})
     return {"schema": SCHEMA, "source": source,
-            "match": {"format": "双打" if c.doubles else "单打" if c.singles else f"{len(c.players)} 人",
+            "match": {"minutes": round(float(movement.get("duration_s") or 0.0) / 60), "format": "双打" if c.doubles else "单打" if c.singles else f"{len(c.players)} 人",
                       "duration_s": movement.get("duration_s"), "in_play_s": c.in_play_s, "rallies": len(c.rallies),
                       "small_sample": c.small, "too_short": c.too_short, "half_time_s": None if c.half_time_s == float("inf") else c.half_time_s,
                       "has": {"positioning": bool(c.pairs), "strokes": bool(c.hits), "points": bool(c.points),
