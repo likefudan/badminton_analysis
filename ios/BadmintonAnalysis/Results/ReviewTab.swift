@@ -12,8 +12,8 @@ struct ReviewTab: View {
     @EnvironmentObject var app: AppState
     @EnvironmentObject var jobs: DeviceJobs
     // 不是 private：夜场风格的排版在 NightReviewTab.swift 里，用同一份状态和同一套请求
-    @State var busy = false
-    @State var error: String?
+    /// 请求在 ReviewRunner 里跑，不跟着这个页面走：等的时候切到别的标签再回来，还看得到「正在写」和结果。
+    @ObservedObject var runner = ReviewRunner.shared
     @State var question = ""
     @State var showLogin = false
     @State var copied: String?
@@ -28,40 +28,20 @@ struct ReviewTab: View {
         night
         .sheet(isPresented: $showLogin) { LoginSheet() }
         .task(id: app.isSignedIn) { if app.isSignedIn { await model.loadQuota() } else { model.ai = nil } }
+        // 刚打开这一页、和每写完一次：从文件里重新读报告和追问（写的时候这一页可能不在）
+        .task(id: runner.finished) {
+            model.report = text("review.md")
+            model.answers = text("review.qa.md")
+        }
+        .onChange(of: runner.finished) { if app.isSignedIn { Task { await model.loadQuota() } } }   // 这个月还剩几次
     }
+
+    /// 这段录像正在写的那个请求（报告或追问）。
+    var running: ReviewRunner.Run? { runner.running[video.id] }
+    var busy: Bool { running != nil }
+    var error: String? { runner.errors[video.id] }
 
     var canMake: Bool { video.has("review.request.json") }
-
-    private var signInNote: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("在 App 里生成（测试功能）").font(.subheadline.weight(.semibold))
-            Text("要登录（Apple 或 Google），并且要管理员给你的账号开通。生成时 App 只把这场比赛的统计摘要（文字）、你填的球员名字和你的提问发给服务器，录像和其他结果不出手机；服务器不保存摘要和报告，只记你这个月用了几次。")
-                .font(.footnote).foregroundStyle(.secondary)
-            Button("登录") { showLogin = true }.buttonStyle(.soft)
-        }
-    }
-
-    /// No account needed: the same prompt the server would use, for the person's own AI.
-    private var ownAI: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("用你自己的 AI").font(.subheadline.weight(.semibold))
-            Text("不用登录：把提示词（写点评的要求 + 这场比赛的统计摘要，只有文字）复制出来，粘贴到你常用的 AI 里，它会按同样的格式写点评，也可以接着追问。")
-                .font(.footnote).foregroundStyle(.secondary)
-            HStack {
-                Button("复制提示词") {
-                    Task {
-                        guard let p = await prompt() else { copied = "这段录像没有可以写报告的统计摘要"; return }
-                        UIPasteboard.general.string = p
-                        copied = "已复制（\(p.count) 字），粘贴到你的 AI 里就行"
-                    }
-                }
-                .buttonStyle(.soft)
-                if let shared { ShareLink("分享…", item: shared).buttonStyle(.soft) }
-            }
-            if let copied { Text(copied).font(.footnote).foregroundStyle(.secondary) }
-        }
-        .task(id: video.result("review.request.json")?.size) { shared = await prompt() }
-    }
 
     /// The coach report's prompt: every player's short report draft and how to reword it (CoachPrompt).
     /// Recordings without movement results fall back to the old one (system prompt and statistics summary).
@@ -73,74 +53,8 @@ struct ReviewTab: View {
         return [r["system"].string ?? "", user].filter { !$0.isEmpty }.joined(separator: "\n\n")
     }
 
-    @ViewBuilder
-    private var controls: some View {
-        if model.report == nil {
-            Text("这段录像还没有 AI 报告。它只根据统计数字写，不看视频。").font(.subheadline).foregroundStyle(.secondary)
-        }
-        if let q = model.ai?.quota {
-            Text("这个月你还能生成 \(max(0, q.reports.limit - q.reports.used)) 次报告、追问 \(max(0, q.asks.limit - q.asks.used)) 次。")
-                .font(.footnote).foregroundStyle(.secondary)
-        }
-        if model.report != nil {
-            TextField("追问，例如：我下次最该先练哪一项？", text: $question, axis: .vertical)
-                .textFieldStyle(.roundedBorder)
-                .lineLimit(1...4)
-        }
-        HStack {
-            if model.report != nil {
-                Button("追问") {
-                    let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !q.isEmpty else { return }
-                    question = ""
-                    Task { await run(question: q) }
-                }
-                .buttonStyle(.soft)
-            }
-            Button(model.report != nil ? "重新生成报告" : "生成 AI 报告") { Task { await run(question: nil) } }
-                .buttonStyle(.soft)
-        }
-    }
-
-    private struct Answer: Decodable {
-        var text: String
-        var note: String?
-        var quota: AIInfo.Quota?
-    }
-
-    func run(question: String?) async {
-        busy = true
-        error = nil
-        defer { busy = false }
-        await jobs.refinishIfNeeded(video.id)   // names and rally winners set since: into the summary first
-        guard let u = jobs.resultURL(video.id, "review.request.json"), let d = try? Data(contentsOf: u),
-              let summary = JSONValue.parse(d)?["user"].string, !summary.isEmpty else {
-            error = "这段录像没有可以写报告的统计摘要"
-            return
-        }
-        var body: [String: Any] = ["summary": summary]
-        if let question { body["question"] = question }
-        if let m = chosenModel { body["model"] = m.id }
-        do {
-            var r = APIClient.shared.request("/app/review", method: "POST", json: body)
-            r.timeoutInterval = 600
-            let answer = try JSONDecoder().decode(Answer.self, from: try await APIClient.shared.send(r))
-            if let question {
-                let earlier = model.answers ?? ""
-                let oneLine = question.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
-                let text = answer.text.replacingOccurrences(of: #"(?m)^## "#, with: "### ", options: .regularExpression)
-                jobs.writeResult(video.id, "review.qa.md", text: "\(earlier)## 问：\(oneLine)\n\n\(text)\n\n")
-            } else {
-                jobs.writeResult(video.id, "review.md", text: answer.text + (answer.note.map { "\n\n> \($0)\n" } ?? "\n"))
-                jobs.writeResult(video.id, "review.qa.md", text: nil)   // the answers followed the old report
-            }
-            if var info = model.ai { info.quota = answer.quota; model.ai = info }
-        } catch {
-            self.error = "AI 报告没有成功：" + error.localizedDescription
-        }
-        // read the files again
-        model.report = text("review.md")
-        model.answers = text("review.qa.md")
+    func run(question: String?) {
+        runner.start(video.id, question: question, model: chosenModel?.id)
     }
 
     private func text(_ name: String) -> String? {

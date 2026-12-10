@@ -637,7 +637,15 @@ def run_steps(data: dict, calib, per_side: int, feats, cuts, keep_pose: bool = T
     tr = tracking.track_players(data, calib, per_side, feats, cuts=cuts)
     res = movement.analyse(tr)
     reps = positioning.analyse_pairs(tr, res["_in_play"])
+    # the same again over rallies as the hits give them (movement.analyse(tracking, rallies)): the
+    # second one ends between two frames, the third lies outside any frame of a short clip
+    hit_rallies = [{"start_s": 1.003, "end_s": 6.517}, {"start_s": 9.25, "end_s": 15.733}, {"start_s": 18.4, "end_s": 19.2}]
+    res_h = movement.analyse(tr, hit_rallies)
+    reps_h = positioning.analyse_pairs(tr, res_h["_in_play"])
     return {
+        "hit_rallies": [[r["start_s"], r["end_s"]] for r in hit_rallies],
+        "movement_hits": movement.json_ready(res_h), "in_play_hits": res_h["_in_play"],
+        "positioning_hits": [positioning.json_ready(r) for r in reps_h],
         # without keep_pose the keypoints are left out: the Swift test makes them from "raw" itself
         "skeleton": {k: data[k] for k in ("frame", "time_s", "valid", "bbox", "keypoints", "scores", "court_xy", "side")
                      if keep_pose or k not in ("keypoints", "scores")},

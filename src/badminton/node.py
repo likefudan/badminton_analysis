@@ -206,10 +206,10 @@ STEPS = [
     ("skeleton", "骨架识别"),
     ("label", "球员编号"),
     ("stats", "跑动和站位统计"),
-    ("cut", "剪辑回合视频"),
     ("shuttle", "羽毛球追踪"),
     ("technique", "击球类型和动作"),
     ("shots", "逐拍截图"),
+    ("cut", "剪辑回合视频"),
     ("upload", "转码并上传结果"),
     ("review", "AI 报告"),
 ]
@@ -677,6 +677,42 @@ def rally_points(work: Path, court: Path, out_dir: Path, singles: bool, run=None
     return points
 
 
+def rally_stats(work: Path, court: Path, out_dir: Path, singles: bool, points: Path, region: Path | None = None, run=None) -> bool:
+    """The movement and positioning statistics and cards again, over the rallies of points.json.
+    The first `analyze` ran before any hit was found and could only guess the rallies from how the
+    players move; a recording has one list of rallies, the points table's. The skeleton and the
+    names are reused, so this is quick. A failure leaves the first statistics in place."""
+    args = ["analyze", str(work), "--court", str(court), "-o", str(out_dir), "--no-cut", "--points", str(points)]
+    if region:
+        args += ["--region", str(region)]
+    if singles:
+        args.append("--singles")
+    mine: list[str] = []
+    if (run or run_step)(args, mine, None, None) != 0:
+        print("  按得失分表的回合重算跑动统计没有成功：" + (mine[-1] if mine else "没有输出"))
+        return False
+    return True
+
+
+def cut_rallies(work: Path, out_dir: Path, progress: Progress, run=None) -> None:
+    """The rally videos (`badminton cut`). Cut after rally_points, so that they hold the rallies of
+    the points table, numbered the same; without a points.json the cut falls back to movement.json.
+    A cut that fails does not fail the job."""
+    import shutil
+
+    if not shutil.which("ffmpeg"):
+        progress.skip("cut", "没有装 ffmpeg")
+        return
+    for name in ("rallies", "longest"):  # never upload ones cut from an older list of rallies
+        (out_dir / f"{work.stem}.{name}.mp4").unlink(missing_ok=True)
+    progress.start("cut")
+    mine: list[str] = []
+    if (run or run_step)(["cut", str(work), "-o", str(out_dir)], mine, None, None) != 0:
+        progress.skip("cut", mine[-1] if mine else "没有剪成")
+        return
+    progress.done("cut")
+
+
 def review_inputs(work: Path, court: Path, out_dir: Path, log: list[str], run=None) -> bool:
     """Write <stem>.review.request.json: the statistics as text plus the prompt. No model is called here;
     the web site asks the model with its own key once the file is uploaded."""
@@ -701,7 +737,22 @@ def review_inputs(work: Path, court: Path, out_dir: Path, log: list[str], run=No
     if (run or run_step)(args, mine, None, None) != 0:
         print("  生成 AI 报告的统计摘要失败：" + (mine[-1] if mine else ""))
         return False
+    coach_report(movement, out_dir, run)
     return True
+
+
+def coach_report(movement: Path, out_dir: Path, run=None) -> bool:
+    """Write <stem>.findings.json and <stem>.coach.json: each player's short report, which the web site
+    has a model reword. When it fails no old coach.json stays, and the site writes the report the old way."""
+    stem = movement.name.removesuffix(".movement.json")
+    findings, coach = out_dir / f"{stem}.findings.json", out_dir / f"{stem}.coach.json"
+    mine: list[str] = []
+    ok = ((run or run_step)(["findings", str(movement), "--quiet", "-o", str(out_dir)], mine, None, None) == 0
+          and (run or run_step)(["coach-report", str(findings), "-o", str(out_dir)], mine, None, None) == 0)
+    if not ok:
+        print("  生成教练报告失败：" + (mine[-1] if mine else ""))
+        coach.unlink(missing_ok=True)
+    return ok
 
 
 def ask_for_review(api: "Api", vid: str, progress: Progress, names: set[str]) -> None:
@@ -817,7 +868,8 @@ def analyse(video: Path, out_dir: Path, options: dict, progress: Progress, log: 
         forget_results(out_dir, work.stem)
     region = use_region(options.get("region"), out_dir, work.stem)
     named = use_player_names(options, out_dir, work.stem)
-    args = ["analyze", str(work), "--court", str(court), "-o", str(out_dir)]
+    # the rally videos are cut further down, once points.json says where the rallies are
+    args = ["analyze", str(work), "--court", str(court), "-o", str(out_dir), "--no-cut"]
     if region:
         args += ["--region", str(region)]
     if options.get("mode") != "doubles":
@@ -843,7 +895,7 @@ def analyse(video: Path, out_dir: Path, options: dict, progress: Progress, log: 
     if code != 0:
         raise StepFailed("分析失败")
     progress.finish_current()
-    for key in ("skeleton", "label", "stats", "cut"):  # anything analyze did not announce
+    for key in ("skeleton", "label", "stats"):  # anything analyze did not announce
         if progress.steps[key]["status"] == "pending":
             progress.skip(key, "这次没有运行")
     if named and not (out_dir / f"{work.stem}.players.png").exists():  # analyze skipped it: names file was there
@@ -851,7 +903,10 @@ def analyse(video: Path, out_dir: Path, options: dict, progress: Progress, log: 
     combined = track_shuttle(work, court, out_dir, progress, log, region=region)
     stroke_technique(work, court, out_dir, options.get("mode") != "doubles", progress, log)
     shots = stroke_shots(work, out_dir, progress)
-    rally_points(work, court, out_dir, options.get("mode") != "doubles")
+    points = rally_points(work, court, out_dir, options.get("mode") != "doubles")
+    if points:
+        rally_stats(work, court, out_dir, options.get("mode") != "doubles", points, region)
+    cut_rallies(work, out_dir, progress)
     review_inputs(work, court, out_dir, log)
     files = sorted(p for p in out_dir.iterdir() if p.is_file() and p.suffix.lower() in RESULT_SUFFIXES)
     if combined:  # the combined video is the skeleton video plus the shuttle: no need to send both
@@ -862,7 +917,7 @@ def analyse(video: Path, out_dir: Path, options: dict, progress: Progress, log: 
 
 
 CARD_RESULTS = ("movement.*.png", "positioning.*.png", "movement.json", "positioning.json", "report.json",
-                "review.*.json")
+                "review.*.json", "findings.json", "coach.json")
 
 
 def refresh_cards(video: Path, out_dir: Path, options: dict, progress: Progress, log: list[str], run=None,
@@ -880,6 +935,9 @@ def refresh_cards(video: Path, out_dir: Path, options: dict, progress: Progress,
     progress.start("stats")
     use_player_names(options, out_dir, work.stem)
     args = ["analyze", str(work), "--court", str(court), "-o", str(out_dir), "--no-cut"]
+    points = out_dir / f"{work.stem}.points.json"
+    if points.exists():  # the rallies stay the points table's
+        args += ["--points", str(points)]
     if options.get("mode") != "doubles":
         args.append("--singles")
     if (run or run_step)(args, log, None, None) != 0:
@@ -1171,7 +1229,7 @@ def sync_stroke_labels(api: Api, cfg: Config, video: dict) -> None:
 # <video>.points.labels.csv (frame,winner,note); points.json and the AI report's summary are made again
 # with them and uploaded, so the page and the next report use them.
 
-RALLY_LABEL_UPLOADS = ("points.json", "review.request.json", "review.summary.json")
+RALLY_LABEL_UPLOADS = ("points.json", "review.request.json", "review.summary.json", "findings.json", "coach.json")
 
 
 def write_rally_labels_csv(path: Path, labels: dict) -> int:

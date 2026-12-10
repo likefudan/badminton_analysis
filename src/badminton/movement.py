@@ -254,25 +254,54 @@ VALUE_SOURCES = {
 }
 
 
-def analyse(tracking: Tracking) -> dict:
-    """Rally segmentation + per-player stats. Returns a JSON-ready dict."""
+def rally_frames(t: np.ndarray, rallies: list[dict]) -> list[tuple[int, int]]:
+    """Each rally {"start_s", "end_s"} as a half-open range of rows of `t`: the rows from its first
+    hit to its last. One range per rally, in order (empty when no row falls inside)."""
+    out = []
+    for r in rallies:
+        a = int(np.searchsorted(t, r["start_s"], side="left"))
+        b = int(np.searchsorted(t, r["end_s"], side="right"))
+        out.append((a, max(a, b)))
+    return out
+
+
+def analyse(tracking: Tracking, rallies: list[dict] | None = None) -> dict:
+    """Rallies + per-player stats. Returns a JSON-ready dict.
+
+    `rallies`: the recording's rallies as the hits give them (points.program_rallies). In play is
+    then from each rally's first hit to its last, and "rallies" here are those same rallies, one
+    for one. Without them (no hits found yet, or none at all) the rallies are guessed from how the
+    players move (segment_rallies), which in doubles often runs several into one."""
     from .provenance import legend
 
     t = tracking.time_s
     smoothed = [smooth_track(tr.xy, t, cov=getattr(tr, "meas_cov", None)) for tr in tracking.tracks]
-    speeds = np.stack([np.hypot(v[:, 0], v[:, 1]) for _, v in smoothed], axis=1) if smoothed else np.zeros((len(t), 0))
-    in_play = segment_rallies(speeds, t, tracking.cuts) if smoothed else np.zeros(len(t), bool)
-    rallies = _runs(in_play)
-    players = [player_stats(tr, t, in_play, rallies) for tr in tracking.tracks]
-    return {
+    if rallies:
+        runs = rally_frames(t, rallies)
+        in_play = np.zeros(len(t), bool)
+        for a, b in runs:
+            in_play[a:b] = True
+        spans = [{"start_s": r["start_s"], "end_s": r["end_s"]} for r in rallies]
+        in_play_s = sum(t[b - 1] - t[a] for a, b in runs if b > a)
+    else:
+        speeds = np.stack([np.hypot(v[:, 0], v[:, 1]) for _, v in smoothed], axis=1) if smoothed else np.zeros((len(t), 0))
+        in_play = segment_rallies(speeds, t, tracking.cuts) if smoothed else np.zeros(len(t), bool)
+        runs = _runs(in_play)
+        spans = [{"start_s": round(float(t[a]), 2), "end_s": round(float(t[b - 1]), 2)} for a, b in runs]
+        in_play_s = sum(t[b - 1] - t[a] for a, b in runs)
+    players = [player_stats(tr, t, in_play, runs) for tr in tracking.tracks]
+    out = {
         "duration_s": round(float(t[-1] - t[0]), 2) if len(t) else 0.0,
-        "in_play_s": round(float(sum(t[b - 1] - t[a] for a, b in rallies)), 2),
-        "rallies": [{"start_s": round(float(t[a]), 2), "end_s": round(float(t[b - 1]), 2)} for a, b in rallies],
+        "in_play_s": round(float(in_play_s), 2),
+        "rallies": spans,
         "players": [p.to_json() for p in players],
         "sources": {"legend": legend(), "values": VALUE_SOURCES},
         "_in_play": in_play,  # for drawing / checks; dropped when saving
         "_smoothed": smoothed,
     }
+    if rallies:
+        out["rallies_from"] = "points"  # the same rallies as points.json; absent: guessed from the players' movement
+    return out
 
 
 def json_ready(result: dict) -> dict:

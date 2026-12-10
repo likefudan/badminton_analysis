@@ -9,7 +9,7 @@ import VideoToolbox
 /// The rally videos on the phone, as the Mac's `badminton cut` (cut.py) makes them with ffmpeg and the
 /// node re-encodes them for the web (node.web_video):
 ///
-/// * `rallies.mp4`: the whole match with only the rallies left (each padded 2 s before, 1 s after;
+/// * `rallies.mp4`: the whole match with only the rallies left (the rallies of the points table, each padded 2 s before and 2 s after;
 ///   clips less than 1 s apart are joined);
 /// * `longest.mp4`: the longest three rallies;
 /// * "回合 3/20 · 12 秒" on a dark pill in the top-left corner while that rally plays;

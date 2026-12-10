@@ -103,3 +103,24 @@ def test_edge_cases_do_not_crash(tmp_path):
     ghost = make_track(np.full((F, 2), np.nan))
     res = analyse(Tracking(t, np.arange(F), [ghost]))
     assert res["players"][0]["distance_m"] == 0
+
+
+def test_rallies_given_by_the_hits_are_used_one_for_one():
+    # a player walking 1 m/s the whole 20 s: far too slow for the motion-based rallies to see any
+    t = np.arange(0, 20, 1 / FPS)
+    xy = np.column_stack([1 + (t % 4), np.full(len(t), 3.0)])
+    tracking = Tracking(t, np.arange(len(t)), [make_track(xy)])
+    assert analyse(tracking)["rallies"] == []
+    rallies = [{"start_s": 2.0, "end_s": 6.0}, {"start_s": 9.5, "end_s": 15.5}]
+    res = analyse(tracking, rallies)
+    assert res["rallies"] == rallies and res["rallies_from"] == "points"
+    assert abs(res["in_play_s"] - 10.0) < 2 / FPS
+    in_play = res["_in_play"]
+    assert in_play[(t >= 2.0) & (t <= 6.0)].all() and in_play[(t >= 9.5) & (t <= 15.5)].all()
+    assert not in_play[(t < 2.0) | ((t > 6.0) & (t < 9.5)) | (t > 15.5)].any()
+    p = res["players"][0]
+    assert len(p["rally_distances_m"]) == len(p["rally_zone_frames"]) == 2
+    assert abs(p["in_play_s"] - 10.0) < 2 / FPS
+    # no rallies given, or an empty list: the old guess from the movement, with nothing added to the JSON
+    assert "rallies_from" not in analyse(tracking, []) and "rallies_from" not in analyse(tracking)
+    json.dumps(json_ready(res))
