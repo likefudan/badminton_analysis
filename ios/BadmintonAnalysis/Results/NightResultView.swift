@@ -2,7 +2,7 @@ import AnalysisKit
 import AVKit
 import SwiftUI
 
-/// 夜场风格的结果页：回放视频放最上面，下面一条回合条（一格一个回合，点了就跳过去），
+/// 夜场风格的结果页：回放视频放最上面，下面一条时间条（一格一个回合，竖线可以拖），
 /// 再下面四个标签：概览、击球、跑位、AI 教练。改标题、重新分析、删除收在右上角「…」里。
 struct NightResultView: View {
     let videoId: String
@@ -44,9 +44,10 @@ struct NightResultView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     hero(v).id("top")
-                    if let table, !table.rows.isEmpty, model.mainVideo(v) != nil {
-                        RallyStrip(table: table) { row in model.playMain(v, at: row.startS - 1) }
-                            .padding(.horizontal, 16).padding(.top, 12)
+                    if let table, !table.rows.isEmpty, let name = model.mainVideo(v) {
+                        RallyTimeline(spans: model.timelineSpans(table, video: name), player: model.player(v, name),
+                                      fallbackDuration: model.mainDuration(name))
+                            .padding(.horizontal, 16).padding(.top, 4)
                     }
                     titleBlock(v)
                     tabBar
@@ -179,19 +180,7 @@ extension ResultModel {
     /// 录像里的第 t 秒在这个视频里是第几秒。回合视频只留了回合（RallyCut.plan 剪的，前留 2 秒后留 1 秒），
     /// 所以要按同样的剪法换算；落在两段之间的时间算到下一段的开头。全程视频不用换。
     func videoTime(_ name: String, _ t: Double) -> Double {
-        guard name == "rallies.mp4" || name == "longest.mp4" else { return max(0, t) }
-        let all = (movement?["rallies"].array ?? []).compactMap { r -> (Double, Double)? in
-            guard let a = r["start_s"].double, let b = r["end_s"].double else { return nil }
-            return (a, b)
-        }
-        let duration = movement?["duration_s"].double
-        let clips: [RallyCut.Clip]
-        if name == "longest.mp4" {
-            let idx = RallyCut.longest(all, top: RallyCut.top)
-            clips = RallyCut.plan(idx.map { all[$0] }, durationS: duration, numbers: idx.map { $0 + 1 })
-        } else {
-            clips = RallyCut.plan(all, durationS: duration)
-        }
+        guard let clips = cutClips(name) else { return max(0, t) }
         var at = 0.0
         for c in clips {
             if t < c.startS { return at }
@@ -199,6 +188,21 @@ extension ResultModel {
             at += c.durationS
         }
         return max(0, at - 0.05)
+    }
+
+    /// 回合视频是由录像里的哪几段接起来的；全程视频返回 nil。
+    func cutClips(_ name: String) -> [RallyCut.Clip]? {
+        guard name == "rallies.mp4" || name == "longest.mp4" else { return nil }
+        let all = (movement?["rallies"].array ?? []).compactMap { r -> (Double, Double)? in
+            guard let a = r["start_s"].double, let b = r["end_s"].double else { return nil }
+            return (a, b)
+        }
+        let duration = movement?["duration_s"].double
+        if name == "longest.mp4" {
+            let idx = RallyCut.longest(all, top: RallyCut.top)
+            return RallyCut.plan(idx.map { all[$0] }, durationS: duration, numbers: idx.map { $0 + 1 })
+        }
+        return RallyCut.plan(all, durationS: duration)
     }
 
     /// 从录像里的第 t 秒开始放顶部的视频，页面滚回顶部。
@@ -211,7 +215,8 @@ extension ResultModel {
     }
 }
 
-/// 回合条：一格一个回合，宽度按拍数，颜色是谁赢了（黄 = 近端，蓝 = 远端，灰 = 没判）。
+/// 回合条（补标回合页用）：一格一个回合，宽度按拍数，颜色是谁赢了（黄 = 近端，蓝 = 远端，灰 = 没判）。
+/// 结果页顶部用的是按时间排、带竖线的 RallyTimeline。
 struct RallyStrip: View {
     let table: RallyTable
     var height: CGFloat = 28
