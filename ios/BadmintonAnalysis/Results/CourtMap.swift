@@ -1,7 +1,9 @@
 import SwiftUI
 
 /// 跑位页的半场图：一张图，几个可以各自开关的图层。
-/// 画的是自己这半场的俯视图，球网在上面；右边是前场、中场、后场各占多少时间，下面是左、中、右各占多少。
+/// 画的是自己这半场的俯视图，球网在上面；右边是前场、中场、后场各占多少，下面是左、中、右各占多少。
+/// 这些占比算的是什么跟着图层走（`Basis`），角上写明：开着活动范围或九宫格时是回合内的时间；只开击球点时是
+/// 多少拍在那里打的；只开回位点时是对手多少次击球时站在那里；击球点和回位点一起开（没有时间图层）或者全关时不写。
 ///
 /// * 活动范围：深色是一半时间所在的那一块，浅色是九成时间的范围（movement.json 的热区，画成边缘清楚的形状）；
 /// * 击球点：自己每一拍击球时站的位置，点一下视频跳到那一拍；
@@ -83,14 +85,85 @@ struct CourtMap: View {
         return out
     }
 
-    /// 一句话的结论：最常站的那一格。
-    static func headline(_ grid: [[Double]]) -> String {
+    /// 旁边的占比算的是什么。
+    enum Basis {
+        case time, hits, ready
+        var label: String {
+            switch self {
+            case .time: return "时间占比"
+            case .hits: return "击球占比"
+            case .ready: return "回位占比"
+            }
+        }
+    }
+
+    /// 开着这些图层时旁边的占比算什么；nil：不写占比（两种点一起开，或者什么都没开）。
+    static func basis(_ layers: Set<Layer>) -> Basis? {
+        if layers.contains(.range) || layers.contains(.grid) { return .time }
+        if layers == [.hits] { return .hits }
+        if layers == [.ready] { return .ready }
+        return nil
+    }
+
+    /// 一批点（球场坐标）落在九宫格每一格的百分比；没有点时全是 0。
+    static func grid(points: [CGPoint], side: String) -> [[Double]] {
+        var z = Array(repeating: [0.0, 0.0, 0.0], count: 3)
+        for p in points {
+            let l = local(Double(p.x), Double(p.y), side)
+            let k = min(max(Int((l.1 / (HalfCourt.depth / 3)).rounded(.down)), 0), 2)
+            let j = min(max(Int((l.0 / (HalfCourt.width / 3)).rounded(.down)), 0), 2)
+            z[k][j] += 1
+        }
+        return z.map { $0.map { points.isEmpty ? 0 : 100 * $0 / Double(points.count) } }
+    }
+
+    static func hitPoints(_ spots: JSONValue) -> [CGPoint] {
+        spots["hits"].array.compactMap { h in
+            guard let x = h["xy"][0].double, let y = h["xy"][1].double else { return nil }
+            return CGPoint(x: x, y: y)
+        }
+    }
+
+    static func readyPoints(_ spots: JSONValue) -> [CGPoint] {
+        spots["ready"].array.compactMap { q in
+            guard let x = q[0].double, let y = q[1].double else { return nil }
+            return CGPoint(x: x, y: y)
+        }
+    }
+
+    /// 九宫格的占比，按 basis 算：时间、击球点或回位点。
+    static func shares(_ spots: JSONValue, heat: JSONValue, side: String, basis: Basis) -> [[Double]] {
+        switch basis {
+        case .time: return grid(spots, heat: heat, side: side)
+        case .hits: return grid(points: hitPoints(spots), side: side)
+        case .ready: return grid(points: readyPoints(spots), side: side)
+        }
+    }
+
+    /// 一句话的结论：最常在的那一格。算的东西跟着图层走；不写占比的时候（basis 是 nil）说时间。
+    static func headline(_ spots: JSONValue, heat: JSONValue, side: String, layers: Set<Layer>) -> String {
+        let basis = Self.basis(layers) ?? .time
+        let grid = shares(spots, heat: heat, side: side, basis: basis)
         var best = (0, 0)
         for k in 0..<3 { for j in 0..<3 where grid[k][j] > grid[best.0][best.1] { best = (k, j) } }
-        guard grid[best.0][best.1] > 0 else { return "回合内没有拍到站位" }
+        guard grid[best.0][best.1] > 0 else {
+            switch basis {
+            case .time: return "回合内没有拍到站位"
+            case .hits: return "没有找到这个人的击球"
+            case .ready: return "没有找到对手的击球"
+            }
+        }
         let name = ["前场", "中场", "后场"][best.0] + ["左侧", "中路", "右侧"][best.1]
-        return "最常在\(name)，占 \(Int(grid[best.0][best.1].rounded()))% 的时间"
+        let pct = Int(grid[best.0][best.1].rounded())
+        switch basis {
+        case .time: return "最常在\(name)，占 \(pct)% 的时间"
+        case .hits: return "最常在\(name)击球，占 \(pct)% 的球"
+        case .ready: return "对手击球时最常在\(name)，占 \(pct)%"
+        }
     }
+
+    /// 什么图层都没开时图上的那句话。
+    static let emptyHint = "点上面选要看的内容"
 
     struct Hit { let p: CGPoint; let t: Double }
 
@@ -119,7 +192,7 @@ struct CourtMap: View {
         .aspectRatio(Self.aspect, contentMode: .fit)
         .accessibilityElement()
         .accessibilityLabel(side == "far" ? "远端半场的站位图" : "近端半场的站位图")
-        .accessibilityValue(Self.headline(Self.grid(spots, heat: heat, side: side)))
+        .accessibilityValue(layers.isEmpty ? Self.emptyHint : Self.headline(spots, heat: heat, side: side, layers: layers))
     }
 
     private func pt(_ sx: Double, _ d: Double, _ s: CGFloat) -> CGPoint {
@@ -239,10 +312,20 @@ struct CourtMap: View {
             }
         }
 
-        // 右边：前场、中场、后场各占多少；下面：左、中、右各占多少
+        if layers.isEmpty {
+            let c = pt(HalfCourt.width / 2, HalfCourt.depth / 2, s)
+            ctx.draw(Text(Self.emptyHint).font(.system(size: 14)).foregroundStyle(Night.secondary), at: c)
+        }
+
+        // 右边：前场、中场、后场各占多少；下面：左、中、右各占多少；右下角写明算的是时间、击球还是回位。
+        // 两种点一起开（没有时间图层）或者全关时没有一个说得清的数，不写。
+        guard let basis = Self.basis(layers) else { return }
+        let edge = Self.shares(spots, heat: heat, side: side, basis: basis)
+        ctx.draw(Text(basis.label).font(.system(size: 12, weight: .semibold)).foregroundStyle(Night.secondary),
+                 at: CGPoint(x: court.width + 14, y: court.height + 15), anchor: .leading)
         for (k, name) in ["前场", "中场", "后场"].enumerated() {
             let y = pt(0, (Double(k) + 0.5) * third, s).y
-            let v = Text("\(Int(grid[k].reduce(0, +).rounded()))").font(Night.num(20)).foregroundStyle(Night.text)
+            let v = Text("\(Int(edge[k].reduce(0, +).rounded()))").font(Night.num(20)).foregroundStyle(Night.text)
                 + Text("%").font(.system(size: 12)).foregroundStyle(Night.secondary)
             ctx.draw(v, at: CGPoint(x: court.width + 14, y: y - 9), anchor: .leading)
             ctx.draw(Text(name).font(.system(size: 12)).foregroundStyle(Night.secondary), at: CGPoint(x: court.width + 14, y: y + 11), anchor: .leading)
@@ -250,7 +333,7 @@ struct CourtMap: View {
         for (j, name) in ["左", "中", "右"].enumerated() {
             let x = pt((Double(j) + 0.5) * col, 0, s).x
             let v = Text(name + " ").font(.system(size: 12)).foregroundStyle(Night.secondary)
-                + Text("\(Int((0..<3).reduce(0) { $0 + grid[$1][j] }.rounded()))").font(Night.num(16)).foregroundStyle(Night.text)
+                + Text("\(Int((0..<3).reduce(0) { $0 + edge[$1][j] }.rounded()))").font(Night.num(16)).foregroundStyle(Night.text)
                 + Text("%").font(.system(size: 12)).foregroundStyle(Night.secondary)
             ctx.draw(v, at: CGPoint(x: x, y: court.height + 15))
         }
