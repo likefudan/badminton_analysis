@@ -701,7 +701,22 @@ def review_inputs(work: Path, court: Path, out_dir: Path, log: list[str], run=No
     if (run or run_step)(args, mine, None, None) != 0:
         print("  生成 AI 报告的统计摘要失败：" + (mine[-1] if mine else ""))
         return False
+    coach_report(movement, out_dir, run)
     return True
+
+
+def coach_report(movement: Path, out_dir: Path, run=None) -> bool:
+    """Write <stem>.findings.json and <stem>.coach.json: each player's short report, which the web site
+    has a model reword. When it fails no old coach.json stays, and the site writes the report the old way."""
+    stem = movement.name.removesuffix(".movement.json")
+    findings, coach = out_dir / f"{stem}.findings.json", out_dir / f"{stem}.coach.json"
+    mine: list[str] = []
+    ok = ((run or run_step)(["findings", str(movement), "--quiet", "-o", str(out_dir)], mine, None, None) == 0
+          and (run or run_step)(["coach-report", str(findings), "-o", str(out_dir)], mine, None, None) == 0)
+    if not ok:
+        print("  生成教练报告失败：" + (mine[-1] if mine else ""))
+        coach.unlink(missing_ok=True)
+    return ok
 
 
 def ask_for_review(api: "Api", vid: str, progress: Progress, names: set[str]) -> None:
@@ -862,7 +877,7 @@ def analyse(video: Path, out_dir: Path, options: dict, progress: Progress, log: 
 
 
 CARD_RESULTS = ("movement.*.png", "positioning.*.png", "movement.json", "positioning.json", "report.json",
-                "review.*.json")
+                "review.*.json", "findings.json", "coach.json")
 
 
 def refresh_cards(video: Path, out_dir: Path, options: dict, progress: Progress, log: list[str], run=None,
@@ -1171,7 +1186,7 @@ def sync_stroke_labels(api: Api, cfg: Config, video: dict) -> None:
 # <video>.points.labels.csv (frame,winner,note); points.json and the AI report's summary are made again
 # with them and uploaded, so the page and the next report use them.
 
-RALLY_LABEL_UPLOADS = ("points.json", "review.request.json", "review.summary.json")
+RALLY_LABEL_UPLOADS = ("points.json", "review.request.json", "review.summary.json", "findings.json", "coach.json")
 
 
 def write_rally_labels_csv(path: Path, labels: dict) -> int:

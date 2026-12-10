@@ -44,6 +44,8 @@ final class ReviewRunner: ObservableObject {
         }
         var body: [String: Any] = ["summary": summary]
         if let question { body["question"] = question }
+        // the short report for each player: the server has the model reword these drafts and checks its numbers
+        else if let coach = CoachPrompt.players({ jobs.resultURL(id, $0) }) { body["coach"] = coach }
         if let model { body["model"] = model }
         do {
             var r = APIClient.shared.request("/app/review", method: "POST", json: body)

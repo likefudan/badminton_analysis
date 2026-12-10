@@ -27,10 +27,13 @@ const google = createServer((req, res) => {
   req.on("end", () => {
     if (req.url.startsWith("/ai/")) { // 假的模型（Anthropic 的流式格式）：记下收到了什么，回一句话
       aiCalls.push({ key: req.headers["x-api-key"], body: JSON.parse(body) });
+      const asked = aiCalls.at(-1).body.messages[0].content;
+      if (asked.includes("【出错】")) { res.writeHead(500, { "content-type": "application/json" }); return res.end(JSON.stringify({ error: { message: "坏了" } })); }
       res.writeHead(200, { "content-type": "text/event-stream" });
       const ev = (o) => res.write(`data: ${JSON.stringify(o)}\n\n`);
       ev({ type: "message_start", message: { usage: { input_tokens: 11 } } });
-      ev({ type: "content_block_delta", delta: { type: "text_delta", text: "## 比赛概况\n打得不错" } });
+      // 教练报告的草稿里写了【乱写】：回一个草稿里没有的数字
+      ev({ type: "content_block_delta", delta: { type: "text_delta", text: asked.includes("【乱写】") ? "你跑了 999 米，3 米很快" : "## 比赛概况\n打得不错" } });
       ev({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 7 } });
       return res.end();
     }
@@ -83,6 +86,9 @@ async function login(code) {
 
 const sql = (command) =>
   execFileSync("npx", ["wrangler", "d1", "execute", "ba-db", "--local", "--persist-to", state, "--command", command], { stdio: "ignore", env: { ...process.env, CI: "1" } });
+
+const sqlJson = (command) =>
+  JSON.parse(execFileSync("npx", ["wrangler", "d1", "execute", "ba-db", "--local", "--persist-to", state, "--json", "--command", command], { env: { ...process.env, CI: "1" } }).toString())[0].results;
 
 before(async () => {
   await new Promise((r) => google.listen(G_PORT, "127.0.0.1", r));
@@ -177,6 +183,7 @@ test("App 的 AI 报告：要登录，只交摘要和问题，服务器只记次
   const ts = readFileSync(new URL("../src/review-prompt.ts", import.meta.url), "utf8");
   assert.ok(ts.includes("`" + block("systemPrompt") + "`"), "systemPrompt 和 Review.swift 不一样");
   assert.ok(ts.includes("`" + block("askRequest") + "`"), "askRequest 和 Review.swift 不一样");
+  const coachSystem = JSON.parse(readFileSync(new URL("../../src/badminton/coach_texts.json", import.meta.url), "utf8")).system;
 
   assert.equal((await fetch(BASE + "/app/review")).status, 401);
   assert.equal((await fetch(BASE + "/app/review", { method: "POST", headers: json, body: JSON.stringify({ summary: "x" }) })).status, 401);
@@ -224,6 +231,38 @@ test("App 的 AI 报告：要登录，只交摘要和问题，服务器只记次
   assert.ok(msgs[0].content.startsWith("【跑动】小明 1200 米"));
   assert.equal(msgs[2].content, block("askRequest").replace("{question}", "先练什么？"));
 
+  // 教练报告：交了每位球员的草稿就按草稿写短报告，一人问一次；数字对不上或没问成的用草稿，只有一两句话的不问
+  aiCalls.length = 0;
+  const draft = (t) => `总结。\n\n**做得好的**　${t}，快 3 米`;
+  const coach = [
+    { name: "小明", draft: draft("稳"), times: [], values: [3] },
+    { name: "小红", draft: draft("【乱写】"), times: [], values: [3] },
+    { name: "小刚", draft: draft("【出错】"), times: [], values: [3] },
+    { name: "小丽", draft: "这段录像没有足够可靠的发现。", times: [], values: [] },
+  ];
+  res = await pat.post("/app/review", { summary: "【跑动】小明 1200 米", coach });
+  assert.equal(res.status, 200, await res.clone().text());
+  out = await res.json();
+  assert.equal(out.text, `## 小明\n\n打得不错\n\n## 小红\n\n${draft("【乱写】")}\n\n## 小刚\n\n${draft("【出错】")}\n\n## 小丽\n\n这段录像没有足够可靠的发现。`);
+  assert.match(out.note, /只改写了措辞/);
+  assert.match(out.note, /小红、小刚的那份没有通过数字核对/);
+  assert.deepEqual(out.quota.reports, { used: 2, limit: 10 }); // 四个人算一次
+  assert.equal(aiCalls.length, 3);
+  assert.ok(aiCalls.every((c) => c.body.system === coachSystem && c.body.max_tokens === 4000));
+  assert.equal(aiCalls[0].body.messages[0].content, `球员：小明\n\n报告草稿：\n\n${draft("稳")}\n`);
+  assert.equal((await sqlJson("SELECT input_tokens AS n FROM ai_usage WHERE actor = 'pat@example.com' ORDER BY id DESC LIMIT 1"))[0].n, 22);
+  // 每个人都没问成才算失败；草稿格式不对就当没交，还是老办法
+  assert.equal((await pat.post("/app/review", { summary: "s", coach: [coach[2]] })).status, 502);
+  aiCalls.length = 0;
+  res = await pat.post("/app/review", { summary: "【跑动】", coach: [{ name: "x" }] });
+  assert.equal((await res.json()).text, "## 比赛概况\n打得不错");
+  assert.equal(aiCalls[0].body.system, block("systemPrompt"));
+  // 追问不看草稿
+  res = await pat.post("/app/review", { summary: "s", question: "q", coach });
+  assert.equal(aiCalls.at(-1).body.messages.length, 3);
+  await sql("DELETE FROM ai_usage WHERE actor = 'pat@example.com'");
+  await sql(`INSERT INTO ai_usage (user_id, video_id, kind, model, input_tokens, output_tokens, cost_usd, actor, created_at) VALUES ('owner','app','report','m',1,1,0,'pat@example.com','${new Date().toISOString()}')`);
+
   // 每月次数；停用的账号不行
   await sql(`INSERT INTO ai_usage (user_id, video_id, kind, model, input_tokens, output_tokens, cost_usd, actor, created_at) VALUES ${
     Array.from({ length: 9 }, () => `('owner','app','report','m',1,1,0,'pat@example.com','${new Date().toISOString()}')`).join(",")}`);
@@ -261,4 +300,31 @@ test("App 的 AI 报告：要登录，只交摘要和问题，服务器只记次
   assert.equal(res.status, 200, await res.clone().text());
   assert.equal((await res.json()).model, "Claude Sonnet 5.5");
   assert.equal(aiCalls[0].body.model, "claude-sonnet-5-5");
+});
+
+test("网站的 AI 报告：结果里有 coach.json 就写每位球员的短报告", async () => {
+  const draft = (t) => `总结。\n\n**做得好的**　${t}，快 3 米\n`;
+  const v = await (await post("/videos", { filename: "g.mp4", size: 10, contentType: "video/mp4" })).json();
+  const put = (name, o) => call(`/videos/${v.id}/results/${name}`, { method: "PUT", headers: json, body: JSON.stringify(o) });
+  assert.equal((await put("review.request.json", { system: "老提示", user: "整段统计", ask: "{question}", max_tokens: 1000 })).status, 200);
+  // 老结果没有 coach.json：整段统计交给模型
+  aiCalls.length = 0;
+  let res = await post(`/videos/${v.id}/review`, {});
+  assert.equal(res.status, 200, await res.clone().text());
+  assert.equal(aiCalls[0].body.system, "老提示");
+  assert.match(await (await call(`/videos/${v.id}/results/review.md`)).text(), /^## 比赛概况\n打得不错\n\n> 由 /);
+
+  const reports = [
+    { player_id: 1, name: "小明", text: draft("稳"), allowed: { times: [], values: [3] } },
+    { player_id: 2, name: "小红", text: draft("【乱写】"), allowed: { times: [], values: [3] } },
+  ];
+  assert.equal((await put("coach.json", { reports })).status, 200);
+  aiCalls.length = 0;
+  res = await post(`/videos/${v.id}/review`, {});
+  assert.equal(res.status, 200, await res.clone().text());
+  assert.equal(aiCalls.length, 2);
+  assert.equal(aiCalls[1].body.messages[0].content, `球员：小红\n\n报告草稿：\n\n${draft("【乱写】")}`);
+  const md = await (await call(`/videos/${v.id}/results/review.md`)).text();
+  assert.ok(md.startsWith(`## 小明\n\n打得不错\n\n## 小红\n\n${draft("【乱写】").trim()}\n\n> 结论和数字由程序从统计里算出`), md);
+  assert.match(md, /小红的那份没有通过数字核对/);
 });
