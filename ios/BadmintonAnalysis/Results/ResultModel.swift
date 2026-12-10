@@ -6,18 +6,8 @@ import SwiftUI
 @MainActor
 final class ResultModel: ObservableObject {
     enum Tab: String, CaseIterable, Identifiable {
-        case overview, strokes, cards, review, videos, process
+        case overview, strokes, cards, review
         var id: String { rawValue }
-        var label: String {
-            switch self {
-            case .overview: return "数据概览"
-            case .strokes: return "逐拍分析"
-            case .cards: return "跑位分析"
-            case .review: return "AI 报告"
-            case .videos: return "视频"
-            case .process: return "处理"
-            }
-        }
     }
 
     let videoId: String
@@ -102,15 +92,8 @@ final class ResultModel: ObservableObject {
 
     func pauseAll() { players.values.forEach { $0.pause() } }
 
-    /// 「点时间跳到视频」: open the 视频 tab and play the track+skeleton video from 1.5 s earlier.
-    func seek(_ v: Video, _ t: Double) {
-        if Theme.isNight { playMain(v, at: t - 1.5); return }
-        guard let name = ["combined.mp4", "skeleton.mp4"].first(where: v.has) ?? v.results.first(where: { $0.name.hasSuffix(".mp4") && !$0.name.hasPrefix("shot.") })?.name else { return }
-        tab = .videos
-        let p = player(v, name)
-        p.seek(to: CMTime(seconds: max(0, t - 1.5), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-        p.play()
-    }
+    /// 「点时间跳到视频」：从 1.5 秒前开始放顶部的视频。
+    func seek(_ v: Video, _ t: Double) { playMain(v, at: t - 1.5) }
 }
 
 /// AI 报告 is written with the names at the time (「球员 1」 or old names): swap in today's names, like the website.

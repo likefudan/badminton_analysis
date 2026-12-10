@@ -2,7 +2,7 @@ import PhotosUI
 import SwiftUI
 
 /// 夜场风格的「新分析」：从相册选录像（可以一次选几段，按顺序排队），选单打还是双打，开始。
-/// 录像拷进 App、在这台手机上分析，不上传（和 AnalyzeSheet 做的事一样，只是换了样子）。
+/// 录像拷进 App、在这台手机上分析，不上传。
 struct NightAnalyzeSheet: View {
     @EnvironmentObject var jobs: DeviceJobs
     @ObservedObject private var models = ModelStore.shared

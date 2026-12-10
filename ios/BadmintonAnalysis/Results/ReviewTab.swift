@@ -20,45 +20,9 @@ struct ReviewTab: View {
     @State var shared: String?
 
     var body: some View {
-        Group {
-            if Theme.isNight { night } else { classic }
-        }
+        night
         .sheet(isPresented: $showLogin) { LoginSheet() }
         .task(id: app.isSignedIn) { if app.isSignedIn { await model.loadQuota() } else { model.ai = nil } }
-    }
-
-    private var classic: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let r = model.report, !r.isEmpty {
-                Label("AI 报告只根据程序算出的统计数字写，不看视频", systemImage: "sparkles")
-                    .font(.caption).foregroundStyle(.secondary)
-                SectionTitle("AI 报告")
-                MarkdownView(text: NameSwap.apply(r, video))
-            }
-            if let a = model.answers, !a.isEmpty {
-                SectionTitle("追问")
-                MarkdownView(text: NameSwap.apply(a, video))
-            }
-            if let error { Text(error).font(.footnote).foregroundStyle(.red) }
-            if busy { HStack { ProgressView(); Text("正在请大模型写，大约需要一分钟…") }.font(.footnote) }
-            else if !canMake {
-                if model.report == nil { Text("这段录像没有可以写报告的统计摘要。").font(.subheadline).foregroundStyle(.secondary) }
-            } else {
-                if !app.isSignedIn {
-                    signInNote
-                } else if model.ai?.approved == false {
-                    Text("在 App 里生成 AI 报告是测试功能，你的账号还没有开通，要管理员单独开。可以先用下面的「复制提示词」，拿去问你自己常用的 AI。")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                } else if model.ai?.available == false {
-                    Text("服务器暂时出不了 AI 报告。").font(.subheadline).foregroundStyle(.secondary)
-                } else if model.ai != nil {
-                    controls
-                }
-                Divider()
-                ownAI
-            }
-        }
-        .card()
     }
 
     var canMake: Bool { video.has("review.request.json") }
