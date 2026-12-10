@@ -338,14 +338,21 @@ final class DeviceAnalysis {
 
         // Three lines of work at the same time, each in frame order (so every result is what one line
         // in a row gave): this loop decodes; `shuttleLine` shrinks each frame for TrackNet, runs it and
-        // merges the heatmaps; `peopleLine` runs detection + pose on every 2nd frame. The Neural Engine
-        // and the CPU cores are then busy together instead of waiting for each other.
+        // merges the heatmaps; the people line (three stages, below) runs detection + pose on every 2nd
+        // frame. The Neural Engine and the CPU cores are then busy together instead of waiting for each other.
         let t0 = Date()
         let secondsBefore = cp.framesSeconds
         var lastCommit = Date()
         var framesThisRun = 0
         let shuttleLine = FrameLine(label: "shuttle", depth: 3)
-        let peopleLine = FrameLine(label: "people", depth: 3)
+        // the people line in three stages, each in frame order: the detector's input (CPU) -> detection,
+        // box filter, pose and the choice of players (Neural Engine) -> shirt colours, thumbnail and the
+        // record (CPU). The middle one keeps every step that depends on the frame before (the box filter
+        // uses the players chosen there), so the results are those of one line.
+        let peoplePrep = FrameLine(label: "people.prep", depth: 1)
+        let peopleModels = FrameLine(label: "people.models", depth: 2)
+        let peoplePost = FrameLine(label: "people.post", depth: 1)
+        let peopleLines = [peoplePrep, peopleModels, peoplePost]
         let clock = FrameClock()
 
         // shuttle line state (touched only on shuttleLine, or here once it is idle)
@@ -383,7 +390,7 @@ final class DeviceAnalysis {
         var recentPTS: [Int: Double] = [:]  // frame number → presentation time, the last frames read
         /// Waits for both lines to finish what they have, then writes the checkpoint.
         func commit() throws {
-            shuttleLine.drain(); peopleLine.drain()
+            shuttleLine.drain(); for l in peopleLines { l.drain() }
             cp.peopleBytes = try peopleLog.commit()
             cp.shuttleBytes = try shuttleLog.commit()
             cp.merged = peaks.count
@@ -401,7 +408,7 @@ final class DeviceAnalysis {
         do {
             while true {
                 if stopped { throw CancellationError() }
-                try shuttleLine.check(); try peopleLine.check()
+                try shuttleLine.check(); for l in peopleLines { try l.check() }
                 let r0 = now()
                 guard let (k, sb) = try reader.nextSample() else { break }
                 clock.add(\.decode, now() - r0)
@@ -451,20 +458,34 @@ final class DeviceAnalysis {
                 // people: every 2nd frame, unless an earlier run did this frame
                 if i >= decodedBefore {
                     if people.shouldProcess(frameIndex: i) {
-                        peopleLine.add { [sb] in
-                            _ = sb
-                            try withPixels(pb) { img in
-                                let pose = try autoreleasepool { try models(img, roi: roi, filter: filter) }
-                                let a0 = now()
-                                people.add(frameIndex: i, pose: pose, image: img)
-                                PeopleLog.write(peopleLog, frame: i, pose: pose, appearance: people.lastAppearance)
-                                clock.add(\.appearance, now() - a0)
+                        peoplePrep.add { [sb] in
+                            let s0 = now()
+                            let input = try withPixels(pb) { img in try models.prepareDetection(img, roi: roi) }
+                            clock.add(\.stagePrep, now() - s0)
+                            peopleModels.add { [sb] in
+                                let s1 = now()
+                                let (pose, job) = try withPixels(pb) { img in
+                                    let pose = try autoreleasepool { try models(img, prepared: input, filter: filter) }
+                                    return (pose, people.select(frameIndex: i, pose: pose))
+                                }
                                 clock.note(models)
+                                clock.add(\.stageModels, now() - s1)
+                                peoplePost.add { [sb] in
+                                    _ = sb  // keep the decoded frame until the last stage has read it
+                                    let a0 = now()
+                                    if let job { withPixels(pb) { img in people.addAppearance(job, image: img) } }
+                                    PeopleLog.write(peopleLog, frame: i, pose: pose, appearance: people.lastAppearance)
+                                    let ms = now() - a0
+                                    clock.add(\.appearance, ms)
+                                    clock.add(\.stagePost, ms)
+                                    peopleDone = i + 1
+                                }
                             }
-                            peopleDone = i + 1
                         }
                     } else {
-                        peopleLine.add(holding: false) { peopleDone = i + 1 }
+                        peoplePrep.add(holding: false) {
+                            peopleModels.add(holding: false) { peoplePost.add(holding: false) { peopleDone = i + 1 } }
+                        }
                     }
                 }
                 last = i
@@ -472,7 +493,7 @@ final class DeviceAnalysis {
                 if Date().timeIntervalSince(lastCommit) > 15 {
                     cp.framesSeconds = secondsBefore + Date().timeIntervalSince(t0)
                     try commit()
-                    try shuttleLine.check(); try peopleLine.check()
+                    try shuttleLine.check(); for l in peopleLines { try l.check() }
                     lastCommit = Date()
                 }
                 if Date().timeIntervalSince(lastReport) > 1 {
@@ -490,8 +511,8 @@ final class DeviceAnalysis {
                     try await Task.sleep(for: .seconds(5))
                 }
             }
-            shuttleLine.drain(); peopleLine.drain()
-            try shuttleLine.check(); try peopleLine.check()
+            shuttleLine.drain(); for l in peopleLines { l.drain() }
+            try shuttleLine.check(); for l in peopleLines { try l.check() }
         } catch {
             cp.framesSeconds = secondsBefore + Date().timeIntervalSince(t0)
             try? commit()  // keep what was done; the next run goes on from here
@@ -905,6 +926,7 @@ final class FrameLine: @unchecked Sendable {
 final class FrameClock: @unchecked Sendable {
     var decode = 0.0, shrink = 0.0, tracknet = 0.0, merge = 0.0, appearance = 0.0
     var shrinkOnGPU = false
+    var stagePrep = 0.0, stageModels = 0.0, stagePost = 0.0  // busy time of the people line's three stages
     private let lock = NSLock()
 
     func add(_ k: ReferenceWritableKeyPath<FrameClock, Double>, _ ms: Double) {
@@ -915,7 +937,7 @@ final class FrameClock: @unchecked Sendable {
     /// `snapshot` can be read from the decoding loop without touching the models.
     private var people = (prep: 0.0, det: 0.0, pose: 0.0, frames: 0)
     func note(_ m: PersonModels) {
-        lock.lock(); people = (m.prepMs, m.detMs, m.poseMs, m.frames); lock.unlock()
+        lock.lock(); people = (m.allPrepMs, m.detMs, m.poseMs, m.frames); lock.unlock()
     }
 
     /// The running totals, for the performance panel (PerfMonitor). Only reads.
@@ -934,17 +956,19 @@ final class FrameClock: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         let n = Double(max(frames, 1)), p = Double(max(models.frames, 1))
         let shuttle = (shrink + tracknet + merge) / n
-        let peopleEach = (models.prepMs + models.detMs + models.poseMs + appearance) / p
+        let stages = [stagePrep, stageModels, stagePost].map { $0 / p }
+        let other = max(0, stages[1] - (models.detMs + models.poseMs + models.prepMs) / p)
         return String(format: """
             本次逐帧 %d 帧，%.1f 帧/秒（三条线同时跑，最慢的一条决定速度）\n\
             解码线：每帧 %.1f ms\n\
             找球线：每帧 %.1f ms = 缩图 %.1f（%@）+ TrackNet %.1f + 合并找峰 %.1f\n\
-            找人线：每帧 %.1f ms（每 2 帧一次，每次 %.1f ms = 前处理 %.1f + 检测 %.1f（%@）+ 骨架 %.1f（平均 %.1f 人）+ 颜色和缩略图 %.1f）
+            找人线：每帧 %.1f ms（每 2 帧一次，分三段同时跑，最慢的一段决定速度：\
+            检测的输入 %.1f ｜检测和骨架 %.1f = 检测 %.1f（%@）+ 骨架的输入 %.1f + 骨架 %.1f（平均 %.1f 人）+ 其他 %.1f ｜颜色、缩略图和记录 %.1f）
             """,
             frames, Double(frames) / max(seconds, 0.001),
             decode / n,
             shuttle, shrink / n, shrinkOnGPU ? "GPU" : "CPU", tracknet / n, merge / n,
-            peopleEach * p / n, peopleEach, models.prepMs / p, models.detMs / p, detectorUnits == .cpuAndGPU ? "GPU" : "神经引擎",
-            models.poseMs / p, Double(models.persons) / p, appearance / p)
+            stages.max()! * p / n, stages[0], stages[1], models.detMs / p, detectorUnits == .cpuAndGPU ? "GPU" : "神经引擎",
+            models.prepMs / p, models.poseMs / p, Double(models.persons) / p, other, stages[2])
     }
 }
