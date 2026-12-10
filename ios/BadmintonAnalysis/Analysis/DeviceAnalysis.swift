@@ -426,6 +426,7 @@ final class DeviceAnalysis {
                     _ = sb  // keep the decoded frame until this line has read it
                     let t = now()
                     var pic = gpuShrink?.picture(pb)
+                    if pic == nil { gpuShrink = nil }  // a frame the GPU could not do: the CPU does the rest
                     if pic == nil || !gpuChecked {
                         let cpu = withPixels(pb) { img in tracknet.picture(RGBImage.modelInput(img)) }
                         if let p = pic, !gpuChecked {

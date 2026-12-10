@@ -104,6 +104,7 @@ final class GPUShrink {
         enc.endEncoding()
         cmd.commit()
         cmd.waitUntilCompleted()
+        CVMetalTextureCacheFlush(textureCache, 0)  // let go of the decoded frame
         guard cmd.status == .completed else { return nil }
         let bytes = 3 * cw * ch * bytesPerValue
         return [UInt8](UnsafeRawBufferPointer(start: p.out.contents(), count: bytes))
