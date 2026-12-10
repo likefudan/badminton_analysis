@@ -142,6 +142,15 @@
   li.macjob { display: block; }
   li.macjob a.name { color: var(--ink); font-weight: 600; text-decoration: none; word-break: break-all; }
   #vMac dl { margin-bottom: 4px; }
+  #vModels table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  #vModels th, #vModels td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  #vModels th { font-weight: 600; color: var(--muted, #777); white-space: nowrap; }
+  #vModels .ver { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  #vModels .tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; margin-left: 6px; background: var(--bg); border: 1px solid var(--line); }
+  #vModels .tag.live { background: #e7f6ec; border-color: #8fd1a4; color: #17693a; }
+  #vModels .tag.warn { background: #fff4e0; border-color: #f1c27d; color: #8a5300; }
+  #vModels details { margin: 6px 0; }
+  #vModels pre { white-space: pre-wrap; font-size: 12px; }
   #nodeLine a, #nodeLine2 a { color: var(--accent); text-decoration: none; white-space: nowrap; }
   #dProgress .sum { font-size: 15px; margin: 8px 0; font-variant-numeric: tabular-nums; }
   .steps { list-style: none; margin: 0 0 12px; padding: 0; }
@@ -390,6 +399,7 @@
           <a href="#/team" class="adminOnly">成员</a>
           <a href="#/settings" class="ownerOnly">设置</a>
           <a href="#/mac" class="ownerOnly">Mac 状态</a>
+          <a href="#/models" class="adminOnly">模型管理</a>
           <a href="/terms">Terms</a>
           <a href="/privacy">Privacy</a>
           <a id="navLogout">退出登录</a>
@@ -607,6 +617,12 @@
     </div>
 
     <!-- 设置 -->
+    <!-- 模型管理（管理员）：App 用的分析模型，每个发布版本的记录 -->
+    <div class="view" id="vModels" hidden>
+      <div class="top"><a href="#/">‹ 返回</a><h1>模型管理</h1></div>
+      <div id="modelsBody"></div>
+    </div>
+
     <!-- Mac 状态 -->
     <div class="view" id="vMac" hidden>
       <div class="top"><a href="#/">‹ 返回</a><h1>Mac 状态</h1></div>
@@ -650,6 +666,7 @@
 <script src="label.js"></script>
 <script src="stroke.js"></script>
 <script src="status.js"></script>
+<script src="models.js"></script>
 <script src="team.js"></script>
 <script src="app.js"></script>
 <script src="region.js"></script>

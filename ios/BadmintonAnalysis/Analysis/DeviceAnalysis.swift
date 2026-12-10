@@ -298,6 +298,9 @@ final class DeviceAnalysis {
 
         let models = try PersonModels()
         let tracknet = try TrackNetModel()
+        if let v = ModelStore.installedVersion, cp.modelsVersions?.last != v {
+            cp.modelsVersions = (cp.modelsVersions ?? []) + [v]
+        }
         let bgData = try Data(contentsOf: backgroundURL)
         let bgPicture = tracknet.picture(RGBImage(width: ShuttleNet.width, height: ShuttleNet.height, data: [UInt8](bgData)))
         let reader = try await FrameReader(url: video, startS: startS)
@@ -471,6 +474,24 @@ final class DeviceAnalysis {
 
     // MARK: 4. statistics, shuttle path, strokes, pictures
 
+    /// Which models made these results: the frame pass's versions (a resumed run may have had others)
+    /// and the one installed now (the tree models of the finishing steps). <stem>.models.json; the
+    /// versions are ModelStore's (models/releases/<version>.json in the repository says what is in each).
+    private func modelsDocument() -> JSON {
+        let app = Bundle.main.infoDictionary
+        return .object([
+            ("models_version", ModelStore.installedVersion.map(JSON.string) ?? .null),
+            ("frame_pass_models", .array((cp.modelsVersions ?? []).map(JSON.string))),
+            ("app_version", .string("\(app?["CFBundleShortVersionString"] as? String ?? "?") (\(app?["CFBundleVersion"] as? String ?? "?"))")),
+        ])
+    }
+
+    private func modelsLine() -> String {
+        let now = ModelStore.installedVersion ?? "未知"
+        let pass = cp.modelsVersions ?? []
+        return pass.isEmpty || pass == [now] ? now : "\(now)（逐帧分析用的：\(pass.joined(separator: "、"))）"
+    }
+
     private func finish(calib: CourtCalibration, courtJSON: Data, state given: FrameState?,
                         progress: @escaping (Progress) -> Void) async throws -> [URL] {
         var st = given
@@ -623,7 +644,9 @@ final class DeviceAnalysis {
         if cp.runs > 1 { lines.append("中途停过 \(cp.runs - 1) 次，接着上次分析") }
         if let t = cp.frameTiming { lines.append(t) }
         lines.append(String(format: "%.1f%% 的帧里有球；击球：%@", seenShare * 100, strokeNote))
+        lines.append("模型版本：" + modelsLine())
         files["\(stem).device_timing.txt"] = Data(lines.joined(separator: "\n").utf8)
+        files["\(stem).models.json"] = Data(modelsDocument().serialized(indent: 1).utf8)
 
         var out: [URL] = []
         for (name, d) in files.sorted(by: { $0.key < $1.key }) {

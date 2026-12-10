@@ -28,7 +28,12 @@ import numpy as np
 
 CACHE_DIR = Path(os.environ.get("BADMINTON_CACHE", Path.home() / ".cache" / "badminton"))
 POSE_BATCHES = (1, 2, 4)  # one model per size; the smallest that fits is used (4 = doubles)
-COMPUTE_UNITS = "CPU_AND_GPU"  # measured fastest on M5; the Neural Engine was slower for these models
+COMPUTE_UNITS = "CPU_AND_GPU"  # measured fastest on M5 before the rewrites below; the phone uses the Neural Engine
+# Graph rewrites applied before conversion (_prepare_onnx), part of every cached model's name so that
+# changing them converts again. Both keep the maths the same; they only keep every layer on the Neural
+# Engine (docs/model_releases.md).
+REWRITES = "spp5-wideconv2"
+WIDE_CONV = 16384  # kernel_h * kernel_w * input channels above which Core ML ran a conv on the CPU
 
 
 def available() -> bool:
@@ -49,13 +54,111 @@ def can_convert() -> bool:
 
 
 def _cache_path(onnx_path: str, tag: str) -> Path:
-    digest = hashlib.sha1(Path(onnx_path).read_bytes()).hexdigest()[:10]
+    digest = hashlib.sha1(Path(onnx_path).read_bytes() + REWRITES.encode()).hexdigest()[:10]
     return CACHE_DIR / f"{Path(onnx_path).stem}_{tag}_{digest}.mlpackage"
 
 
+def chain_spp_pools(graph) -> int:
+    """SPP's parallel max pools (5, 9, 13, stride 1, "same" padding) -> 5x5 pools in a row.
+
+    A 9x9 max pool is two 5x5 ones in a row and a 13x13 three (SPPF), exactly, padding included.
+    Core ML puts 9x9 and 13x13 pools on the CPU, which cuts the model into Neural Engine ->
+    CPU -> Neural Engine and made YOLOX-m four times slower there (M5: 32 -> 8 ms). Returns
+    how many pools were changed."""
+    def attr(n, name):
+        return next((a for a in n.attribute if a.name == name), None)
+
+    pools: dict[str, dict[int, object]] = {}
+    for n in graph.node:
+        if n.op_type != "MaxPool":
+            continue
+        k, p, s, c = (attr(n, x) for x in ("kernel_shape", "pads", "strides", "ceil_mode"))
+        ks = list(k.ints) if k else []
+        if len(ks) == 2 and ks[0] == ks[1] and ks[0] % 4 == 1 and (not s or set(s.ints) == {1}) \
+                and p and set(p.ints) == {ks[0] // 2} and not (c and c.i):
+            pools.setdefault(n.input[0], {})[ks[0]] = n
+    changed = 0
+    for siblings in pools.values():
+        for k in sorted(siblings):
+            smaller = siblings.get(k - 4)
+            if k <= 5 or smaller is None:  # no smaller sibling to build on: not the SPP pattern
+                continue
+            n = siblings[k]
+            n.input[0] = smaller.output[0]
+            attr(n, "kernel_shape").ints[:] = [5, 5]
+            attr(n, "pads").ints[:] = [2, 2, 2, 2]
+            changed += 1
+    if changed:  # a pool may now read one listed after it: put the nodes back in order
+        done = {i.name for i in graph.input} | {i.name for i in graph.initializer} | {""}
+        todo, ordered = list(graph.node), []
+        while todo:
+            ready = [n for n in todo if all(i in done for i in n.input)]
+            if not ready:
+                raise ValueError("graph has a cycle after chaining SPP pools")
+            for n in ready:
+                ordered.append(n)
+                done.update(n.output)
+            ready_ids = {id(n) for n in ready}
+            todo = [n for n in todo if id(n) not in ready_ids]
+        nodes = [type(n)() for n in ordered]
+        for dst, src in zip(nodes, ordered):
+            dst.CopyFrom(src)
+        del graph.node[:]
+        graph.node.extend(nodes)
+    return changed
+
+
+def split_wide_convs(graph, limit: int = WIDE_CONV) -> int:
+    """Split a conv whose kernel_h * kernel_w * input channels is above `limit` into convs over
+    parts of the input channels, summed: the same maths in another order.
+
+    RTMPose-m's last layer (7x7, 768 -> 17) ran on the CPU in the batch 2 and 4 models
+    (Neural Engine -> CPU -> Neural Engine); two 7x7 convs over 384 channels each stay on the
+    Neural Engine (M5, batch 4: 7.9 -> 1.7 ms with the SPP change). Returns how many were split."""
+    import numpy as np
+    from onnx import helper, numpy_helper
+
+    init = {i.name: i for i in graph.initializer}
+    out, changed = [], 0
+    for n in graph.node:
+        attrs = {a.name: helper.get_attribute_value(a) for a in n.attribute}
+        w = init.get(n.input[1]) if n.op_type == "Conv" and len(n.input) > 1 else None
+        if w is None or attrs.get("group", 1) != 1:
+            out.append(n)
+            continue
+        W = numpy_helper.to_array(w)
+        size = int(np.prod(W.shape[1:]))
+        parts = -(-size // limit)
+        if parts < 2 or W.shape[1] % parts:
+            out.append(n)
+            continue
+        c = W.shape[1] // parts
+        base = n.name or n.output[0]
+        xs = [f"{base}_in{k}" for k in range(parts)]
+        out.append(helper.make_node("Split", [n.input[0]], xs, name=f"{base}_split", axis=1, split=[c] * parts))
+        ys = []
+        for k in range(parts):
+            wk = f"{w.name}_part{k}"
+            graph.initializer.append(numpy_helper.from_array(np.ascontiguousarray(W[:, k * c:(k + 1) * c]), wk))
+            ins = [xs[k], wk] + (list(n.input[2:3]) if k == 0 else [])
+            ys.append(f"{base}_out{k}")
+            out.append(helper.make_node("Conv", ins, [ys[-1]], name=f"{base}_conv{k}", **attrs))
+        acc = ys[0]
+        for k in range(1, parts):
+            o = n.output[0] if k == parts - 1 else f"{base}_sum{k}"
+            out.append(helper.make_node("Add", [acc, ys[k]], [o], name=f"{base}_add{k}"))
+            acc = o
+        changed += 1
+    if changed:
+        del graph.node[:]
+        graph.node.extend(out)
+    return changed
+
+
 def _prepare_onnx(src: str, dst: str, batch: int) -> None:
-    """Pin the batch dimension, fold constants (ONNX Runtime basic optimisation)
-    and tidy Clip nodes so onnx2torch can read the graph."""
+    """Pin the batch dimension, fold constants (ONNX Runtime basic optimisation),
+    tidy Clip nodes so onnx2torch can read the graph, then keep every layer on the Neural
+    Engine (chain_spp_pools, split_wide_convs)."""
     import onnx
     import onnxruntime as ort
 
@@ -74,6 +177,8 @@ def _prepare_onnx(src: str, dst: str, batch: int) -> None:
         if n.op_type == "Clip":  # onnx2torch rejects an empty trailing "max" input
             while n.input and n.input[-1] == "":
                 n.input.pop()
+    chain_spp_pools(m.graph)
+    split_wide_convs(m.graph)
     onnx.save(m, dst)
 
 
