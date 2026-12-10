@@ -97,9 +97,16 @@ final class DeviceAnalysis {
         var pr = LogReader(url: peopleURL, length: cp.peopleBytes)
         _ = PeopleLog.replay(&pr, into: people)
         guard people.skeleton.count > 0 else { throw AnalysisError("录像里没有找到球员") }
-        let result = people.finish(names: names)
-        let strokes = (try? Data(contentsOf: resultsDir.appendingPathComponent("\(stem).strokes.json")))
-            .flatMap { try? JSON.parse(String(decoding: $0, as: UTF8.self)) }?["strokes"]?.array ?? []
+        var result = people.finish(names: names)
+        func doc(_ name: String) -> JSON? {
+            (try? Data(contentsOf: resultsDir.appendingPathComponent("\(stem).\(name)"))).flatMap { try? JSON.parse(String(decoding: $0, as: UTF8.self)) }
+        }
+        // the same in-play frames as the movement.json on the page: the points table's rallies when it was made over them
+        if doc("movement.json")?["rallies_from"]?.string == "points",
+           let src = try? RallyCut.source(movement: nil, points: doc("points.json")), src.fromHits {
+            result = PeopleAnalysis.rebase(result, rallies: src.rallies)
+        }
+        let strokes = doc("strokes.json")?["strokes"]?.array ?? []
         let doc = Spots.json(tracking: result.tracking, smoothed: result.smoothed.map(\.0), inPlay: result.inPlay, strokes: strokes)
         let u = resultsDir.appendingPathComponent("\(stem).spots.json")
         try Data(doc.serialized(indent: nil).utf8).write(to: u, options: .atomic)
