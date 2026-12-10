@@ -28,7 +28,7 @@
 <main>
 <header><img src="/logo.svg" alt=""><a href="/">BA · Badminton Analysis</a></header>
 <h1>Privacy Policy</h1>
-<p class="quiet">Last updated: December 9, 2026</p>
+<p class="quiet">Last updated: December 10, 2026</p>
 <p class="lang"><a href="#zh">中文版</a></p>
 
 <p>This policy covers two things run by one individual (“the operator”, “we”), not a company: the iPhone app <b>Badminton Analysis</b> (“the App”), which you use on your own, and the website <b>ba.llmat.dev</b> (“the Website”), which small groups use to share one computer for analysing match recordings.</p>
@@ -50,9 +50,9 @@
 <ul>
   <li><b>Copy the prompt instead.</b> Without signing in you can copy a ready-made prompt containing the match statistics and paste it into any AI assistant you choose. The App only puts it on your clipboard; nothing is sent to us, and what happens next is governed by that assistant’s own privacy policy.</li>
   <li>AI reports written by our server are a <b>beta feature</b>: they cost money to generate, so they are available only to signed-in accounts that the operator has specially approved. To ask for one, you sign in with Apple or Google. We receive a stable account identifier, your email address (with Apple this may be a private relay address) and, if you allow it, your name. We never receive your password.</li>
-  <li>To write a report, the App sends a <b>text summary of the match statistics</b> (for example distances, shot counts and rally lengths), the player names you typed and any question you ask — <b>not the video</b> — to our server, which passes it to AI models hosted on <b>Microsoft Azure</b> and sends the answer back.</li>
-  <li>We keep your account record and a count of the reports you requested (to apply monthly limits). We do not keep your statistics or reports after they are delivered, except in standard short-lived server logs.</li>
-  <li>You can delete your account at any time in the App (Settings › Account › Delete Account). This deletes your account and sign-in sessions immediately; if you signed in with Apple, we also ask Apple to revoke the App’s access.</li>
+  <li>To write a report, the App sends a <b>text summary of the match statistics</b> (for example distances, shot counts and rally lengths), the report draft made from it (text, which includes the recording’s title), the player names you typed and any question you ask — <b>not the video</b> — to our server, which passes it to a third-party AI model service (<b>Microsoft Azure</b> or <b>Anthropic</b>) and sends the answer back. The App tells you this and asks for your consent before the first report.</li>
+  <li>We keep your account record and a usage record for each request (time, which model, how many tokens — to apply monthly limits and track cost). We do not keep your statistics or reports after they are delivered, except in standard short-lived server logs.</li>
+  <li>You can delete your account at any time in the App (profile button at the top right › 账号 Account › 删除账号 Delete Account). This deletes your account and sign-in sessions immediately; if you signed in with Apple, we also ask Apple to revoke the App’s access.</li>
 </ul>
 
 <h3>4. No tracking</h3>
@@ -63,14 +63,14 @@
   <li><b>Accounts.</b> Members sign in with Google (or Apple). We receive the email address, name and profile picture address. The operator approves who may join the group and sets their role (viewer, annotator, administrator).</li>
   <li><b>Shared recordings.</b> Recordings uploaded to the Website are processed on a computer controlled by the operator and the results (statistics, charts, images and short clips) are shared with the members of the group. Recordings may show identifiable people. Original recordings are removed from cloud storage once they have been transferred for processing; recent results stay while there is space.</li>
   <li><b>Labeling.</b> Invited annotators’ labels are stored with their email address and time and are used to evaluate and train the analysis models.</li>
-  <li><b>AI reports.</b> A text summary of match statistics and members’ questions (not the video) are sent to AI models on Microsoft Azure.</li>
+  <li><b>AI reports.</b> A text summary of match statistics and members’ questions (not the video) are sent to AI models on Microsoft Azure or Anthropic.</li>
   <li><b>Cookies.</b> Only the cookies needed to sign in (session up to 30 days). No analytics or advertising cookies.</li>
-  <li><b>Providers.</b> Cloudflare (hosting, database, file storage), Google and Apple (sign-in), Microsoft Azure (AI reports).</li>
+  <li><b>Providers.</b> Cloudflare (hosting, database, file storage), Google and Apple (sign-in), Microsoft Azure and Anthropic (AI reports).</li>
 </ul>
 
 <h2>Your choices</h2>
 <ul>
-  <li>Delete the App’s data by deleting results in the App or deleting the App. Delete an App account in the App’s settings.</li>
+  <li>Delete the App’s data by deleting results in the App or deleting the App. Delete an App account in the App (profile button › 账号 › 删除账号).</li>
   <li>For a Website account, or to get a copy of or correct your information, email <a href="mailto:support@llmat.dev">support@llmat.dev</a>; we will act within 30 days.</li>
   <li>You can also revoke access in iPhone Settings › Apple Account › Sign in with Apple, or in your <a href="https://myaccount.google.com/permissions" rel="noopener">Google account settings</a>.</li>
 </ul>
@@ -83,7 +83,7 @@
 
 <hr id="zh" style="margin:48px 0 24px;border:0;border-top:1px solid var(--line)">
 <h1>隐私政策（中文）</h1>
-<p class="quiet">更新于 2026 年 12 月 9 日。中英文内容一致，如有出入以英文版为准。</p>
+<p class="quiet">更新于 2026 年 12 月 10 日。中英文内容一致，如有出入以英文版为准。</p>
 <p>本政策适用于由个人（“运营者”，“我们”）运营的两样东西：iPhone App <b>Badminton Analysis</b>（“App”，个人自己用），和网站 <b>ba.llmat.dev</b>（“网站”，给一小群人共用一台电脑分析比赛录像）。</p>
 
 <h2>一、iPhone App</h2>
@@ -100,9 +100,9 @@
 <ul>
   <li><b>也可以复制提示词：</b>不登录也能复制一段带比赛统计的提示词，粘贴到你自己选的 AI 助手里。App 只把它放进剪贴板，不发给我们；之后的处理适用那个 AI 助手自己的隐私政策。</li>
   <li>由我们服务器写的 AI 报告是<b>测试功能</b>：要花钱，所以只给登录并经运营者特别批准的账号用。想要时用 Apple 或 Google 登录。我们拿到固定的账号标识、邮箱（Apple 可能是中转邮箱），以及你同意时的名字；拿不到你的密码。</li>
-  <li>写报告时，App 把<b>比赛统计的文字摘要</b>（比如跑动距离、击球次数、回合长度）、你填的球员名字和你的提问——<b>不是视频</b>——发给我们的服务器，由服务器转给 <b>Microsoft Azure</b> 上的 AI 模型，再把回答发回来。</li>
-  <li>我们保存你的账号记录和你要过几次报告（用来限制每月次数）。统计和报告送达后不保存，常规的短期服务器日志除外。</li>
-  <li>可以随时在 App 里删除账号（设置 › 账号 › 删除账号），立即删除账号和登录记录；用 Apple 登录的，我们同时请 Apple 撤销授权。</li>
+  <li>写报告时，App 把<b>比赛统计的文字摘要</b>（比如跑动距离、击球次数、回合长度）、由它写出的报告草稿（文字，里面有录像的标题）、你填的球员名字和你的提问——<b>不是视频</b>——发给我们的服务器，由服务器转给第三方 AI 模型服务（<b>Microsoft Azure</b> 或 <b>Anthropic</b>），再把回答发回来。第一次生成前 App 会说明这一点并征求你的同意。</li>
+  <li>我们保存你的账号记录和每次请求的用量记录（时间、用的哪个模型、多少 token，用来限制每月次数和核算费用）。统计和报告送达后不保存，常规的短期服务器日志除外。</li>
+  <li>可以随时在 App 里删除账号（首页右上角头像 › 账号 › 删除账号），立即删除账号和登录记录；用 Apple 登录的，我们同时请 Apple 撤销授权。</li>
 </ul>
 <h3>4. 不跟踪</h3>
 <p>App 没有广告，没有第三方统计或跟踪 SDK，不会在其他公司的 App 或网站上跟踪你，不收集位置、通讯录、健康或诊断数据。</p>
@@ -112,14 +112,14 @@
   <li><b>账号：</b>成员用 Google（或 Apple）登录，我们拿到邮箱、名字和头像地址。运营者决定谁能加入群组以及身份（普通用户、标注员、管理员）。</li>
   <li><b>共享的录像：</b>上传到网站的录像在运营者自己的电脑上分析，结果（统计、图表、图片和短视频）在群组成员之间共享，里面可能有能认出来的人。原始录像转去分析后就从云端删除；最近的结果在空间允许时保留。</li>
   <li><b>标注：</b>受邀标注员的标注连同邮箱和时间一起保存，用来评估和训练分析模型。</li>
-  <li><b>AI 报告：</b>比赛统计的文字摘要和成员的提问（不是视频）发给 Microsoft Azure 上的 AI 模型。</li>
+  <li><b>AI 报告：</b>比赛统计的文字摘要和成员的提问（不是视频）发给 Microsoft Azure 或 Anthropic 上的 AI 模型。</li>
   <li><b>Cookie：</b>只有登录需要的 cookie（最长 30 天），没有统计或广告 cookie。</li>
-  <li><b>服务商：</b>Cloudflare（托管、数据库、文件存储），Google 和 Apple（登录），Microsoft Azure（AI 报告）。</li>
+  <li><b>服务商：</b>Cloudflare（托管、数据库、文件存储），Google 和 Apple（登录），Microsoft Azure 和 Anthropic（AI 报告）。</li>
 </ul>
 
 <h2>你的选择</h2>
 <ul>
-  <li>App 的数据：在 App 里删掉结果或删除 App；App 账号在 App 设置里删除。</li>
+  <li>App 的数据：在 App 里删掉结果或删除 App；App 账号在 App 里删除（首页右上角头像 › 账号 › 删除账号）。</li>
   <li>网站账号，或者想要一份你的信息、更正：发邮件到 <a href="mailto:support@llmat.dev">support@llmat.dev</a>，我们 30 天内处理。</li>
   <li>也可以在 iPhone「设置 › Apple 账户 › 通过 Apple 登录」或 <a href="https://myaccount.google.com/permissions" rel="noopener">Google 账号设置</a>里撤销授权。</li>
 </ul>

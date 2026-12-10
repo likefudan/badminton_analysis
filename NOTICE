@@ -56,9 +56,9 @@ The App Store build may contain only models whose terms allow commercial use:
   YOLOX-m person detector (rtmlib,          trained on Human-Art: official  must NOT ship
   yolox_m_8xb8-300e_humanart)                repo says "use Human-Art for
                                              non-commercial purposes"
-  RTMPose-m (rtmpose-m_simcc-body7)          weights Apache-2.0 (OpenMMLab); ships for now,
-                                             trained on 7 datasets, several  OPEN QUESTION
-                                             research / non-commercial only
+  RTMPose-m (rtmpose-m_simcc-body7)          weights Apache-2.0 (OpenMMLab); ships: risk accepted
+                                             trained on 7 datasets, several  by the owner on
+                                             research / non-commercial only  2026-12-10 (below)
   TrackNet (TrackNetV3 weights, fine-tuned)  MIT, covers the checkpoints   ships
   BST-CG-AP (ShuttleSet weights)             MIT (repository)              ships
   InpaintNet (TrackNetV3)                    MIT                           not needed: the
@@ -77,6 +77,9 @@ The App Store build may contain only models whose terms allow commercial use:
                                              (FineBadminton + ShuttleSet) did not help on
                                              doubles; waits for the user's own labels
 
+The app shows these notices and the licence texts under 我 › 关于 › 开源许可
+(ios/BadmintonAnalysis/Licenses.txt; keep it in step with this file).
+
 The app itself contains no models: it downloads them from ba.llmat.dev before the
 first on-device analysis. scripts/publish_app_models.py publishes only the models
 above that ship, and of the tree models only the *_fb.json files. ios/AnalysisKit
@@ -88,6 +91,11 @@ Training data of the person detector and pose models (checked 2026-12-08)
 The weights are released by OpenMMLab under Apache-2.0, but the datasets they were
 trained on carry their own terms. Whether such terms reach a trained model is not
 settled law; this is a record of the terms, not legal advice.
+
+Decision (owner, 2026-12-10): the app ships RTMPose-m (body7) as it is and accepts this
+risk. The person detector was already replaced by the COCO-only YOLOX-m. If a rights
+holder objects, or before the app charges money, replace the pose model with one trained
+on COCO only or with Apple Vision's body pose.
 
   Human-Art (YOLOX-m)   github.com/IDEA-Research/HumanArt: "request authorization to
                         use Human-Art for non-commercial purposes" (CC licence)
