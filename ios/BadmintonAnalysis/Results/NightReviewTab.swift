@@ -29,9 +29,39 @@ extension ReviewTab {
                     Text("这段录像没有可以写报告的统计摘要。").font(.system(size: 15)).foregroundStyle(Night.secondary).nightCard(padding: 16, radius: 20)
                 }
             } else {
+                nightLevels
                 nightInApp
                 nightOwnAI
             }
+        }
+    }
+
+    /// 每位球员的水平：报告里的训练按它换成容易些或难一些的做法，「进阶」是训练的原样。
+    /// 存在这段录像的任务里；下一次写报告、复制提示词就按它来，不用重新分析。
+    @ViewBuilder
+    private var nightLevels: some View {
+        let ids = (model.movement?["players"].array ?? []).compactMap { $0["id"].string }
+        if !ids.isEmpty {
+            let who = model.names(video), chosen = jobs.levels(video.id)
+            VStack(alignment: .leading, spacing: 12) {
+                Text("球员水平").font(.system(size: 18, weight: .bold)).foregroundStyle(Night.text)
+                ForEach(ids, id: \.self) { id in
+                    HStack(spacing: 10) {
+                        Text(who[id] ?? "球员 \(id)").font(.system(size: 15)).foregroundStyle(Night.text).lineLimit(1)
+                            .frame(width: 84, alignment: .leading)
+                        Picker("\(who[id] ?? "球员 \(id)")的水平", selection: Binding(
+                            get: { Int(id).flatMap { chosen[$0] } ?? "" },
+                            set: { jobs.setLevel(video.id, player: id, level: $0.isEmpty ? nil : $0) })) {
+                            Text("入门").tag("入门"); Text("进阶").tag(""); Text("熟练").tag("熟练")
+                        }
+                        .pickerStyle(.segmented)
+                        .accessibilityIdentifier("level-\(id)")
+                    }
+                }
+                Text("只影响报告里的训练怎么做：入门给容易些的做法，熟练给难一些的。" + (model.report == nil ? "" : "改了以后要重新写一份报告才会变。"))
+                    .font(.system(size: 13)).foregroundStyle(Night.secondary)
+            }
+            .nightCard(padding: 16)
         }
     }
 
@@ -181,6 +211,6 @@ extension ReviewTab {
             if let copied { Text(copied).font(.system(size: 13)).foregroundStyle(Night.secondary) }
         }
         .nightCard(padding: 16)
-        .task(id: video.result("review.request.json")?.size) { shared = await prompt() }
+        .task(id: "\(video.result("review.request.json")?.size ?? 0) \(jobs.levels(video.id).sorted { $0.key < $1.key })") { shared = await prompt() }
     }
 }

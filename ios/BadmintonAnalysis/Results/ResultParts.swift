@@ -30,7 +30,6 @@ struct PlayersBox: View {
     @EnvironmentObject var model: ResultModel
     @EnvironmentObject var store: VideoStore
     @State private var inputs: [String: String] = [:]
-    @State private var levels: [String: String] = [:]
     @State private var note: String?
     @State private var saving = false
 
@@ -45,7 +44,7 @@ struct PlayersBox: View {
                 if edit && !list.isEmpty { editor } else { readOnly }
             }
             .card()
-            .onAppear { inputs = video.playerNames ?? [:]; levels = video.playerLevels ?? [:] }
+            .onAppear { inputs = video.playerNames ?? [:] }
         }
     }
 
@@ -73,18 +72,7 @@ struct PlayersBox: View {
                     TextField(baked[id] ?? "球员 \(id)", text: Binding(get: { inputs[id] ?? "" }, set: { inputs[id] = String($0.prefix(20)) }))
                         .textFieldStyle(.roundedBorder)
                 }
-                // 水平：教练报告里的训练按它换成容易些或难一些的做法；「进阶」就是训练的原样。选了马上生效，不用重新分析
-                Picker("\(id) 号的水平", selection: Binding(get: { levels[id] ?? "" }, set: { v in
-                    levels[id] = v.isEmpty ? nil : v
-                    DeviceJobs.shared.setLevel(video.id, player: id, level: v.isEmpty ? nil : v)
-                })) {
-                    Text("入门").tag("入门"); Text("进阶").tag(""); Text("熟练").tag("熟练")
-                }
-                .pickerStyle(.segmented).padding(.leading, 98)
-                .accessibilityIdentifier("level-\(id)")
             }
-            Text("水平只影响教练报告里的训练怎么做：入门给容易些的做法，熟练给难一些的。")
-                .font(.footnote).foregroundStyle(.secondary)
             Button(saving ? "保存中…" : "保存名字") { Task { await save() } }
                 .buttonStyle(.soft).disabled(saving)
             if let note { Text(note).font(.footnote).foregroundStyle(.secondary) }
