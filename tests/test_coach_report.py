@@ -71,3 +71,29 @@ def test_real_sessions_pass(path):
     for rep in cr.build_reports(doc)["reports"]:
         times, values = cr.allowed_numbers(doc, rep["player_id"])
         assert cr.check_numbers(rep["text"], times, values) == []
+
+
+def test_phone_reads_the_same_files():
+    from pathlib import Path
+
+    from badminton import findings as fd
+
+    res = Path(__file__).resolve().parents[1] / "ios/AnalysisKit/Sources/AnalysisKit/Resources"
+    for path in (fd.DRILLS_PATH, fd.TEXTS_PATH):
+        assert (res / path.name).read_bytes() == path.read_bytes(), f"copy {path.name} to {res}"
+
+
+def test_every_rule_has_its_sentences():
+    from badminton import findings as fd
+
+    for rule, (_, strength, *_rest) in fd.RULES.items():
+        assert rule in cr.WHY and any(k[0] == rule for k in cr.SAW), rule
+        assert (rule in cr.GOOD) == (strength is not None), rule
+    assert ("M3", "singles") in cr.SAW and ("M3", "doubles") in cr.SAW and ("M1", "singles") in cr.SAW
+
+
+def test_prompt_for_all_players():
+    doc = _doc()
+    out = cr.build_document(doc)
+    assert out["prompt_all"].startswith(cr.SYSTEM_PROMPT) and out["reports"][0]["text"] in out["prompt_all"]
+    assert out["reports"][0]["prompt"]["max_tokens"] == cr.MAX_TOKENS

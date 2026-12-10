@@ -112,7 +112,7 @@ extension ReviewTab {
     private var nightOwnAI: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("用你自己的 AI").font(.system(size: 18, weight: .bold)).foregroundStyle(Night.text)
-            Text("不用登录。把提示词（写点评的要求加这场比赛的统计摘要，只有文字）复制出来，粘贴到你常用的 AI 里，它会按同样的格式写点评，也可以接着追问。")
+            Text("不用登录。把提示词（每位球员一份短报告的草稿：一个优点、最多两个改进点和对应的训练，只有文字）复制出来，粘贴到你常用的 AI 里，它会改写成更自然的教练点评，也可以接着追问。")
                 .font(.system(size: 14)).foregroundStyle(Night.secondary)
             HStack(spacing: 10) {
                 Button("复制提示词") {

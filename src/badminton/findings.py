@@ -23,7 +23,7 @@ finding whose error or halves gate could not be checked (old result files
 without the per-rally counts, no court calibration).
 
 Every threshold below is a first value, tuned on the user's own recordings
-(docs/coach_findings.md has what they gave).
+(the notes next to each say what they gave).
 """
 
 from __future__ import annotations
@@ -89,25 +89,16 @@ ZONE_ZH = {"front_left": "前场左侧", "front_right": "前场右侧", "mid_lef
            "back_left": "后场左侧", "back_right": "后场右侧"}
 PAIR_ZONES = ("front_left", "front_right", "mid_left", "mid_right", "back_left", "back_right")  # positioning.ZONES
 
+TEXTS_PATH = Path(__file__).with_name("coach_texts.json")
+
+
+def load_texts(path: str | Path | None = None) -> dict:
+    """Every wording of the coach report (coach_texts.json); the phone reads a copy of the same file."""
+    return json.loads(Path(path or TEXTS_PATH).read_text(encoding="utf-8"))
+
+
 # id: (finding, strength or None, category, tier, how well it can be trained, severity scale)
-RULES = {
-    "M1": ("回位不到位，停在后场", "打完能回到中场", "步法", "A", 1.0, 15.0),
-    "M2": ("站位偏一侧", None, "步法", "A", 0.9, 15.0),
-    "M3": ("上网少", "上网积极", "步法", "A", 0.9, 10.0),
-    "M4": ("后半段跑不动", "体能保持到最后", "体能", "A", 0.6, 15.0),
-    "M5": ("长回合吃亏", "长回合占优", "体能", "B", 0.6, 25.0),
-    "D1": ("进攻时没有形成前后站位", "两人站位清楚", "配合", "A", 0.9, 15.0),
-    "D2": ("两人站得太近", None, "配合", "A", 1.0, 15.0),
-    "D3": ("固定有一块空当", None, "配合", "A", 0.8, 15.0),
-    "D4": ("很少轮转，一人固定在后场", "轮转积极", "配合", "A", 0.9, 1.0),
-    "D5": ("一个人包揽击球", "两人击球分工均衡", "配合", "B", 0.7, 15.0),
-    "S1": ("后场被动回高球多，下压少", "后场下压多，主动进攻", "战术", "B", 1.0, 20.0),
-    "S2": ("击球点偏低", "击球点高", "击球", "B", 1.0, 30.0),
-    "S3": ("上网步子小或膝盖太直", "上网弓步到位", "姿势", "B", 0.9, 30.0),
-    "S4": ("吊球容易被看出来", "吊球和杀球动作一致", "击球", "B", 0.8, 30.0),
-    "P1": ("主动失误多", "制胜球多、主动失误少", "战术", "B", 0.8, 0.5),
-    "P2": ("发接发三拍内丢分多", "发接发三拍内得分多", "战术", "B", 0.9, 25.0),
-}
+RULES = {k: tuple(v) for k, v in load_texts()["rules"].items()}
 # far-side numbers that are never shown: an absolute depth on the far half is off by more than its
 # sigma (every far player of the seven sessions checked stood "at the back" 45-75% of the time, the
 # same people 10-25% when on the near half), so only comparisons within the far pair are used there
@@ -353,7 +344,8 @@ def rule_m3(c: Context, p: dict) -> dict | None:
     return _check("M3", front, M3_FRONT_PCT, "%", fired=fired, good=good,
                   excess=(M3_FRONT_PCT - front) if fired else (front - M3_GOOD_FRONT_PCT),
                   numbers=numbers, gates={"error": error, "halves": halves} if (fired or good) else {},
-                  examples=ex, target={"front_pct_above": M3_FRONT_PCT + 5.0}, never_far=True)
+                  examples=ex, target={"front_pct_above": M3_FRONT_PCT + 5.0}, never_far=True,
+                  variant="singles" if mfront is None else "doubles")
 
 
 def rule_m4(c: Context, p: dict) -> dict | None:

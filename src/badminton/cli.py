@@ -1415,15 +1415,13 @@ def cmd_coach_report(a) -> int:
 
     path = Path(a.findings)
     doc = json.loads(path.read_text())
-    out = cr.build_reports(doc)
+    out = cr.build_document(doc)
     md = []
     for rep in out["reports"]:
         times, values = cr.allowed_numbers(doc, rep["player_id"])
         bad = cr.check_numbers(rep["text"], times, values)
         if bad:  # the template must pass its own check: a bug, not a data problem
             raise SystemExit(f"{rep['name']} 的报告里有来源不明的数字：{bad}")
-        system, user = cr.build_prompt(rep)
-        rep["prompt"] = {"system": system, "user": user, "max_tokens": cr.MAX_TOKENS}
         md.append(f"## {rep['name']}\n\n{rep['text']}")
     out_dir = Path(a.out_dir) if a.out_dir else path.parent
     out_dir.mkdir(parents=True, exist_ok=True)

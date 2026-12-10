@@ -511,6 +511,7 @@ final class DeviceAnalysis {
         // hits, stroke types, points
         var strokeNote = ""
         var pointsDoc: JSON? = nil
+        var strokesDoc: JSON? = nil
         var techniqueDoc: JSON? = nil
         var techniqueStrokes: [Technique.Stroke] = []
         let perSide = result.playersPerSide
@@ -532,6 +533,7 @@ final class DeviceAnalysis {
             let strokes = Strokes.classify(prep, probs: probs, data: data, fps: fps)
             let doc = Strokes.json(strokes, fps: fps, video: filename, weights: ["bst_CG_AP_JnB_bone.pt"])
             files["\(stem).strokes.json"] = Data(doc.serialized(indent: 1).utf8)
+            strokesDoc = doc
             strokeNote = "\(strokes.count) 拍"
             progress(Progress(step: .points, fraction: 0.3, detail: "判断每个回合谁得分"))
             let tracking = PlayerTracker.track(data, calib: calib, playersPerSide: perSide)
@@ -563,6 +565,13 @@ final class DeviceAnalysis {
                                           technique: techniqueDoc.map { Technique.digest($0) })
         files["\(stem).review.summary.json"] = Data(summary.serialized(indent: 1).utf8)
         files["\(stem).review.request.json"] = Data(Review.requestJSON(summary).serialized(indent: 1).utf8)
+
+        // 教练报告 (`badminton findings` + `badminton coach-report`): what each player's short report may say,
+        // the template reports and the prompt that 复制提示词 copies
+        let findings = Findings.find(movement: result.movement, positioning: result.positioning.map(\.json), strokes: strokesDoc,
+                                     points: pointsDoc, technique: techniqueDoc, sigma: Findings.sigma(fromSummary: summary), source: stem)
+        files["\(stem).findings.json"] = Data(findings.serialized(indent: 1).utf8)
+        files["\(stem).coach.json"] = Data(CoachReport.document(findings).serialized(indent: 1).utf8)
 
         // pictures: cover (list), frame (the web's analysis-region editor), court, numbered players
         progress(Progress(step: .pictures, fraction: 0.2, detail: "封面和球员编号图"))

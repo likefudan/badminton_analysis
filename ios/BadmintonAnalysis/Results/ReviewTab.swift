@@ -94,9 +94,11 @@ struct ReviewTab: View {
         .task(id: video.result("review.request.json")?.size) { shared = await prompt() }
     }
 
-    /// System prompt and statistics summary as one text (review.request.json, with today's names and rally winners).
+    /// The coach report's prompt: every player's short report draft and how to reword it (CoachPrompt).
+    /// Recordings without movement results fall back to the old one (system prompt and statistics summary).
     func prompt() async -> String? {
         await jobs.refinishIfNeeded(video.id)
+        if let p = CoachPrompt.text({ jobs.resultURL(video.id, $0) }) { return p }
         guard let u = jobs.resultURL(video.id, "review.request.json"), let d = try? Data(contentsOf: u), let r = JSONValue.parse(d),
               let user = r["user"].string, !user.isEmpty else { return nil }
         return [r["system"].string ?? "", user].filter { !$0.isEmpty }.joined(separator: "\n\n")
