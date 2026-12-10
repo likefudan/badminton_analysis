@@ -2,8 +2,8 @@ import AVKit
 import PhotosUI
 import SwiftUI
 
-/// 「新分析」：从相册选录像（可以一次选几段，按顺序排队），选单打还是双打，开始。
-/// 选好后每段先拷进 App，显示预览、时长、分辨率、帧率，可以当场起名字；
+/// 「新分析」：从相册选录像（可以一次选几段，按顺序排队），开始。
+/// 选好后每段先拷进 App，显示预览、时长、分辨率、帧率，可以当场起名字、选单打还是双打（每段自己选）；
 /// 这台手机测过速或者已经分析过至少 2000 帧时，还显示大约要多久（Pace）。
 /// 录像在这台手机上分析，不上传。
 struct NightAnalyzeSheet: View {
@@ -13,7 +13,8 @@ struct NightAnalyzeSheet: View {
     @State private var picked: [PhotosPickerItem] = []
     @State private var clips: [Pending] = []
     @State private var playing: UUID?
-    @State private var mode = UserDefaults.standard.string(forKey: "uploadMode") ?? "doubles"
+    /// 新选的录像默认打法：上次用的。
+    private let mode = UserDefaults.standard.string(forKey: "uploadMode") ?? "doubles"
     @State private var error: String?
     @FocusState private var naming: UUID?
 
@@ -24,6 +25,7 @@ struct NightAnalyzeSheet: View {
         var url: URL?
         var filename = ""
         var title = ""
+        var mode: String
         var meta: [String: Double] = [:]
         var cover: UIImage?
         var error: String?
@@ -42,13 +44,6 @@ struct NightAnalyzeSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     if clips.isEmpty { picker } else { clipList }
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("打的是").font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.secondary)
-                        HStack(spacing: 12) {
-                            modeCard("doubles", "双打", "person.2.fill", "每边两个人")
-                            modeCard("singles", "单打", "person.fill", "每边一个人")
-                        }
-                    }
                     facts
                     if !models.isReady { modelCard }
                     if let error {
@@ -125,6 +120,7 @@ struct NightAnalyzeSheet: View {
                         }
                         .accessibilityLabel("给这段录像起名字")
                 }
+                modeSwitch(clip.mode)
                 facts(c)
             } else if let e = c.error {
                 Label(e, systemImage: "exclamationmark.triangle").font(.system(size: 13)).foregroundStyle(Night.red)
@@ -233,22 +229,25 @@ struct NightAnalyzeSheet: View {
         return m % 60 == 0 ? "\(m / 60) 小时" : "\(m / 60) 小时 \(m % 60) 分"
     }
 
-    private func modeCard(_ value: String, _ title: String, _ icon: String, _ sub: String) -> some View {
-        let on = mode == value
-        return Button { mode = value } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Image(systemName: icon).font(.system(size: 20)).foregroundStyle(on ? Night.tint : Night.secondary)
-                    Spacer()
-                    Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 20)).foregroundStyle(on ? Night.tint : Night.muted)
-                }
-                Text(title).font(.system(size: 20, weight: .bold)).foregroundStyle(Night.text)
-                Text(sub).font(.system(size: 13)).foregroundStyle(Night.secondary)
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Night.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(on ? Night.tint : Color.clear, lineWidth: 2) }
+    /// 这一段打的是双打还是单打。
+    private func modeSwitch(_ mode: Binding<String>) -> some View {
+        HStack(spacing: 4) {
+            modeOption(mode, "doubles", "双打", "person.2.fill")
+            modeOption(mode, "singles", "单打", "person.fill")
+        }
+        .padding(4)
+        .background(Night.surface2, in: Capsule())
+    }
+
+    private func modeOption(_ mode: Binding<String>, _ value: String, _ title: String, _ icon: String) -> some View {
+        let on = mode.wrappedValue == value
+        return Button { mode.wrappedValue = value } label: {
+            Label(title, systemImage: icon)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(on ? Night.onAccent : Night.secondary)
+                .frame(maxWidth: .infinity, minHeight: 38)
+                .background(on ? Night.accent : Color.clear, in: Capsule())
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -324,7 +323,7 @@ struct NightAnalyzeSheet: View {
         playing = nil
         let keys = items.enumerated().map { i, item in item.itemIdentifier ?? "h\(item.hashValue)" }
         var next: [Pending] = []
-        for k in keys { next.append(clips.first { $0.key == k } ?? Pending(key: k)) }
+        for k in keys { next.append(clips.first { $0.key == k } ?? Pending(key: k, mode: mode)) }
         for old in clips where !keys.contains(old.key) { discard(old) }
         clips = next
         for (item, k) in zip(items, keys) {
@@ -378,9 +377,9 @@ struct NightAnalyzeSheet: View {
     private func discardAll() { clips.forEach(discard) }
 
     private func begin() {
-        UserDefaults.standard.set(mode, forKey: "uploadMode")
-        let list = ready.map { PickedClip(url: $0.url!, filename: $0.filename, title: $0.title.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        guard !list.isEmpty else { return }
+        let list = ready.map { PickedClip(url: $0.url!, filename: $0.filename, title: $0.title.trimmingCharacters(in: .whitespacesAndNewlines), mode: $0.mode) }
+        guard let last = list.last?.mode else { return }
+        UserDefaults.standard.set(last, forKey: "uploadMode")   // 下次新选的录像默认这个
         clips = []   // 拷贝交给 DeviceJobs，关掉时不删
         dismiss()
         Task { await jobs.add(list, mode: mode) }
@@ -390,7 +389,8 @@ struct NightAnalyzeSheet: View {
     private func demoPick() async {
         guard let list = DemoData.arg("-demoPick"), clips.isEmpty else { return }
         let urls = list.split(separator: ",").map { URL(fileURLWithPath: String($0)) }
-        clips = urls.map { Pending(key: $0.path) }
+        clips = urls.map { Pending(key: $0.path, mode: mode) }
+        if DemoData.arg("-demoMixed") != nil, clips.count > 1 { clips[1].mode = "singles" }
         for u in urls { await fill(u.path, url: u, filename: u.lastPathComponent) }
         if let name = DemoData.arg("-demoName"), !clips.isEmpty { clips[0].title = name }
     }

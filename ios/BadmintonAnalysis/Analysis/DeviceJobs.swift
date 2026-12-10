@@ -178,7 +178,7 @@ final class DeviceJobs: ObservableObject {
         Notices.ask()
         let base = Date().timeIntervalSince1970
         for (k, clip) in clips.enumerated() {
-            items.append(await newJob(clip, filename: clip.filename, title: clip.title, mode: mode, order: base + Double(k) / 1000))
+            items.append(await newJob(clip, filename: clip.filename, title: clip.title, mode: clip.mode ?? mode, order: base + Double(k) / 1000))
             save()
         }
         pump()
