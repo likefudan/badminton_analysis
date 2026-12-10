@@ -38,6 +38,7 @@ struct NightResultView: View {
         .toolbar(.hidden, for: .navigationBar)
         // 顶栏藏起来以后状态栏归这一页管，内嵌的播放器会把它也藏掉，这里说明要留着
         .statusBarHidden(false)
+        .background(SwipeBackEnabler())
         .nightFloatingBar(edge: .bottom) { bottomBar }
     }
 
@@ -228,7 +229,7 @@ extension ResultModel {
     }
 }
 
-/// 回合条（补标回合页用）：一格一个回合，宽度按拍数，颜色是谁赢了（黄 = 近端，蓝 = 远端，灰 = 没判）。
+/// 回合条（补标回合页用）：一格一个回合，宽度按拍数，颜色是谁赢了（淡金 = 近端，雾蓝 = 远端，灰 = 没判）。
 /// 结果页顶部用的是按时间排、带竖线的 RallyTimeline。
 struct RallyStrip: View {
     let table: RallyTable

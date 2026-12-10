@@ -1,84 +1,46 @@
 import SwiftUI
 
-/// 「夜场」风格（用户 2026-12-09 选的方向 A）：深色底、视频放最上面、黄色只留给「你这一边」和主要按钮。
-/// 设计稿在 Design 画布「iOS App 界面重新设计」。
+/// App 的深色界面：中性的深色底、视频放最上面，彩色只在小面积上出现。
+/// 设计稿在 Design 画布「iOS App 界面重新设计」和「App 界面打磨：配色、悬浮栏、「我」页」。
 enum Night {
     static func hex(_ v: UInt32, _ a: Double = 1) -> Color {
         Color(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255, opacity: a)
     }
 
-    /// 一套颜色。底色和灰都不带色相；彩色只有三种用处：主按钮（accent）、小面积的强调（tint）、两边球员（near / far）。
-    struct Palette {
-        var bg: UInt32, surface: UInt32, surface2: UInt32, muted: UInt32
-        var text: UInt32, soft: UInt32, secondary: UInt32, dim: UInt32, faint: UInt32
-        var track: UInt32, band: UInt32, chip: UInt32, unjudged: UInt32, court: UInt32
-        var accent: UInt32, onAccent: UInt32, tint: UInt32
-        var near: UInt32, far: UInt32, red: UInt32, green: UInt32
-    }
-
-    static let palettes: [String: Palette] = [
-        // 改之前的颜色，留着对比
-        "old": Palette(bg: 0x0B100E, surface: 0x151C19, surface2: 0x1D2622, muted: 0x2F3B36,
-                       text: 0xF2F5F3, soft: 0xC9D3CE, secondary: 0x9BA8A1, dim: 0x7E8B85, faint: 0x5E6B65,
-                       track: 0x232D29, band: 0x3D4A44, chip: 0x2A3530, unjudged: 0x46534D, court: 0x10342A,
-                       accent: 0xFFD23F, onAccent: 0x1A1708, tint: 0xFFD23F,
-                       near: 0xFFD23F, far: 0x7CC4FF, red: 0xFF8A7A, green: 0x4CD6A0),
-        // A 黑白：主按钮米白，彩色只留给两边球员
-        "a": Palette(bg: 0x0A0A0B, surface: 0x151517, surface2: 0x1E1E21, muted: 0x303034,
-                     text: 0xF4F4F1, soft: 0xCFCFCB, secondary: 0x9D9DA2, dim: 0x84848A, faint: 0x5F5F65,
-                     track: 0x242427, band: 0x3F3F44, chip: 0x2B2B2F, unjudged: 0x48484D, court: 0x1B2A25,
-                     accent: 0xF1F0EA, onAccent: 0x0E0E0F, tint: 0xF1F0EA,
-                     near: 0xE2D38C, far: 0x8FA9C8, red: 0xE08E80, green: 0x86C7A8),
-        // B 奶黄：还是黄，淡一档，面积小一些
-        "b": Palette(bg: 0x0B0B0C, surface: 0x161617, surface2: 0x1F1F21, muted: 0x313134,
-                     text: 0xF4F3EE, soft: 0xD0CFC9, secondary: 0x9E9DA0, dim: 0x858488, faint: 0x605F63,
-                     track: 0x252527, band: 0x403F43, chip: 0x2C2C2E, unjudged: 0x49484C, court: 0x1F2A22,
-                     accent: 0xEBDD92, onAccent: 0x16140A, tint: 0xEBDD92,
-                     near: 0xEBDD92, far: 0x93AECB, red: 0xE08E80, green: 0x86C7A8),
-        // C 青柠：偏冷的底，淡青柠做强调
-        "c": Palette(bg: 0x0A0C0D, surface: 0x14171A, surface2: 0x1C2024, muted: 0x2E3338,
-                     text: 0xF2F4F3, soft: 0xCBD0CF, secondary: 0x99A0A3, dim: 0x80878B, faint: 0x5B6165,
-                     track: 0x22262A, band: 0x3C4247, chip: 0x292D32, unjudged: 0x454B50, court: 0x18292A,
-                     accent: 0xCDE58F, onAccent: 0x0F1408, tint: 0xCDE58F,
-                     near: 0xCDE58F, far: 0xA9A6DC, red: 0xE58F86, green: 0x7FCDB4),
-    ]
-
-    /// 现在用哪一套。启动参数 `-palette a|b|c|old` 可以换（对比截图用）。
-    static let p: Palette = palettes[UserDefaults.standard.string(forKey: "palette") ?? ""] ?? palettes["old"]!
-
-    static let bg = hex(p.bg)
-    static let surface = hex(p.surface)
-    static let surface2 = hex(p.surface2)
-    static let text = hex(p.text)
+    // 底色和灰都不带色相。彩色只有三种用处：主按钮（accent）、小面积的强调（tint）、两边球员（near / far），都压低了饱和度。
+    static let bg = hex(0x0A0A0B)
+    static let surface = hex(0x151517)
+    static let surface2 = hex(0x1E1E21)
+    static let text = hex(0xF4F4F1)
     /// 比正文暗一点的字（卡片上的说明、没选中的标签）。
-    static let soft = hex(p.soft)
-    static let secondary = hex(p.secondary)
-    static let dim = hex(p.dim)
+    static let soft = hex(0xCFCFCB)
+    static let secondary = hex(0x9D9DA2)
+    static let dim = hex(0x84848A)
     /// 箭头这类很弱的图标。
-    static let faint = hex(p.faint)
-    static let muted = hex(p.muted)
+    static let faint = hex(0x5F5F65)
+    static let muted = hex(0x303034)
     /// 进度条、圆环的底。
-    static let track = hex(p.track)
-    static let chip = hex(p.chip)
+    static let track = hex(0x242427)
+    static let chip = hex(0x2B2B2F)
     /// 图表里的参考范围（职业选手的区间）。
-    static let band = hex(p.band)
+    static let band = hex(0x3F3F44)
     /// 时间条上没判出胜负的回合。
-    static let unjudged = hex(p.unjudged)
+    static let unjudged = hex(0x48484D)
     /// 示意图里的球场。
-    static let court = hex(p.court)
-    /// 主按钮、选中的标签。
-    static let accent = hex(p.accent)
-    static let onAccent = hex(p.onAccent)
+    static let court = hex(0x1B2A25)
+    /// 主按钮、选中的标签：米白。
+    static let accent = hex(0xF1F0EA)
+    static let onAccent = hex(0x0E0E0F)
     /// 小面积的强调：文字按钮、圆环、选中的描边。
-    static let tint = hex(p.tint)
-    /// 近端一方（一般是你这边）。
-    static let near = hex(p.near)
-    /// 远端一方。
-    static let far = hex(p.far)
+    static let tint = hex(0xF1F0EA)
+    /// 近端一方（一般是你这边）：淡金。
+    static let near = hex(0xE2D38C)
+    /// 远端一方：雾蓝。
+    static let far = hex(0x8FA9C8)
     /// 压在 near / far 色块上的字。
-    static let onSide = hex(p.onAccent)
-    static let red = hex(p.red)
-    static let green = hex(p.green)
+    static let onSide = hex(0x0E0E0F)
+    static let red = hex(0xE08E80)
+    static let green = hex(0x86C7A8)
     static let line = Color.white.opacity(0.08)
     static let outline = Color.white.opacity(0.16)
 
@@ -104,7 +66,7 @@ extension View {
     func nightCard(padding: CGFloat = 16, radius: CGFloat = 24) -> some View { modifier(NightCard(padding: padding, radius: radius)) }
 }
 
-/// 主要按钮：黄色胶囊。
+/// 主要按钮：米白胶囊。
 struct NightPrimaryButtonStyle: ButtonStyle {
     var height: CGFloat = 56
     func makeBody(configuration: Configuration) -> some View {
@@ -313,14 +275,30 @@ struct NightGlassCircle<Label: View>: View {
     }
 }
 
-/// 导航栏藏起来以后，从屏幕左边缘往右划还能返回。
-extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
-    override open func viewDidLoad() {
-        super.viewDidLoad()
-        interactivePopGestureRecognizer?.delegate = self
+/// 导航栏藏起来以后，系统默认就不让从屏幕左边缘往右划返回了。把它垫在那一页后面，划回还能用。
+/// 只在不是最底下一页时放行（在最底下一页放行会把导航卡住）。
+struct SwipeBackEnabler: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> UIViewController { Probe() }
+    func updateUIViewController(_ vc: UIViewController, context: Context) {}
+
+    private final class Probe: UIViewController {
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            navigationController?.interactivePopGestureRecognizer?.delegate = Gate.shared
+            navigationController?.interactivePopGestureRecognizer?.isEnabled = true
+        }
     }
 
-    public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        viewControllers.count > 1
+    private final class Gate: NSObject, UIGestureRecognizerDelegate {
+        static let shared = Gate()
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            var r: UIResponder? = gestureRecognizer.view
+            while let x = r {
+                if let nav = x as? UINavigationController { return nav.viewControllers.count > 1 }
+                r = x.next
+            }
+            return false
+        }
     }
 }

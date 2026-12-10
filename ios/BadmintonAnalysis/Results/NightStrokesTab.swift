@@ -1,7 +1,7 @@
 import AVKit
 import SwiftUI
 
-/// 夜场风格的「击球」标签：先选人，再看打了什么球（条形图）、和职业选手比（你的数字落在职业范围的哪里）、
+/// 「击球」标签：先选人，再看打了什么球（条形图）、和职业选手比（你的数字落在职业范围的哪里）、
 /// 值得回看的几拍（截图 + 慢放）。数据还是 points.json 和 technique.json，算法没变，只是换了画法。
 struct NightStrokesTab: View {
     let video: Video

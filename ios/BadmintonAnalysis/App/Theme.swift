@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 几个老控件（卡片、小按钮）还在用的颜色，现在都指到夜场的配色（Night）上。
+/// 几个老控件（卡片、小按钮）还在用的颜色，都指到 Night 里的配色上。
 enum Theme {
     static var accent: Color { Night.tint }
     static var card: Color { Night.surface }

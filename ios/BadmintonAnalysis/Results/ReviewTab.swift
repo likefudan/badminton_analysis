@@ -11,7 +11,7 @@ struct ReviewTab: View {
     @EnvironmentObject var model: ResultModel
     @EnvironmentObject var app: AppState
     @EnvironmentObject var jobs: DeviceJobs
-    // 不是 private：夜场风格的排版在 NightReviewTab.swift 里，用同一份状态和同一套请求
+    // 不是 private：排版在 NightReviewTab.swift 里，用同一份状态和同一套请求
     @State var busy = false
     @State var error: String?
     @State var question = ""

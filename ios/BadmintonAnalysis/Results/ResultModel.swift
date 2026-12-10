@@ -20,7 +20,7 @@ final class ResultModel: ObservableObject {
     @Published var answers: String?
     @Published var ai: AIInfo?
     @Published var message: String?
-    /// 夜场风格：点时间跳到视频时加一，结果页滚回顶部的播放器。
+    /// 点时间跳到视频时加一，结果页滚回顶部的播放器。
     @Published var seekTick = 0
     private var loadedKey = ""
     private var reviewKey = ""

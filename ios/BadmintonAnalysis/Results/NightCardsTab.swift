@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 夜场风格的「跑位」标签：选一个人，看跑了多少、站在哪（直接画半场和热区，不再贴白底图片），
+/// 「跑位」标签：选一个人，看跑了多少、站在哪（直接画半场和热区，不再贴白底图片），
 /// 双打再看和搭档的配合（两个人的热区、最大的空当、站位和轮转）。数据是 movement.json 和 positioning.json。
 struct NightCardsTab: View {
     let video: Video
