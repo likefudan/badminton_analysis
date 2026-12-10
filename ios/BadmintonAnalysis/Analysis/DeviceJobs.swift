@@ -59,6 +59,13 @@ final class DeviceJobs: ObservableObject {
         var rallyWinners: [String: String]?     // rally's last frame -> near | far | none, set by hand
         var needsRefinish: Bool?    // names or rally winners changed since the results were made
         var resultsVersion: Int?    // goes up when the result files change (the views reload)
+        var busySeconds: Double?    // time the analysis actually ran (not paused): for Pace
+
+        /// Frames in the recording (length × frame rate).
+        var frames: Double? {
+            guard let d = meta["duration"], let f = meta["fps"], d > 0, f > 0 else { return nil }
+            return (d * f).rounded()
+        }
 
         var active: Bool { state == .queued || state == .running || state == .paused }
         var displayTitle: String { title.isEmpty ? filename : title }
@@ -85,6 +92,7 @@ final class DeviceJobs: ObservableObject {
     private var analysis: DeviceAnalysis?
     private var modelTask: Task<Void, Never>?   // downloading the models before the analysis
     private var runningId: String?
+    private var runStart: Date?               // busySeconds of the running job are counted up to here
     private var continued: AnyObject?         // BGContinuedProcessingTask (iOS 26+)
     private var laterBG: BGTask?
     private var appActive = true
@@ -123,6 +131,7 @@ final class DeviceJobs: ObservableObject {
         moveKeptLogsBack()
         items.forEach(restoreSetAside)
         save()
+        Pace.seedOnce(self)
     }
 
     /// Older versions kept the logs for 「重跑后处理」 in Application Support/kept/<website video id>/: back into the job folders.
@@ -169,7 +178,7 @@ final class DeviceJobs: ObservableObject {
         Notices.ask()
         let base = Date().timeIntervalSince1970
         for (k, clip) in clips.enumerated() {
-            items.append(await newJob(clip, filename: clip.filename, title: clip.title, mode: mode, order: base + Double(k) / 1000))
+            items.append(await newJob(clip, filename: clip.filename, title: clip.title, mode: clip.mode ?? mode, order: base + Double(k) / 1000))
             save()
         }
         pump()
@@ -206,6 +215,7 @@ final class DeviceJobs: ObservableObject {
 
     private func run(_ job: Job) {
         runningId = job.id
+        runStart = nil
         update(job.id) {
             $0.state = .running
             $0.error = nil
@@ -250,6 +260,7 @@ final class DeviceJobs: ObservableObject {
     }
 
     private func analyse(_ job: Job) {
+        runStart = Date()   // after the models are downloaded
         let a = analyser(job, video: job.source)
         analysis = a
         let id = job.id
@@ -268,7 +279,11 @@ final class DeviceJobs: ObservableObject {
     }
 
     private func progress(_ id: String, _ p: DeviceAnalysis.Progress) {
+        // counted as it goes, so a run the app was killed in the middle of is not lost
+        let now = Date(), busy = runningId == id ? runStart.map { now.timeIntervalSince($0) } : nil
+        if busy != nil { runStart = now }
         update(id, persist: Date().timeIntervalSince(lastSave) > 5) { j in
+            if let busy { j.busySeconds = (j.busySeconds ?? 0) + busy }
             if j.step != p.step {
                 j.steps[j.step.rawValue] = "done"
                 if let s = j.started { j.stepSeconds[j.step.rawValue] = Date().timeIntervalSince(s) - j.stepSeconds.values.reduce(0, +) }
@@ -298,8 +313,17 @@ final class DeviceJobs: ObservableObject {
         return a
     }
 
+    /// The run of `id` ended (done, paused, stopped, failed): its time goes into busySeconds.
+    private func addBusy(_ id: String) {
+        guard runningId == id, let t = runStart else { return }
+        runStart = nil
+        let s = Date().timeIntervalSince(t)
+        update(id, persist: false) { $0.busySeconds = ($0.busySeconds ?? 0) + s }
+    }
+
     private func analysed(_ id: String, files: Int) {
         analysis = nil
+        addBusy(id)
         runningId = nil
         UIApplication.shared.isIdleTimerDisabled = false
         guard let job = job(id) else { pump(); return }
@@ -322,6 +346,7 @@ final class DeviceJobs: ObservableObject {
             $0.needsRefinish = nil
             $0.resultsVersion = ($0.resultsVersion ?? 0) + 1
         }
+        if let j = self.job(id), let frames = j.frames, let busy = j.busySeconds { Pace.record(frames: frames, seconds: busy, height: j.meta["height"]) }
         trimLogs()
         Notices.post(title: "分析完成", body: "\(job.displayTitle) 的分析结果出来了")
         pump()
@@ -329,6 +354,7 @@ final class DeviceJobs: ObservableObject {
 
     private func stopped(_ id: String) {
         analysis = nil
+        addBusy(id)
         runningId = nil
         UIApplication.shared.isIdleTimerDisabled = false
         update(id) { if $0.state == .running { $0.state = .paused } }
@@ -341,6 +367,7 @@ final class DeviceJobs: ObservableObject {
     /// the next recording goes on meanwhile.
     private func courtNeeded(_ id: String, _ message: String) async {
         analysis = nil
+        addBusy(id)
         runningId = nil
         UIApplication.shared.isIdleTimerDisabled = false
         update(id) {
@@ -364,6 +391,7 @@ final class DeviceJobs: ObservableObject {
 
     private func failed(_ id: String, _ message: String) async {
         analysis = nil
+        addBusy(id)
         runningId = nil
         UIApplication.shared.isIdleTimerDisabled = false
         update(id) {

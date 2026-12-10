@@ -8,6 +8,7 @@ struct PickedClip {
     var url: URL
     var filename: String
     var title: String
+    var mode: String? = nil      // singles | doubles; nil: the one given to DeviceJobs.add
 }
 
 enum Clips {

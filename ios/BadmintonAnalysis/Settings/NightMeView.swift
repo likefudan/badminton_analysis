@@ -19,7 +19,7 @@ struct NightMeView: View {
     @ObservedObject private var models = ModelStore.shared
     @State private var path: [Page] = DemoData.arg("-demoMe").flatMap(Page.init(rawValue:)).map { [$0] } ?? []
 
-    enum Page: String, Hashable { case account, storage, models, filming, about, developer }
+    enum Page: String, Hashable { case account, storage, models, speed, filming, about, developer }
 
     /// 头像里的字：登录了用名字的第一个字。
     static func initial(_ me: Me?) -> String? {
@@ -51,6 +51,9 @@ struct NightMeView: View {
                             }
                             NavigationLink(value: Page.models) {
                                 NightRow(icon: "square.stack.3d.up", title: "分析模型") { trailing(modelsLine) }
+                            }
+                            NavigationLink(value: Page.speed) {
+                                NightRow(icon: "speedometer", title: "测速") { trailing(Pace.benchFps.map { String(format: "%.0f 帧/秒", $0) } ?? "没测过") }
                             }
                             NightRow(icon: "person.2", title: "默认打法") {
                                 Picker("默认打法", selection: $mode) {
@@ -94,6 +97,7 @@ struct NightMeView: View {
                     case .account: NightAccountPage()
                     case .storage: NightStoragePage()
                     case .models: NightModelsPage()
+                    case .speed: NightSpeedPage()
                     case .filming: filmingPage
                     case .about: second("关于") { about }
                     case .developer: NightDeveloperPage()
@@ -406,7 +410,7 @@ private struct NightDeveloperPage: View {
     @ViewBuilder
     private var developer: some View {
         NightGroup {
-            Button { showBench = true } label: { NightRow(icon: "speedometer", title: "测速", sub: "Core ML 模型、解码") }
+            Button { showBench = true } label: { NightRow(icon: "speedometer", title: "详细测速", sub: "逐个模型、解码") }
             NightRow(icon: "cpu", title: "试验：人体检测用 GPU", sub: "从下一段新分析起生效") {
                 Toggle("人体检测用 GPU", isOn: $detectorOnGPU).labelsHidden().tint(Night.green)
             }
