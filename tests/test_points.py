@@ -249,8 +249,24 @@ def test_rally_starts_and_ends_come_from_the_shuttle(camera, monkeypatch):
                _stroke(6.0, 2, "far"), _stroke(7.0, 1, "near")]
     scene = _Scene(camera, 400, [], monkeypatch)
     scene.xy[30] = (500.0, 300.0)
+    scene.xy[150:180] = np.linspace((500.0, 300.0), (900.0, 600.0), 30)
     rallies = scene.judge(strokes)
     assert [(r["hits"], r["dead_ball"], r["serve_seen"]) for r in rallies] == [(3, False, False), (2, False, False)]
     first, second = rallies
-    assert first["start_s"] == 1.0 and first["end_s"] >= 3.0  # no player tracks: every first hit is taken for the serve
+    assert first["start_s"] == 1.0 - P.START_LEAD_S and first["end_s"] >= 3.0
+    assert second["start_s"] == round(150 / FPS - P.START_LEAD_S, 3)  # the shuttle is seen from frame 150, the hit is at 180
     P.check_rallies([{"start_s": r["start_s"], "end_s": r["end_s"]} for r in rallies])
+
+
+def test_rally_start_goes_back_to_where_the_shuttle_is_first_seen():
+    xy = np.full((300, 2), np.nan)
+    xy[130:150] = 5.0
+    xy[156:200] = 5.0  # a short hole: the same flight
+    assert P.rally_start(190, 0, xy, FPS) == round(130 / FPS - P.START_LEAD_S, 3)
+    assert P.rally_start(190, 140, xy, FPS) == round(140 / FPS, 3)  # never before the run before ended
+    assert P.rally_start(190, 0, np.full((300, 2), np.nan), FPS) == round(190 / FPS - P.START_LEAD_S, 3)
+    xy[130:150] = np.nan
+    xy[120:140] = 5.0  # a hole longer than SEEN_HOLE_S: another flight
+    assert P.rally_start(190, 0, xy, FPS) == round(156 / FPS - P.START_LEAD_S, 3)
+    xy[:] = 5.0  # seen all along: at most START_BACK_S back
+    assert P.rally_start(190, 0, xy, FPS) == round((190 - 75) / FPS - P.START_LEAD_S, 3)

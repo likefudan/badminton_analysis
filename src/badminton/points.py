@@ -10,8 +10,8 @@ directly, so the hits are put into runs during which the shuttle stayed in play
 apart with the shuttle seen moving in between. A shuttle handed back or picked
 up between rallies is in a hand, not moving, so those hits fall off the front
 of the next rally. A run is a rally when it starts with a serve (the hitter
-stood still before it) or is long enough; it starts at the serve, or a little
-before the first hit when the serve was missed, and ends where the shuttle
+stood still before it) or is long enough; it starts a little before the shuttle
+is first seen on its way to the first hit found (rally_start), and ends where the shuttle
 stops moving after the last hit. The other runs are the shuttle being passed
 back (`dead_ball`). Without any shuttle track the old rule is used: a run of
 hits with no pause longer than hits.RALLY_GAP_S. The rule was set against the
@@ -86,7 +86,9 @@ MOVE_WIN_S = 0.3  # the shuttle's step per frame is averaged over this long
 MOVE_H_PER_S = 0.166  # "moving": faster than this many frame heights per second (3 px a frame at 1080p60)
 STILL_FROM_S, STILL_TO_S = 0.8, 0.05  # the hitter's speed is averaged from / to this long before the hit
 STILL_MPS = 0.4  # a first hit by a player slower than this is a serve
-SERVE_LEAD_S = 0.6  # first hit not a serve: the serve was missed, the rally began this long before
+SEEN_HOLE_S = 0.3  # going back from a rally's first hit, the shuttle may be unseen for this long and still be the same flight
+START_BACK_S = 2.5  # ... and the start is looked for at most this far before the first hit
+START_LEAD_S = 0.4  # the serve was hit this long before the shuttle is first seen (the track finds it late)
 MIN_PLAY_HITS = 3  # a run without a serve needs this many hits to be a rally (with a serve: 2)
 DEAD_AFTER_S = 0.3  # the shuttle is followed from this long after the last hit ...
 DEAD_MAX_S = 2.5  # ... to at most this long after it; the rally ends where it stops moving
@@ -188,6 +190,25 @@ def rally_end(last_frame: int, next_frame: int | None, moving: np.ndarray, fps: 
     if next_frame is not None:
         end = min(end, next_frame / fps - END_GUARD_S)
     return round(max(end, last_frame / fps), 3)
+
+
+def rally_start(first_frame: int, floor_frame: int, xy: np.ndarray, fps: float) -> float:
+    """When the rally whose first hit found is at first_frame began (seconds). The first hit found
+    is often not the serve: the track picks the shuttle up some way into the serve's flight, or
+    only after it crossed the net, and then the return is the first hit. So the start is where
+    the shuttle is first seen in the stretch leading up to that hit (holes up to SEEN_HOLE_S, at
+    most START_BACK_S back, not before floor_frame), less START_LEAD_S."""
+    first, miss, f = first_frame, 0, first_frame
+    lo = max(floor_frame, first_frame - int(round(START_BACK_S * fps)), 0)
+    while f > lo:
+        f -= 1
+        if f < len(xy) and math.isfinite(xy[f, 0]):
+            first, miss = f, 0
+        else:
+            miss += 1
+            if miss > SEEN_HOLE_S * fps:
+                break
+    return round(max(first / fps - START_LEAD_S, floor_frame / fps, 0.0), 3)
 
 
 def program_rallies(doc: dict | None) -> list[dict]:
@@ -349,8 +370,7 @@ def judge_rallies(strokes: list[dict], shuttle_xy: np.ndarray, calib: CourtCalib
         run = runs[i]
         start, end = g[0]["time_s"], last["time_s"]
         if run["rally"]:
-            if not run["serve"]:
-                start = round(max(0.0, start - SERVE_LEAD_S), 3)
+            start = rally_start(g[0]["frame"], int(out[-1]["end_s"] * fps) if out else 0, shuttle_xy, fps)
             end = rally_end(last["frame"], nxt[0]["frame"] if nxt else None, moving, fps)
         if out:
             start = max(start, out[-1]["end_s"])
@@ -501,7 +521,7 @@ def points_json(strokes: list[dict], rallies: list[dict], fps: float, video: str
             "confidence：manual = 人在结果页上点的；high = 看到了捡球；low = 没看到捡球，只按最后一拍之后球轨迹的终点猜（不可靠，不计入得分和失误）；都没有就不判。program 是程序自己的判断。",
             "最后一拍漏掉时，得分的一边通常还对，但制胜球或失误会记到错的人头上。",
             "主动失误 = 丢分的最后一拍，而且它接的那一拍不是杀球/推扑，来球间隔也不短于 forced_s 秒；否则算受迫失误。",
-            "回合从发球算到球停下：两拍之间球一直在动才算连着，发球前的递球、捡球不算进去。start_s 是发球那一拍（serve_seen 为假时发球没认到，是往前估的），end_s 是最后一拍之后球停下的时刻。dead_ball 的不是回合，是回合之间把球打回给对方，这些拍不计入统计。",
+            "回合从发球算到球停下：两拍之间球一直在动才算连着，发球前的递球、捡球不算进去。start_s 是第一拍之前球最早被看到的时刻再往前 0.4 秒（发球那一拍常常认不到或认晚），end_s 是最后一拍之后球停下的时刻。dead_ball 的不是回合，是回合之间把球打回给对方，这些拍不计入统计。",
             "hits_unsure 是类型没把握的击球：不计入 strokes，按最可能的大类计入 strokes_guess（是猜的）。winners_by_type / errors_by_type 里带 ? 的大类也是猜的。",
             "每个回合的第一拍按规则算发球（击球人离网不超过 5.3 米时；长短看接发球的人站在哪），其余拍不会被认成发球。"
         ],
