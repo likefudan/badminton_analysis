@@ -44,8 +44,6 @@ final class PerfMonitor: ObservableObject {
         var thermal = ProcessInfo.ThermalState.nominal
         var cpuCores: Double?             // cores' worth of CPU this app used in the last second
         var cpuWatts: Double?             // the CPU energy this app used in the last second (the kernel's estimate)
-        var gpuShare: Double?             // 0...1: GPU time of this app per second of wall time
-        var gpuSeen = false               // the GPU counter has moved at all in this run
         var memoryMB: Double?
         var availableMB: Double?
         var lowPower = false
@@ -61,8 +59,7 @@ final class PerfMonitor: ObservableObject {
     private var baseFrom: PerfSnapshot?
     private var base: (fps: Double, ms: [Double])?
     private var lastCPU: (t: Double, used: Double)?
-    private var lastPower: (t: Double, gpuNs: UInt64, energyNj: UInt64)?
-    private var firstGpuNs: UInt64?
+    private var lastPower: (t: Double, energyNj: UInt64)?
     private var lastSnapT: Double?, lastSystemT = 0.0
     private var demo = false
 
@@ -111,7 +108,7 @@ final class PerfMonitor: ObservableObject {
     }
 
     private func reset(_ jobId: String) {
-        snaps = []; first = nil; baseFrom = nil; base = nil; firstGpuNs = nil
+        snaps = []; first = nil; baseFrom = nil; base = nil
         state = State(jobId: jobId)
     }
 
@@ -137,14 +134,11 @@ final class PerfMonitor: ObservableObject {
         let used = Self.cpuSeconds()
         if let l = lastCPU, t - l.t > 0.2, t - l.t < 30 { st.cpuCores = max(0, used - l.used) / (t - l.t) }
         lastCPU = (t, used)
-        if let p = Self.power() {
-            if let l = lastPower, t - l.t > 0.2, t - l.t < 30, p.gpuNs >= l.gpuNs, p.energyNj >= l.energyNj {
-                st.gpuShare = Double(p.gpuNs - l.gpuNs) / 1e9 / (t - l.t)
-                st.cpuWatts = p.energyNj > 0 ? Double(p.energyNj - l.energyNj) / 1e9 / (t - l.t) : nil
+        if let nj = Self.cpuEnergy() {
+            if let l = lastPower, t - l.t > 0.2, t - l.t < 30, nj >= l.energyNj, nj > 0 {
+                st.cpuWatts = Double(nj - l.energyNj) / 1e9 / (t - l.t)
             }
-            if firstGpuNs == nil { firstGpuNs = p.gpuNs }
-            st.gpuSeen = p.gpuNs > (firstGpuNs ?? 0)
-            lastPower = (t, p.gpuNs, p.energyNj)
+            lastPower = (t, nj)
         }
         st.memoryMB = Self.footprint().map { Double($0) / 1_048_576 }
         let free = os_proc_available_memory()
@@ -163,10 +157,12 @@ final class PerfMonitor: ObservableObject {
             + Double(u.ru_stime.tv_sec) + Double(u.ru_stime.tv_usec) / 1e6
     }
 
-    /// What the kernel has charged this app so far: GPU time (nanoseconds) and CPU energy (nanojoules).
-    /// task_info(TASK_POWER_INFO_V2) of the public SDK header mach/task_info.h; only this process, not
-    /// the whole phone. The Neural Engine is not in it.
-    private static func power() -> (gpuNs: UInt64, energyNj: UInt64)? {
+    /// The CPU energy the kernel has charged this app so far, in nanojoules: task_info(TASK_POWER_INFO_V2)
+    /// of the public SDK header mach/task_info.h. The same call has a GPU time counter
+    /// (gpu_energy.task_gpu_utilisation), but on an iPhone 16 Pro Max it stayed 0 while the detector
+    /// ran on the GPU (2026-12-10), so the panel does not show it.
+    private static func cpuEnergy() -> UInt64? {
+        #if arch(arm64)
         var info = task_power_info_v2_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<task_power_info_v2_data_t>.size / MemoryLayout<natural_t>.size)
         let kr = withUnsafeMutablePointer(to: &info) {
@@ -174,11 +170,9 @@ final class PerfMonitor: ObservableObject {
                 task_info(mach_task_self_, task_flavor_t(TASK_POWER_INFO_V2), $0, &count)
             }
         }
-        guard kr == KERN_SUCCESS else { return nil }
-        #if arch(arm64)
-        return (info.gpu_energy.task_gpu_utilisation, info.task_energy)
+        return kr == KERN_SUCCESS ? info.task_energy : nil
         #else
-        return (info.gpu_energy.task_gpu_utilisation, 0)
+        return nil
         #endif
     }
 
@@ -213,7 +207,7 @@ final class PerfMonitor: ObservableObject {
                      Stage(name: "人体检测", chip: "GPU", ms: 21.5, base: 19.7),
                      Stage(name: "骨架", chip: "神经引擎", ms: 12.1, base: 8.8),
                      Stage(name: "解码和缩图", chip: "硬解 + CPU", ms: 6.3, base: 6.2)]
-        st.thermal = .serious; st.cpuCores = 3.4; st.cpuWatts = 2.6; st.gpuShare = 0.04; st.gpuSeen = true; st.memoryMB = 1229; st.availableMB = 2150
+        st.thermal = .serious; st.cpuCores = 3.4; st.cpuWatts = 2.6; st.memoryMB = 1229; st.availableMB = 2150
         st.battery = 0.82; st.charging = true
         state = st
     }
