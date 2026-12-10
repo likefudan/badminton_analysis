@@ -255,7 +255,7 @@ struct NightAnalyzeSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             if Pace.analysedFrames < Pace.minFrames && Pace.benchFps == nil {
                 fact("clock", "10 分钟的 4K60 录像大约要 30 分钟",
-                     "手机会发热，这是正常的。在这台手机上分析满 2000 帧以后，选好录像就能看到每段大约要多久。")
+                     "手机会发热，这是正常的。在「我 › 测速」里测一次（大约两分钟），或者在这台手机上分析满 2000 帧以后，选好录像就能看到每段大约要多久。")
             } else {
                 fact("clock", "预计时间按这台手机以前的速度估", "手机发热会变慢，实际可能更久一些。")
             }
