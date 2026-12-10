@@ -67,6 +67,15 @@ final class TrackNetModel {
         return out
     }
 
+    /// For `GPUShrink`: the bytes `picture` stores for each byte value 0...255 (its first plane's first
+    /// 256 numbers, from a picture whose red values are 0...255).
+    var valueBytes: [UInt8] {
+        var data = [UInt8](repeating: 0, count: Self.pictureSize)
+        for v in 0..<256 { data[3 * v] = UInt8(v) }
+        let pic = picture(RGBImage(width: ShuttleNet.width, height: ShuttleNet.height, data: data))
+        return Array(pic.prefix(256 * (inputIsHalf ? 2 : 4)))
+    }
+
     /// Runs up to `batch` windows; each window = 9 pictures (`picture`: background first, then 8 frames).
     /// Returns per window its 8 heatmaps. A short call is padded with its last window, as the Mac does.
     func run(_ windowsIn: [[[UInt8]]]) throws -> [[[Float]]] {

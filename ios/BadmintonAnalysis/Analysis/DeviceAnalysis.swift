@@ -326,6 +326,9 @@ final class DeviceAnalysis {
         let tracknet = try TrackNetModel()
         let bgData = try Data(contentsOf: backgroundURL)
         let bgPicture = tracknet.picture(RGBImage(width: ShuttleNet.width, height: ShuttleNet.height, data: [UInt8](bgData)))
+        // the picture for TrackNet made on the GPU (same bytes as the CPU path; checked on the first frame)
+        var gpuShrink = GPUShrink(valueBytes: tracknet.valueBytes)
+        var gpuChecked = false
         let reader = try await FrameReader(url: video, startS: startS)
         defer { reader.cancel() }
         let roi = people.roi, filter = people.boxFilter()
@@ -422,9 +425,18 @@ final class DeviceAnalysis {
                 shuttleLine.add { [sb] in
                     _ = sb  // keep the decoded frame until this line has read it
                     let t = now()
-                    let pic = withPixels(pb) { img in tracknet.picture(RGBImage.modelInput(img)) }
+                    var pic = gpuShrink?.picture(pb)
+                    if pic == nil || !gpuChecked {
+                        let cpu = withPixels(pb) { img in tracknet.picture(RGBImage.modelInput(img)) }
+                        if let p = pic, !gpuChecked {
+                            gpuChecked = true
+                            if p != cpu { gpuShrink = nil }  // never expected: then the CPU does every frame
+                        }
+                        pic = cpu
+                    }
                     clock.add(\.shrink, now() - t)
-                    window.append(pic)
+                    clock.set(shrinkOnGPU: gpuShrink != nil)
+                    window.append(pic!)
                     if window.count > ShuttleNet.seqLen { window.removeFirst() }
                     seen += 1
                     if window.count == ShuttleNet.seqLen {
@@ -868,6 +880,7 @@ final class FrameLine: @unchecked Sendable {
 /// Where the frame pass spends its time (milliseconds, all frames of this run), for device_timing.txt.
 final class FrameClock: @unchecked Sendable {
     var decode = 0.0, shrink = 0.0, tracknet = 0.0, merge = 0.0, appearance = 0.0
+    var shrinkOnGPU = false
     private let lock = NSLock()
 
     func add(_ k: ReferenceWritableKeyPath<FrameClock, Double>, _ ms: Double) {
@@ -889,6 +902,10 @@ final class FrameClock: @unchecked Sendable {
                             appearance: appearance, peopleFrames: people.frames, detectorOnGPU: detectorOnGPU)
     }
 
+    func set(shrinkOnGPU on: Bool) {
+        lock.lock(); shrinkOnGPU = on; lock.unlock()
+    }
+
     func summary(frames: Int, seconds: Double, models: PersonModels, detectorUnits: MLComputeUnits) -> String {
         lock.lock(); defer { lock.unlock() }
         let n = Double(max(frames, 1)), p = Double(max(models.frames, 1))
@@ -897,12 +914,12 @@ final class FrameClock: @unchecked Sendable {
         return String(format: """
             本次逐帧 %d 帧，%.1f 帧/秒（三条线同时跑，最慢的一条决定速度）\n\
             解码线：每帧 %.1f ms\n\
-            找球线：每帧 %.1f ms = 缩图 %.1f + TrackNet %.1f + 合并找峰 %.1f\n\
+            找球线：每帧 %.1f ms = 缩图 %.1f（%@）+ TrackNet %.1f + 合并找峰 %.1f\n\
             找人线：每帧 %.1f ms（每 2 帧一次，每次 %.1f ms = 前处理 %.1f + 检测 %.1f（%@）+ 骨架 %.1f（平均 %.1f 人）+ 颜色和缩略图 %.1f）
             """,
             frames, Double(frames) / max(seconds, 0.001),
             decode / n,
-            shuttle, shrink / n, tracknet / n, merge / n,
+            shuttle, shrink / n, shrinkOnGPU ? "GPU" : "CPU", tracknet / n, merge / n,
             peopleEach * p / n, peopleEach, models.prepMs / p, models.detMs / p, detectorUnits == .cpuAndGPU ? "GPU" : "神经引擎",
             models.poseMs / p, Double(models.persons) / p, appearance / p)
     }
