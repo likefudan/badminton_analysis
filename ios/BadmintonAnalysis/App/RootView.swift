@@ -8,10 +8,8 @@ struct RootView: View {
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
-        TabView {
-            VideoListView()
-                .tabItem { Label("录像", systemImage: "video") }
-            SettingsView().tabItem { Label("设置", systemImage: "gearshape") }
+        Group {
+            if Theme.isNight { NightHomeView() } else { tabs }
         }
         .task { await app.start(); jobs.pump() }
         .onChange(of: phase) { _, p in
@@ -21,6 +19,17 @@ struct RootView: View {
             } else if p == .background {
                 jobs.appWentToBackground()
             }
+        }
+    }
+}
+
+extension RootView {
+    /// 旧的两种界面风格（球场绿、苹果原生）用底部标签栏；夜场从右上角头像进「我」。
+    private var tabs: some View {
+        TabView {
+            VideoListView()
+                .tabItem { Label("录像", systemImage: "video") }
+            SettingsView().tabItem { Label("设置", systemImage: "gearshape") }
         }
     }
 }

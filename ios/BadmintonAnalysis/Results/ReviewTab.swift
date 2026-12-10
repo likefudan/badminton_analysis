@@ -11,14 +11,23 @@ struct ReviewTab: View {
     @EnvironmentObject var model: ResultModel
     @EnvironmentObject var app: AppState
     @EnvironmentObject var jobs: DeviceJobs
-    @State private var busy = false
-    @State private var error: String?
-    @State private var question = ""
-    @State private var showLogin = false
-    @State private var copied: String?
-    @State private var shared: String?
+    // 不是 private：夜场风格的排版在 NightReviewTab.swift 里，用同一份状态和同一套请求
+    @State var busy = false
+    @State var error: String?
+    @State var question = ""
+    @State var showLogin = false
+    @State var copied: String?
+    @State var shared: String?
 
     var body: some View {
+        Group {
+            if Theme.isNight { night } else { classic }
+        }
+        .sheet(isPresented: $showLogin) { LoginSheet() }
+        .task(id: app.isSignedIn) { if app.isSignedIn { await model.loadQuota() } else { model.ai = nil } }
+    }
+
+    private var classic: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let r = model.report, !r.isEmpty {
                 Label("AI 报告只根据程序算出的统计数字写，不看视频", systemImage: "sparkles")
@@ -50,11 +59,9 @@ struct ReviewTab: View {
             }
         }
         .card()
-        .sheet(isPresented: $showLogin) { LoginSheet() }
-        .task(id: app.isSignedIn) { if app.isSignedIn { await model.loadQuota() } else { model.ai = nil } }
     }
 
-    private var canMake: Bool { video.has("review.request.json") }
+    var canMake: Bool { video.has("review.request.json") }
 
     private var signInNote: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -88,7 +95,7 @@ struct ReviewTab: View {
     }
 
     /// System prompt and statistics summary as one text (review.request.json, with today's names and rally winners).
-    private func prompt() async -> String? {
+    func prompt() async -> String? {
         await jobs.refinishIfNeeded(video.id)
         guard let u = jobs.resultURL(video.id, "review.request.json"), let d = try? Data(contentsOf: u), let r = JSONValue.parse(d),
               let user = r["user"].string, !user.isEmpty else { return nil }
@@ -130,7 +137,7 @@ struct ReviewTab: View {
         var quota: AIInfo.Quota?
     }
 
-    private func run(question: String?) async {
+    func run(question: String?) async {
         busy = true
         error = nil
         defer { busy = false }

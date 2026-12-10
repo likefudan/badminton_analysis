@@ -94,6 +94,7 @@ final class DeviceJobs: ObservableObject {
     static let keepLogBytes: Int64 = 3_000_000_000
 
     private var root: URL {
+        if let demo = DemoData.dir { return demo.appendingPathComponent("jobs", isDirectory: true) }   // 界面开发用的示例数据
         let u = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("device-analysis", isDirectory: true)
         try? fm.createDirectory(at: u, withIntermediateDirectories: true)
         return u
@@ -104,6 +105,7 @@ final class DeviceJobs: ObservableObject {
 
     init() {
         if let d = try? Data(contentsOf: stateFile), let list = try? JSONDecoder().decode([Job].self, from: d) { items = list }
+        if DemoData.dir != nil { return }
         for i in items.indices {
             if items[i].state == .running {  // the app was closed in the middle
                 items[i].state = .paused
@@ -194,7 +196,7 @@ final class DeviceJobs: ObservableObject {
 
     /// Starts the next job when nothing runs. Jobs run one at a time, in the order they were added.
     func pump() {
-        guard runningId == nil else { return }
+        guard runningId == nil, DemoData.dir == nil else { return }
         guard let job = items.sorted(by: { $0.order < $1.order }).first(where: { ($0.state == .queued || $0.state == .paused) && $0.needsCourt != true }) else {
             finishBackground(success: true)
             return
@@ -630,6 +632,7 @@ final class DeviceJobs: ObservableObject {
     private var lastSave = Date.distantPast
     private func save() {
         lastSave = Date()
+        if DemoData.dir != nil { return }
         if let d = try? JSONEncoder().encode(items) { try? d.write(to: stateFile, options: .atomic) }
     }
 }

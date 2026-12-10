@@ -20,7 +20,7 @@ final class APIClient: @unchecked Sendable {
         get { lock.withLock { _token } }
         set { lock.withLock { _token = newValue } }
     }
-    private var _token: String? = Keychain.read("appToken")
+    private var _token: String? = DemoData.dir != nil ? (DemoData.arg("-demoLogin") != nil ? "demo" : nil) : Keychain.read("appToken")
     private let lock = NSLock()
 
     /// Called on the main actor when the server says the token is no longer valid.
@@ -31,6 +31,9 @@ final class APIClient: @unchecked Sendable {
         c.timeoutIntervalForRequest = 60
         c.waitsForConnectivity = false
         c.requestCachePolicy = .reloadIgnoringLocalCacheData
+        #if DEBUG
+        if DemoData.dir != nil { c.protocolClasses = [DemoProtocol.self] }
+        #endif
         return URLSession(configuration: c)
     }()
 
