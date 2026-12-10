@@ -300,6 +300,7 @@ final class DeviceJobs: ObservableObject {
             if let e = p.etaSeconds { j.etaSeconds = e }
             j.note = nil
         }
+        PerfMonitor.shared.record(id, p.perf)
         updateContinued()
     }
 

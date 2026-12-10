@@ -8,8 +8,9 @@ public enum Points {
     public static let trackOutM = 1.5, netZoneM = 0.6
     public static let deadBallHits = 2
     public static let linkS = 0.9, flyGapS = 3.0, flyShare = 0.5, moveWinS = 0.3, moveHPerS = 0.166
-    public static let stillFromS = 0.8, stillToS = 0.05, stillMPS = 0.4, serveLeadS = 0.6, minPlayHits = 3
+    public static let stillFromS = 0.8, stillToS = 0.05, stillMPS = 0.4, minPlayHits = 3
     public static let deadAfterS = 0.3, deadMaxS = 2.5, endGuardS = 0.05
+    public static let seenHoleS = 0.3, startBackS = 2.5, startLeadS = 0.4
     public static let forcedS = 0.55
     public static let attackGroups = ["杀球", "推扑"]
     static let other = ["near": "far", "far": "near"]
@@ -103,6 +104,20 @@ public enum Points {
             i = j + 1
         }
         return out
+    }
+
+    /// rally_start: where the shuttle is first seen on its way to the first hit found, less startLeadS.
+    static func rallyStart(_ firstFrame: Int, _ floorFrame: Int, _ xy: [Point], fps: Double) -> Double {
+        var first = firstFrame, miss = 0, f = firstFrame
+        let lo = max(floorFrame, firstFrame - pyRound(startBackS * fps), 0)
+        while f > lo {
+            f -= 1
+            if f < xy.count && xy[f].x.isFinite { first = f; miss = 0 } else {
+                miss += 1
+                if Double(miss) > seenHoleS * fps { break }
+            }
+        }
+        return PyMath.round(max(Double(first) / fps - startLeadS, Double(floorFrame) / fps, 0.0), 3)
     }
 
     /// rally_end: where the shuttle stops moving after the last hit.
@@ -255,7 +270,7 @@ public enum Points {
             let run = runs[i]
             var start = g[0].timeS, end = last.timeS
             if run.rally == true {
-                if !run.serve { start = PyMath.round(max(0.0, start - serveLeadS), 3) }
+                start = rallyStart(g[0].frame, out.last.map { Int($0.endS * fps) } ?? 0, xy, fps: fps)
                 end = rallyEnd(last.frame, nxt?[0].frame, moving: moving, fps: fps)
             }
             if let before = out.last { start = max(start, before.endS) }
@@ -395,7 +410,7 @@ public enum Points {
         "confidence：manual = 人在结果页上点的；high = 看到了捡球；low = 没看到捡球，只按最后一拍之后球轨迹的终点猜（不可靠，不计入得分和失误）；都没有就不判。program 是程序自己的判断。",
         "最后一拍漏掉时，得分的一边通常还对，但制胜球或失误会记到错的人头上。",
         "主动失误 = 丢分的最后一拍，而且它接的那一拍不是杀球/推扑，来球间隔也不短于 forced_s 秒；否则算受迫失误。",
-        "回合从发球算到球停下：两拍之间球一直在动才算连着，发球前的递球、捡球不算进去。start_s 是发球那一拍（serve_seen 为假时发球没认到，是往前估的），end_s 是最后一拍之后球停下的时刻。dead_ball 的不是回合，是回合之间把球打回给对方，这些拍不计入统计。",
+        "回合从发球算到球停下：两拍之间球一直在动才算连着，发球前的递球、捡球不算进去。start_s 是第一拍之前球最早被看到的时刻再往前 0.4 秒（发球那一拍常常认不到或认晚），end_s 是最后一拍之后球停下的时刻。dead_ball 的不是回合，是回合之间把球打回给对方，这些拍不计入统计。",
         "hits_unsure 是类型没把握的击球：不计入 strokes，按最可能的大类计入 strokes_guess（是猜的）。winners_by_type / errors_by_type 里带 ? 的大类也是猜的。",
         "每个回合的第一拍按规则算发球（击球人离网不超过 5.3 米时；长短看接发球的人站在哪），其余拍不会被认成发球。",
     ]

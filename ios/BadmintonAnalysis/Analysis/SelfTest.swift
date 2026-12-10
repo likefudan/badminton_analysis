@@ -20,6 +20,15 @@ import Foundation
 /// `-selfTestJob /path/clip.mov [-selfTestSingles]` instead adds the file as a recording the way 「分析录像」
 /// does (a copy; DeviceJobs analyses it and it shows up in the list), to check the app's own flow without the photo picker.
 enum SelfTest {
+    /// `-selfTestOpen` (Debug builds): the app opens on the page of the recording that is being analysed,
+    /// to look at the progress page in the Simulator without tapping.
+    @MainActor static var openActive: [String] {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-selfTestOpen"), let j = DeviceJobs.shared.items.first(where: \.active) { return [j.id] }
+        #endif
+        return []
+    }
+
     static func startIfAsked() {
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "-selfTestJob"), i + 1 < args.count {

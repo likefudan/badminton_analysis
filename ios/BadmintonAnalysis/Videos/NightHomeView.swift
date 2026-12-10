@@ -9,7 +9,7 @@ struct NightHomeView: View {
     @StateObject private var summary = MatchSummary()
     @State private var showNew = DemoData.arg("-demoSheet") == "new"
     @State private var showMe = DemoData.arg("-demoSheet") == "me"
-    @State private var path: [String] = DemoData.arg("-demoOpen").map { [$0] } ?? []
+    @State private var path: [String] = DemoData.arg("-demoOpen").map { [$0] } ?? SelfTest.openActive
 
     private var unfinished: [DeviceJobs.Job] { jobs.unfinished }
     private var featured: Video? { store.videos.first }
