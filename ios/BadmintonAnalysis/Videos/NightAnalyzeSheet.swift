@@ -217,9 +217,7 @@ struct NightAnalyzeSheet: View {
     private func resolution(_ c: Pending) -> String {
         guard let w = c.meta["width"], let h = c.meta["height"] else { return "—" }
         let short = min(w, h)
-        if short >= 2100 { return "4K" }
-        if short >= 1400 { return "\(Int(short))p" }
-        return "\(Int(short))p"
+        return short >= 2100 ? "4K" : "\(Int(short))p"
     }
 
     /// 约 25 分钟 / 约 1 小时 10 分
@@ -340,7 +338,11 @@ struct NightAnalyzeSheet: View {
     private func fill(_ key: String, url: URL, filename: String) async {
         let meta = await Clips.probe(url)
         let cover = await Self.cover(url, at: (meta["duration"] ?? 0) * 0.1)
-        guard let i = clips.firstIndex(where: { $0.key == key }) else { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()); return }
+        // 关掉了、去掉了，或者重选时已经有一次拷好了：这份拷贝不要
+        guard let i = clips.firstIndex(where: { $0.key == key }), clips[i].url == nil else {
+            if DemoData.dir == nil { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+            return
+        }
         clips[i].url = url
         clips[i].filename = filename
         clips[i].meta = meta
@@ -374,7 +376,10 @@ struct NightAnalyzeSheet: View {
         try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
     }
 
-    private func discardAll() { clips.forEach(discard) }
+    private func discardAll() {
+        clips.forEach(discard)
+        clips = []   // 还在拷的，拷完由 fill 删掉
+    }
 
     private func begin() {
         let list = ready.map { PickedClip(url: $0.url!, filename: $0.filename, title: $0.title.trimmingCharacters(in: .whitespacesAndNewlines), mode: $0.mode) }

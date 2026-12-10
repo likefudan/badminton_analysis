@@ -215,6 +215,7 @@ final class DeviceJobs: ObservableObject {
 
     private func run(_ job: Job) {
         runningId = job.id
+        runStart = nil
         update(job.id) {
             $0.state = .running
             $0.error = nil
