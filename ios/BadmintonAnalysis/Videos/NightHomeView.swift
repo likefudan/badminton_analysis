@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 夜场风格的首页：最新一场放最上面带比分，正在分析的排第二，其余是一行一段的列表，底部一个黄色按钮。
+/// 首页：最新一场放最上面带比分，正在分析的排第二，其余是一行一段的列表，底部一个悬浮的主按钮。
 /// 没有底部标签栏，「我」从右上角头像进。录像都在这台手机上（DeviceJobs），不用登录。
 struct NightHomeView: View {
     @EnvironmentObject var app: AppState
@@ -9,7 +9,7 @@ struct NightHomeView: View {
     @StateObject private var summary = MatchSummary()
     @State private var showNew = DemoData.arg("-demoSheet") == "new"
     @State private var showMe = DemoData.arg("-demoSheet") == "me"
-    @State private var path: [String] = DemoData.arg("-demoOpen").map { [$0] } ?? []
+    @State private var path: [String] = DemoData.arg("-demoOpen").map { [$0] } ?? SelfTest.openActive
 
     private var unfinished: [DeviceJobs.Job] { jobs.unfinished }
     private var featured: Video? { store.videos.first }
@@ -18,8 +18,7 @@ struct NightHomeView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            ZStack(alignment: .bottom) {
-                ScrollView {
+            ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         header
                         if isEmpty {
@@ -35,10 +34,11 @@ struct NightHomeView: View {
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, 4)
-                    .padding(.bottom, 130)
-                }
-                if !isEmpty { startButton }
+                    .padding(.bottom, 24)
             }
+            .overlay(alignment: .topTrailing) { meButton.padding(.trailing, 20).padding(.top, 2) }
+            .nightFloatingBar(edge: .bottom) { if !isEmpty { startButton } }
+            .nightStatusBarScrim()
             .background(Night.bg.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { NightRecordingView(id: $0) }
@@ -53,25 +53,20 @@ struct NightHomeView: View {
     }
 
     private var header: some View {
-        HStack {
-            Text("录像").font(.system(size: 34, weight: .bold)).foregroundStyle(Night.text)
-            Spacer()
-            Button { showMe = true } label: {
-                Group {
-                    if let c = NightMeView.initial(app.me) {
-                        Text(c).font(.system(size: 16, weight: .semibold))
-                    } else {
-                        Image(systemName: "person.fill").font(.system(size: 17))
-                    }
-                }
-                .foregroundStyle(Night.text)
-                .frame(width: 44, height: 44)
-                .background(Night.surface, in: Circle())
-                .overlay(Circle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+        Text("录像").font(.system(size: 34, weight: .bold)).foregroundStyle(Night.text)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+    }
+
+    /// 右上角的头像一直浮在那里，列表从它下面滚过去。
+    private var meButton: some View {
+        NightGlassCircle(size: 48, action: { showMe = true }) {
+            if let c = NightMeView.initial(app.me) {
+                Text(c).font(.system(size: 16, weight: .semibold))
+            } else {
+                Image(systemName: "person.fill").font(.system(size: 17))
             }
-            .accessibilityLabel("我：占用空间、账号、帮助")
         }
-        .frame(height: 44)
+        .accessibilityLabel("我：账号、存储空间、帮助")
     }
 
     @ViewBuilder
@@ -101,24 +96,21 @@ struct NightHomeView: View {
         }
     }
 
+    /// 底部悬浮的主按钮，后面不垫整条底色。
     private var startButton: some View {
-        VStack(spacing: 0) {
-            LinearGradient(colors: [Night.bg.opacity(0), Night.bg], startPoint: .top, endPoint: .bottom)
-                .frame(height: 56).allowsHitTesting(false)
-            Button { showNew = true } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "plus").font(.system(size: 17, weight: .bold))
-                    Text("分析新录像").font(.system(size: 17, weight: .bold))
-                }
-                .foregroundStyle(Night.onYellow)
-                .padding(.horizontal, 24)
-                .frame(height: 52)
-                .background(Night.yellow, in: Capsule())
+        Button { showNew = true } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "plus").font(.system(size: 17, weight: .bold))
+                Text("分析新录像").font(.system(size: 17, weight: .bold))
             }
-            .frame(maxWidth: .infinity)
-            .padding(.bottom, 12)
-            .background(Night.bg)
+            .foregroundStyle(Night.onAccent)
+            .padding(.horizontal, 26)
+            .frame(height: 54)
+            .background(Night.accent, in: Capsule())
+            .shadow(color: .black.opacity(0.45), radius: 16, y: 6)
         }
+        .buttonStyle(.plain)
+        .padding(.top, 8).padding(.bottom, 2)
     }
 }
 
@@ -162,7 +154,7 @@ struct NightFeaturedCard: View {
                 .overlay { LinearGradient(colors: [Night.bg.opacity(0), Night.bg.opacity(0.88)], startPoint: .center, endPoint: .bottom) }
                 .overlay(alignment: .topLeading) {
                     HStack(spacing: 6) {
-                        tag("最新", fg: Night.onYellow, bg: Night.yellow, weight: .bold)
+                        tag("最新", fg: Night.onAccent, bg: Night.accent, weight: .bold)
                         tag(video.isDoubles ? "双打" : "单打", fg: Night.text, bg: Night.bg.opacity(0.7), weight: .semibold)
                     }
                     .padding(14)
@@ -170,7 +162,7 @@ struct NightFeaturedCard: View {
                 .overlay(alignment: .bottomLeading) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(video.displayTitle).font(.system(size: 22, weight: .bold)).foregroundStyle(Night.text).lineLimit(1)
-                        Text(meta).font(.system(size: 13)).foregroundStyle(Night.hex(0xC9D3CE)).lineLimit(1)
+                        Text(meta).font(.system(size: 13)).foregroundStyle(Night.soft).lineLimit(1)
                     }
                     .padding(.horizontal, 16).padding(.bottom, 12)
                 }
@@ -179,7 +171,7 @@ struct NightFeaturedCard: View {
                     if info.judged > 0 {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 0) {
-                                Text("\(info.near)").foregroundStyle(Night.yellow)
+                                Text("\(info.near)").foregroundStyle(Night.near)
                                 Text(" : ").foregroundStyle(Night.dim)
                                 Text("\(info.far)").foregroundStyle(Night.text)
                             }
@@ -225,7 +217,7 @@ struct NightVideoRow: View {
                     .font(.system(size: 13)).foregroundStyle(Night.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
-            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.hex(0x5E6B65))
+            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.faint)
         }
         .frame(minHeight: 63)
         .contentShape(Rectangle())
@@ -263,7 +255,7 @@ struct NightJobRow: View {
                 if job.needsAttention {
                     Image(systemName: "exclamationmark.triangle").font(.system(size: 20)).foregroundStyle(Night.red)
                 } else {
-                    NightRing(progress: job.overall, color: job.state == .running ? Night.yellow : Night.dim)
+                    NightRing(progress: job.overall, color: job.state == .running ? Night.tint : Night.dim)
                 }
             }
             .frame(width: 56, height: 56)
@@ -272,7 +264,7 @@ struct NightJobRow: View {
                 Text(job.statusLine).font(.system(size: 13)).foregroundStyle(job.needsAttention ? Night.red : Night.secondary).lineLimit(2)
             }
             Spacer(minLength: 4)
-            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.hex(0x5E6B65))
+            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.faint)
         }
         .nightCard(padding: 12, radius: 20)
         .contentShape(RoundedRectangle(cornerRadius: 20))
@@ -337,7 +329,7 @@ struct NightFilmingTips: View {
 
     private func tip(_ n: Int, _ title: String, _ sub: String) -> some View {
         HStack(alignment: .top, spacing: 14) {
-            Text("\(n)").font(Night.num(15)).foregroundStyle(Night.yellow)
+            Text("\(n)").font(Night.num(15)).foregroundStyle(Night.tint)
                 .frame(width: 28, height: 28).background(Night.surface2, in: Circle())
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(Night.text)
@@ -355,7 +347,7 @@ struct PhoneBehindCourt: View {
             func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * sx, y: y * sy) }
             var court = Path()
             court.move(to: p(125, 34)); court.addLine(to: p(225, 34)); court.addLine(to: p(287, 158)); court.addLine(to: p(63, 158)); court.closeSubpath()
-            ctx.fill(court, with: .color(Night.hex(0x10342A)))
+            ctx.fill(court, with: .color(Night.court))
             var lines = court
             lines.move(to: p(175, 34)); lines.addLine(to: p(175, 158))
             lines.move(to: p(103, 78)); lines.addLine(to: p(247, 78))
@@ -366,10 +358,10 @@ struct PhoneBehindCourt: View {
             var view = Path()
             view.move(to: p(175, 186)); view.addLine(to: p(72, 150))
             view.move(to: p(175, 186)); view.addLine(to: p(278, 150))
-            ctx.stroke(view, with: .color(Night.yellow), style: StrokeStyle(lineWidth: 1.5, dash: [4, 5]))
+            ctx.stroke(view, with: .color(Night.tint), style: StrokeStyle(lineWidth: 1.5, dash: [4, 5]))
             let phone = CGRect(x: 159 * sx, y: 176 * sy, width: 32 * sx, height: 18 * sy)
-            ctx.fill(Path(roundedRect: phone, cornerRadius: 4), with: .color(Night.yellow))
-            ctx.fill(Path(ellipseIn: CGRect(x: 171 * sx, y: 181 * sy, width: 8 * sx, height: 8 * sx)), with: .color(Night.onYellow))
+            ctx.fill(Path(roundedRect: phone, cornerRadius: 4), with: .color(Night.tint))
+            ctx.fill(Path(ellipseIn: CGRect(x: 171 * sx, y: 181 * sy, width: 8 * sx, height: 8 * sx)), with: .color(Night.onSide))
         }
         .background(Night.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .accessibilityLabel("手机放在底线正后方的示意图")

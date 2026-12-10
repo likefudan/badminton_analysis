@@ -28,6 +28,7 @@ final class DeviceAnalysis {
         var detail: String
         var framesPerSecond: Double?
         var etaSeconds: Double?    // whole job, when it can be guessed
+        var perf: PerfSnapshot? = nil  // the frame pass's counters, for the performance panel
     }
 
     let dir: URL          // the job's folder
@@ -86,6 +87,31 @@ final class DeviceAnalysis {
             throw AnalysisError("这台手机上没有这段录像的逐帧结果")
         }
         return try await finish(calib: calib, courtJSON: courtJSON, state: nil, progress: progress)
+    }
+
+    /// spots.json for results made before the app wrote one: the tracking again from people.log (seconds, no
+    /// video and no models) with the strokes.json that is already in the results. Nothing else changes.
+    func addSpots() throws -> URL {
+        guard let courtJSON = try? Data(contentsOf: courtURL), let calib = try? CourtCalibration.load(json: courtJSON),
+              let m = FrameMeta.load(metaURL) else { throw AnalysisError("这台手机上没有这段录像的逐帧结果") }
+        let people = try newPeople(calib: calib, fps: m.fps, size: (m.width, m.height))
+        var pr = LogReader(url: peopleURL, length: cp.peopleBytes)
+        _ = PeopleLog.replay(&pr, into: people)
+        guard people.skeleton.count > 0 else { throw AnalysisError("录像里没有找到球员") }
+        var result = people.finish(names: names)
+        func doc(_ name: String) -> JSON? {
+            (try? Data(contentsOf: resultsDir.appendingPathComponent("\(stem).\(name)"))).flatMap { try? JSON.parse(String(decoding: $0, as: UTF8.self)) }
+        }
+        // the same in-play frames as the movement.json on the page: the points table's rallies when it was made over them
+        if doc("movement.json")?["rallies_from"]?.string == "points",
+           let src = try? RallyCut.source(movement: nil, points: doc("points.json")), src.fromHits {
+            result = PeopleAnalysis.rebase(result, rallies: src.rallies)
+        }
+        let strokes = doc("strokes.json")?["strokes"]?.array ?? []
+        let spots = Spots.json(tracking: result.tracking, smoothed: result.smoothed.map(\.0), inPlay: result.inPlay, strokes: strokes)
+        let u = resultsDir.appendingPathComponent("\(stem).spots.json")
+        try Data(spots.serialized(indent: nil).utf8).write(to: u, options: .atomic)
+        return u
     }
 
     func run(progress: @escaping (Progress) -> Void) async throws -> [URL] {
@@ -420,6 +446,7 @@ final class DeviceAnalysis {
                                 people.add(frameIndex: i, pose: pose, image: img)
                                 PeopleLog.write(peopleLog, frame: i, pose: pose, appearance: people.lastAppearance)
                                 clock.add(\.appearance, now() - a0)
+                                clock.note(models)
                             }
                             peopleDone = i + 1
                         }
@@ -443,7 +470,8 @@ final class DeviceAnalysis {
                     progress(Progress(step: .frames, fraction: Double(i + 1) / Double(max(estimate, 1)),
                                       detail: "第 \(i + 1)/\(estimate) 帧" + (rate.map { String(format: " · %.1f 帧/秒", $0) } ?? "")
                                           + (cp.runs > 1 ? "（接着上次）" : ""),
-                                      framesPerSecond: rate, etaSeconds: left.map { $0 + 60 }))
+                                      framesPerSecond: rate, etaSeconds: left.map { $0 + 60 },
+                                      perf: clock.snapshot(frames: framesThisRun, detectorOnGPU: models.detectorUnits == .cpuAndGPU)))
                 }
                 if ProcessInfo.processInfo.thermalState == .critical {  // too hot: let it cool rather than be throttled hard
                     try await Task.sleep(for: .seconds(5))
@@ -621,6 +649,10 @@ final class DeviceAnalysis {
                                      points: pointsDoc, technique: techniqueDoc, sigma: Findings.sigma(fromSummary: summary), source: stem)
         files["\(stem).findings.json"] = Data(findings.serialized(indent: 1).utf8)
         files["\(stem).coach.json"] = Data(CoachReport.document(findings).serialized(indent: 1).utf8)
+
+        // the layers of the 「跑位」 page's half court: stroke positions, ready positions, the 3 x 3 grid, the pair's formations
+        files["\(stem).spots.json"] = Data(Spots.json(tracking: result.tracking, smoothed: result.smoothed.map(\.0), inPlay: result.inPlay,
+                                                      strokes: strokesDoc?["strokes"]?.array ?? []).serialized(indent: nil).utf8)
 
         // pictures: cover (list), frame (the web's analysis-region editor), court, numbered players
         progress(Progress(step: .pictures, fraction: 0.2, detail: "封面和球员编号图"))
@@ -863,6 +895,21 @@ final class FrameClock: @unchecked Sendable {
 
     func add(_ k: ReferenceWritableKeyPath<FrameClock, Double>, _ ms: Double) {
         lock.lock(); self[keyPath: k] += ms; lock.unlock()
+    }
+
+    /// The people line's own counters as of now (called on that line after each frame), so that
+    /// `snapshot` can be read from the decoding loop without touching the models.
+    private var people = (prep: 0.0, det: 0.0, pose: 0.0, frames: 0)
+    func note(_ m: PersonModels) {
+        lock.lock(); people = (m.prepMs, m.detMs, m.poseMs, m.frames); lock.unlock()
+    }
+
+    /// The running totals, for the performance panel (PerfMonitor). Only reads.
+    func snapshot(frames: Int, detectorOnGPU: Bool) -> PerfSnapshot {
+        lock.lock(); defer { lock.unlock() }
+        return PerfSnapshot(t: ProcessInfo.processInfo.systemUptime, frames: frames, decode: decode, shrink: shrink,
+                            tracknet: tracknet, merge: merge, prep: people.prep, det: people.det, pose: people.pose,
+                            appearance: appearance, peopleFrames: people.frames, detectorOnGPU: detectorOnGPU)
     }
 
     func summary(frames: Int, seconds: Double, models: PersonModels, detectorUnits: MLComputeUnits) -> String {

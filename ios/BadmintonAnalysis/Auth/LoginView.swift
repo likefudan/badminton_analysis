@@ -54,9 +54,9 @@ struct LoginView: View {
                 Link("隐私政策", destination: APIClient.site.appendingPathComponent("privacy.html"))
             }
             .font(.footnote)
-            .tint(Night.yellow)
+            .tint(Night.tint)
             .padding(.top, 8)
-            DemoLoginButton(tint: Night.yellow)
+            DemoLoginButton(tint: Night.tint)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -1,13 +1,25 @@
 import SwiftUI
 
-/// 夜场风格的「跑位」标签：选一个人，看跑了多少、站在哪（直接画半场和热区，不再贴白底图片），
-/// 双打再看和搭档的配合（两个人的热区、最大的空当、站位和轮转）。数据是 movement.json 和 positioning.json。
+/// 「跑位」标签：选一个人，看跑了多少、站在哪（一张半场图，图层可以各自开关：活动范围、击球点、回位点、九宫格），
+/// 双打再看和搭档的配合（左右站、前后站时两个人各自站在哪，最大的空当，轮转）。
+/// 数据是 movement.json、positioning.json 和 spots.json（击球点、回位点、九宫格、两种站位下的平均位置）。
 struct NightCardsTab: View {
     let video: Video
     @EnvironmentObject var model: ResultModel
+    @EnvironmentObject var jobs: DeviceJobs
     @State private var picked: String?
     @State private var positioning: JSONValue?
     @State private var showHow = false
+    @State private var spots: JSONValue?
+    /// 半场图上开着哪些图层，逗号隔开，记住上次的选择
+    @AppStorage("courtLayers") private var layerNames = "range,hits"
+
+    private var layers: Set<CourtMap.Layer> { Set(layerNames.split(separator: ",").compactMap { CourtMap.Layer(rawValue: String($0)) }) }
+    private func toggle(_ l: CourtMap.Layer) {
+        var set = layers
+        if set.contains(l) { set.remove(l) } else { set.insert(l) }  // 可以全部关掉：只剩球场和一句提示
+        layerNames = CourtMap.Layer.allCases.filter(set.contains).map(\.rawValue).joined(separator: ",")
+    }
 
     private var names: [String: String] { model.names(video) }
     private func name(_ id: String) -> String { names[id] ?? "球员 \(id)" }
@@ -26,8 +38,14 @@ struct NightCardsTab: View {
                         NightStat(value: Fmt.num(p["max_speed_mps"].double, 1), unit: "米/秒", label: "最快").nightCard(padding: 14, radius: 20)
                         NightStat(value: "\(p["sprints"].int ?? 0)", unit: "次", label: "冲刺").nightCard(padding: 14, radius: 20)
                     }
-                    place(p)
-                    if let pair = pairOf(id) { together(pair, me: id) }
+                    place(p, id: id)
+                    if let pair = pairOf(id) {
+                        if let extra = spots?["pairs"].array.first(where: { $0["ids"].array.contains { $0.string == id } }) {
+                            formations(pair, extra, me: id)
+                        } else {
+                            together(pair, me: id)
+                        }
+                    }
                     how
                 }
             } else {
@@ -38,65 +56,143 @@ struct NightCardsTab: View {
             guard video.has("positioning.json"), let u = DeviceJobs.shared.resultURL(video.id, "positioning.json"), let d = try? Data(contentsOf: u) else { return }
             positioning = JSONValue.parse(d)
         }
+        // 之前分析的录像没有 spots.json：打开这一页时从逐帧结果里补算（几秒钟，不用视频）
+        .task(id: video.id) { await jobs.ensureSpots(video.id) }
+        // 重跑后处理会换掉这个文件，大小不一定变：结果的版本号变了也重读
+        .task(id: "\(video.result("spots.json")?.size ?? -1)|\(jobs.job(video.id)?.resultsVersion ?? 0)") {
+            guard let u = DeviceJobs.shared.resultURL(video.id, "spots.json"), let d = try? Data(contentsOf: u) else { spots = nil; return }
+            spots = JSONValue.parse(d)
+        }
     }
 
     // MARK: 站在哪
 
-    private func place(_ p: JSONValue) -> some View {
-        let z = p["zones_pct"]
+    private func place(_ p: JSONValue, id: String) -> some View {
         let side = p["side"].string ?? "near"
-        let left = z["left"].double ?? 0
-        return VStack(alignment: .leading, spacing: 14) {
+        let mine = spots?["players"][id] ?? .null
+        let has = mine != .null
+        let color = Night.side(side)
+        // 没有 spots.json 的旧结果只有活动范围和九宫格
+        let offered = CourtMap.Layer.allCases.filter { has || $0 == .range || $0 == .grid }
+        let shown = layers.intersection(offered)
+        let hits = mine["hits"].array.count
+        return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Text("站在哪").font(.system(size: 18, weight: .bold)).foregroundStyle(Night.text)
                 Spacer()
                 Text("回合内 " + Fmt.dur(p["in_play_s"].double ?? 0)).font(.system(size: 13)).foregroundStyle(Night.secondary)
             }
-            HStack(alignment: .top, spacing: 18) {
-                HalfCourt(side: side, heat: [(p["heatmap"], Night.side(side))])
-                    .frame(width: 168, height: 168 * HalfCourt.aspect)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("球网在上面").font(.system(size: 12)).foregroundStyle(Night.secondary).frame(height: 24, alignment: .top)
-                    zone("前场", z["front"].double)
-                    zone("中场", z["mid"].double)
-                    zone("后场", z["back"].double)
-                }
-            }
-            VStack(spacing: 6) {
-                GeometryReader { g in
-                    HStack(spacing: 2) {
-                        Rectangle().fill(Night.side(side)).frame(width: max(0, (g.size.width - 2) * left / 100))
-                        Rectangle().fill(Night.hex(0x3D4A44))
+            Text(CourtMap.headline(mine, heat: p["heatmap"], side: side, layers: shown))
+                .font(.system(size: 15, weight: .semibold)).foregroundStyle(color)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(offered) { l in
+                        let on = shown.contains(l)
+                        Button { toggle(l) } label: {
+                            Text(l.title).font(.system(size: 14, weight: .semibold)).lineLimit(1).fixedSize()
+                            .foregroundStyle(on ? Night.bg : Night.text)
+                            .padding(.horizontal, 12).frame(height: 34)
+                            .background(on ? Night.text : Color.clear, in: Capsule())
+                            .overlay(Capsule().stroke(on ? Color.clear : Night.outline, lineWidth: 1))
+                            .frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(on ? .isSelected : [])
                     }
-                    .clipShape(Capsule())
                 }
-                .frame(height: 10)
-                HStack {
-                    Text("左边 \(Int(left.rounded()))%")
-                    Spacer()
-                    Text("右边 \(Int((z["right"].double ?? 0).rounded()))%")
-                }
-                .font(.system(size: 13)).foregroundStyle(Night.secondary)
             }
-            .accessibilityElement(children: .combine)
+            CourtMap(side: side, color: color, heat: p["heatmap"], spots: mine, layers: shown) { t in model.seek(video, t) }
+                .frame(maxWidth: 360)
+                .frame(maxWidth: .infinity)
+            VStack(alignment: .leading, spacing: 6) {
+                if shown.contains(.range) {
+                    key(RoundedRectangle(cornerRadius: 3).fill(color).frame(width: 14, height: 10), "深色：一半的时间都在这一块；浅色：九成时间的范围")
+                }
+                if shown.contains(.hits) {
+                    key(Circle().fill(color).frame(width: 9, height: 9), "你每一拍击球时站的位置（\(hits) 拍），点一下看那一拍")
+                }
+                if shown.contains(.ready) {
+                    key(Circle().stroke(Night.text, lineWidth: 2).frame(width: 11, height: 11), "对手击球时你站的位置，大圆环是平均")
+                }
+                if shown.contains(.grid) {
+                    key(Image(systemName: "square.grid.3x3").font(.system(size: 12)).foregroundStyle(Night.secondary), "每一格占回合内时间的百分之几")
+                }
+                if !has {
+                    Text(jobs.spotting.contains(video.id) ? "正在补算击球点和回位点，很快就好。" : "这段录像是之前分析的，没有击球点和回位点，重新分析一次就有。")
+                        .font(.system(size: 12)).foregroundStyle(Night.secondary).padding(.top, 2)
+                }
+            }
         }
         .nightCard(padding: 16)
     }
 
-    private func zone(_ title: String, _ pct: Double?) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text("\(Int((pct ?? 0).rounded()))").font(Night.num(24)).foregroundStyle(Night.text)
-                Text("%").font(.system(size: 13)).foregroundStyle(Night.secondary)
-            }
-            Text(title).font(.system(size: 13)).foregroundStyle(Night.secondary)
+    private func key<Mark: View>(_ mark: Mark, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            mark.frame(width: 16)
+            Text(text).font(.system(size: 12)).foregroundStyle(Night.secondary).fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-        .overlay(alignment: .top) { Rectangle().fill(Night.line).frame(height: 1) }
-        .accessibilityElement(children: .combine)
     }
 
     // MARK: 和搭档的配合
+
+    private func xy(_ v: JSONValue) -> CGPoint? {
+        guard let x = v[0].double, let y = v[1].double else { return nil }
+        return CGPoint(x: x, y: y)
+    }
+
+    /// 两种站位各一张小图：左右站、前后站时两个人各自的平均位置。
+    private func formations(_ pair: JSONValue, _ extra: JSONValue, me: String) -> some View {
+        let side = pair["side"].string ?? "near"
+        let ids = pair["ids"].array.compactMap(\.string)
+        let mate = ids.first { $0 != me } ?? ""
+        let sb = extra["side_by_side"], fb = extra["front_back"]
+        let meLeft = (sb["left_share"][me].double ?? 50) >= 50, meFront = (fb["front_share"][me].double ?? 50) >= 50
+        func mark(_ id: String) -> String { String(name(id).prefix(1)) }
+        let gaps = pair["open_court"]["biggest_gap_zone_pct"].object
+        let gap = gaps.max { ($0.value.double ?? 0) < ($1.value.double ?? 0) }?.key
+        let swaps = (pair["rotations"]["front_back_swaps"].int ?? 0) + (pair["rotations"]["left_right_swaps"].int ?? 0)
+        let cover = ids.indices.compactMap { i -> String? in
+            pair["coverage_pct"][pair["names"][i].string ?? ""].double.map { "\(name(ids[i])) \(Int($0.rounded()))%" }
+        }.joined(separator: " / ")
+        func block(_ title: String, _ f: JSONValue, _ a: String, _ b: String, _ meFirst: Bool, _ note: String) -> some View {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.text)
+                    Spacer(minLength: 0)
+                    Text("\(Int((f["pct"].double ?? 0).rounded()))").font(Night.num(20)).foregroundStyle(Night.text)
+                    Text("%").font(.system(size: 12)).foregroundStyle(Night.secondary)
+                }
+                if let pa = xy(f[a]), let pb = xy(f[b]) {
+                    FormationCourt(side: side, spots: [(pa, mark(meFirst ? me : mate), meFirst), (pb, mark(meFirst ? mate : me), !meFirst)], color: Night.side(side))
+                } else {
+                    RoundedRectangle(cornerRadius: 10).fill(Night.court).aspectRatio(1 / HalfCourt.aspect, contentMode: .fit)
+                        .overlay(Text("没有这样站过").font(.system(size: 12)).foregroundStyle(Night.secondary))
+                }
+                Text(note).font(.system(size: 12)).foregroundStyle(Night.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Text("两人相距 \(Fmt.num(f["spacing_m"].double, 1)) 米").font(.system(size: 12)).foregroundStyle(Night.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+        }
+        let leftOne = meLeft ? me : mate, frontOne = meFront ? me : mate
+        return VStack(alignment: .leading, spacing: 14) {
+            Text("和\(name(mate))的配合").font(.system(size: 18, weight: .bold)).foregroundStyle(Night.text)
+            HStack(alignment: .top, spacing: 14) {
+                block("左右站", sb, "left_xy", "right_xy", meLeft, "\(name(leftOne))多在左边（\(Int((sb["left_share"][leftOne].double ?? 0).rounded()))%）")
+                block("前后站", fb, "front_xy", "back_xy", meFront, "\(name(frontOne))多在前面（\(Int((fb["front_share"][frontOne].double ?? 0).rounded()))%）")
+            }
+            Text("圆点是这种站位下两个人各自的平均位置；剩下 \(Int((pair["formation_pct"]["transition"].double ?? 0).rounded()))% 的时间在换位。")
+                .font(.system(size: 12)).foregroundStyle(Night.secondary)
+            VStack(spacing: 0) {
+                if let gap, let parts = Optional(gap.split(separator: "_").map(String.init)), parts.count == 2 {
+                    stat("最大的空当", "\(Self.zoneZH[parts[0]] ?? "")\(Self.zoneZH[parts[1]] ?? "") · 离人 \(Fmt.num(pair["open_court"]["mean_gap_m"].double, 1)) 米")
+                }
+                stat("轮转", "\(swaps) 次", last: cover.isEmpty)
+                if !cover.isEmpty { stat("各自覆盖", cover, last: true) }
+            }
+        }
+        .nightCard(padding: 16)
+    }
 
     /// positioning.json 里包含这个人的那一对。
     private func pairOf(_ id: String) -> JSONValue? {
@@ -173,7 +269,7 @@ struct NightCardsTab: View {
                 HStack {
                     Text("这些数字是怎么算的").font(.system(size: 16, weight: .semibold)).foregroundStyle(Night.text)
                     Spacer()
-                    Image(systemName: showHow ? "chevron.up" : "chevron.down").font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.hex(0x5E6B65))
+                    Image(systemName: showHow ? "chevron.up" : "chevron.down").font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.faint)
                 }
                 .frame(minHeight: 44).contentShape(Rectangle())
             }
@@ -207,7 +303,7 @@ struct HalfCourt: View {
             func local(_ x: Double, _ y: Double) -> (Double, Double) {
                 side == "far" ? (Self.width - x, y - Self.depth) : (x, Self.depth - y)
             }
-            ctx.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 10), with: .color(Night.hex(0x10342A)))
+            ctx.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 10), with: .color(Night.court))
 
             for (h, color) in heat {
                 let xs = h["x_edges"].array.compactMap(\.double), ys = h["y_edges"].array.compactMap(\.double)

@@ -7,6 +7,10 @@ public enum Points {
     public static let afterS = 2.5, startS = 0.6, minFlightS = 0.2, downS = 0.15
     public static let trackOutM = 1.5, netZoneM = 0.6
     public static let deadBallHits = 2
+    public static let linkS = 0.9, flyGapS = 3.0, flyShare = 0.5, moveWinS = 0.3, moveHPerS = 0.166
+    public static let stillFromS = 0.8, stillToS = 0.05, stillMPS = 0.4, minPlayHits = 3
+    public static let deadAfterS = 0.3, deadMaxS = 2.5, endGuardS = 0.05
+    public static let seenHoleS = 0.3, startBackS = 2.5, startLeadS = 0.4
     public static let forcedS = 0.55
     public static let attackGroups = ["杀球", "推扑"]
     static let other = ["near": "far", "far": "near"]
@@ -36,6 +40,94 @@ public enum Points {
             if let l = out.last?.last, Double(s.frame - l.frame) <= gapS * fps { out[out.count - 1].append(s) } else { out.append([s]) }
         }
         return out
+    }
+
+    /// shuttle_moving: per video frame, is the shuttle on the move?
+    static func shuttleMoving(_ xy: [Point], fps: Double, frameHeight: Double) -> [Bool] {
+        let n = xy.count
+        var c = [Double](repeating: 0, count: n + 1)
+        for i in 0..<n {
+            var step = 0.0
+            if i > 0 {
+                let dx = xy[i].x - xy[i - 1].x, dy = xy[i].y - xy[i - 1].y
+                let d = (dx * dx + dy * dy).squareRoot()
+                if d.isFinite { step = d }
+            }
+            c[i + 1] = c[i] + step
+        }
+        let k = max(1, Int(moveWinS * fps))
+        let thr = moveHPerS * frameHeight / fps
+        return (0..<n).map { i in (c[min(n, i + (k - 1) / 2 + 1)] - c[max(0, i - k / 2)]) / Double(k) > thr }
+    }
+
+    /// hitter_speeds: each hit's player's mean speed before it; nil without player tracks.
+    static func hitterSpeeds(_ strokes: [Stroke], _ tracking: Tracking?) -> [Double]? {
+        guard let tracking, !tracking.tracks.isEmpty else { return nil }
+        let t = tracking.timeS
+        var speed: [Int: [Double]] = [:]
+        for k in tracking.tracks {
+            let (_, vel) = Movement.smoothTrack(k.xy, t, cov: k.measCov)
+            speed[k.id] = vel.map { ($0.x * $0.x + $0.y * $0.y).squareRoot() }
+        }
+        return strokes.map { s in
+            guard let pid = s.playerID, let v = speed[pid] else { return .nan }
+            let a = PyMath.searchSorted(t, s.timeS - stillFromS, right: false), b = PyMath.searchSorted(t, s.timeS - stillToS, right: false)
+            var sum = 0.0, cnt = 0
+            if a < b { for x in v[a..<b] where x.isFinite { sum += x; cnt += 1 } }
+            return cnt > 0 ? sum / Double(cnt) : .nan
+        }
+    }
+
+    struct Run { var hits: [Stroke], rally: Bool?, serve: Bool, seen: Bool }
+
+    /// split_play: runs of hits between which the shuttle stayed in play.
+    static func splitPlay(_ strokes: [Stroke], fps: Double, moving: [Bool], speeds: [Double]?) -> [Run] {
+        let order = strokes.indices.sorted { (strokes[$0].frame, $0) < (strokes[$1].frame, $1) }
+        let s = order.map { strokes[$0] }
+        func live(_ a: Stroke, _ b: Stroke) -> Bool {
+            let gap = Double(b.frame - a.frame)
+            if gap <= linkS * fps { return true }
+            if gap > flyGapS * fps { return false }
+            let lo = min(max(a.frame, 0), moving.count), hi = min(max(b.frame, lo), moving.count)
+            let on = moving[lo..<hi].filter { $0 }.count
+            return hi > lo && Double(on) >= flyShare * Double(hi - lo)
+        }
+        var out: [Run] = [], i = 0
+        while i < s.count {
+            var j = i
+            while j + 1 < s.count && live(s[j], s[j + 1]) { j += 1 }
+            let g = Array(s[i...j])
+            let crossed = zip(g, g.dropFirst()).contains { $0.side != $1.side }
+            let serve = speeds.map { $0[order[i]] <= stillMPS } ?? true
+            out.append(Run(hits: g, rally: g.count >= 2 && crossed && (serve || g.count >= minPlayHits), serve: serve,
+                           seen: speeds != nil && serve))
+            i = j + 1
+        }
+        return out
+    }
+
+    /// rally_start: where the shuttle is first seen on its way to the first hit found, less startLeadS.
+    static func rallyStart(_ firstFrame: Int, _ floorFrame: Int, _ xy: [Point], fps: Double) -> Double {
+        var first = firstFrame, miss = 0, f = firstFrame
+        let lo = max(floorFrame, firstFrame - pyRound(startBackS * fps), 0)
+        while f > lo {
+            f -= 1
+            if f < xy.count && xy[f].x.isFinite { first = f; miss = 0 } else {
+                miss += 1
+                if Double(miss) > seenHoleS * fps { break }
+            }
+        }
+        return PyMath.round(max(Double(first) / fps - startLeadS, Double(floorFrame) / fps, 0.0), 3)
+    }
+
+    /// rally_end: where the shuttle stops moving after the last hit.
+    static func rallyEnd(_ lastFrame: Int, _ nextFrame: Int?, moving: [Bool], fps: Double) -> Double {
+        var f = lastFrame + pyRound(deadAfterS * fps)
+        let stop = lastFrame + pyRound(deadMaxS * fps)
+        while f < stop && f < moving.count && f >= 0 && moving[f] { f += 1 }
+        var end = Double(f) / fps
+        if let nextFrame { end = min(end, Double(nextFrame) / fps - endGuardS) }
+        return PyMath.round(max(end, Double(lastFrame) / fps), 3)
     }
 
     struct Spot {
@@ -135,6 +227,7 @@ public enum Points {
 
     public struct Rally {
         var n = 0, startS: Double, endS: Double, hits: Int
+        var serveSeen = false
         var deadBall: Bool
         var last: Stroke
         var pickup: Pickup?, trackEnd: TrackEnd?, shuttleLay: String?, nextFirstHitSide: String?
@@ -146,7 +239,11 @@ public enum Points {
 
     public static func judgeRallies(_ strokes: [Stroke], shuttle xy: [Point], calib: CourtCalibration, fps: Double, singles: Bool,
                                     data: SkeletonData?, tracking: Tracking?) -> [Rally] {
-        let groups = splitRallies(strokes, fps: fps)
+        let moving = shuttleMoving(xy, fps: fps, frameHeight: Double(calib.frameSize.1))
+        let runs = moving.contains(true)
+            ? splitPlay(strokes, fps: fps, moving: moving, speeds: hitterSpeeds(strokes, tracking))
+            : splitRallies(strokes, fps: fps).map { Run(hits: $0, rally: nil, serve: true, seen: false) }
+        let groups = runs.map(\.hits)
         let hands = data != nil && tracking != nil ? handHeights(data!, tracking!) : []
         let frames = data?.frame ?? []
         let endFrame = frames.last.map { $0 + 1 } ?? xy.count
@@ -170,8 +267,16 @@ public enum Points {
             }
             let side = last.side
             if winner != nil && whereLay == "出界" && side == winner { conf = "low" }
-            var row = Rally(startS: g[0].timeS, endS: last.timeS, hits: g.count,
-                            deadBall: g.count <= deadBallHits && pick == nil && !hands.isEmpty, last: last,
+            let run = runs[i]
+            var start = g[0].timeS, end = last.timeS
+            if run.rally == true {
+                start = rallyStart(g[0].frame, out.last.map { Int($0.endS * fps) } ?? 0, xy, fps: fps)
+                end = rallyEnd(last.frame, nxt?[0].frame, moving: moving, fps: fps)
+            }
+            if let before = out.last { start = max(start, before.endS) }
+            var row = Rally(startS: start, endS: max(end, start), hits: g.count,
+                            serveSeen: run.rally == true && run.seen,
+                            deadBall: run.rally.map { !$0 } ?? (g.count <= deadBallHits && pick == nil && !hands.isEmpty), last: last,
                             pickup: pick, trackEnd: track, shuttleLay: whereLay, nextFirstHitSide: nxt?[0].side,
                             winner: winner, confidence: conf, errorKindIfLost: errorKind(g, fps: fps), program: (nil, nil, false))
             if row.deadBall { row.winner = nil; row.confidence = nil }
@@ -233,7 +338,7 @@ public enum Points {
         let last = r.last
         return .object([
             ("n", .int(r.n)), ("start_s", .double(r.startS)), ("end_s", .double(r.endS)), ("hits", .int(r.hits)),
-            ("dead_ball", .bool(r.deadBall)),
+            ("serve_seen", .bool(r.serveSeen)), ("dead_ball", .bool(r.deadBall)),
             ("last_hit", .object([("frame", .int(last.frame)), ("time_s", .double(last.timeS)), ("player_id", last.playerID.map { .int($0) } ?? .null),
                                   ("side", s(last.side)), ("type", s(last.type)), ("group", .string(last.group)), ("needs_review", .bool(last.needsReview))])),
             ("clues", .object([("pickup", pick), ("track_end", track), ("shuttle_lay", s(r.shuttleLay)), ("next_first_hit_side", s(r.nextFirstHitSide))])),
@@ -305,7 +410,7 @@ public enum Points {
         "confidence：manual = 人在结果页上点的；high = 看到了捡球；low = 没看到捡球，只按最后一拍之后球轨迹的终点猜（不可靠，不计入得分和失误）；都没有就不判。program 是程序自己的判断。",
         "最后一拍漏掉时，得分的一边通常还对，但制胜球或失误会记到错的人头上。",
         "主动失误 = 丢分的最后一拍，而且它接的那一拍不是杀球/推扑，来球间隔也不短于 forced_s 秒；否则算受迫失误。",
-        "dead_ball 的不是回合：一两拍之后没人捡球，是把球打回给发球的人。这些拍不计入统计。",
+        "回合从发球算到球停下：两拍之间球一直在动才算连着，发球前的递球、捡球不算进去。start_s 是第一拍之前球最早被看到的时刻再往前 0.4 秒（发球那一拍常常认不到或认晚），end_s 是最后一拍之后球停下的时刻。dead_ball 的不是回合，是回合之间把球打回给对方，这些拍不计入统计。",
         "hits_unsure 是类型没把握的击球：不计入 strokes，按最可能的大类计入 strokes_guess（是猜的）。winners_by_type / errors_by_type 里带 ? 的大类也是猜的。",
         "每个回合的第一拍按规则算发球（击球人离网不超过 5.3 米时；长短看接发球的人站在哪），其余拍不会被认成发球。",
     ]

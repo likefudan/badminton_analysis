@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// 夜场风格的「我」（从首页右上角头像进）：这台手机上的录像占了多少空间、默认打法、可选的账号（只有 AI 教练要）、帮助。
-/// App 不登录就能用，所以账号放在后面，占用空间放最前面。
+/// 「我」（从首页右上角头像进）。第一层只是一张短菜单，一屏放得下：账号、存储空间、分析模型、默认打法、拍摄指南、帮助和反馈、关于。
+/// 细节都在第二层：账号和 AI 教练的额度、每段录像占多少空间、模型装没装好和版本、怎么拍、条款和版本、开发者工具。
 struct NightMeView: View {
     #if DEBUG
     static let isDebugBuild = true
@@ -14,16 +14,12 @@ struct NightMeView: View {
     @EnvironmentObject var jobs: DeviceJobs
     @Environment(\.dismiss) private var dismiss
     @AppStorage("uploadMode") private var mode = "doubles"
-    @AppStorage("detectorOnGPU") private var detectorOnGPU = false
     @State private var usage: Usage?
     @State private var ai: AIInfo?
-    @State private var showLogin = false
-    @State private var confirmDelete = false
-    @State private var showBench = false
-    @State private var error: String?
+    @ObservedObject private var models = ModelStore.shared
     @State private var path: [Page] = DemoData.arg("-demoMe").flatMap(Page.init(rawValue:)).map { [$0] } ?? []
 
-    enum Page: String, Hashable { case storage, filming }
+    enum Page: String, Hashable { case account, storage, models, filming, about, developer }
 
     /// 头像里的字：登录了用名字的第一个字。
     static func initial(_ me: Me?) -> String? {
@@ -46,35 +42,44 @@ struct NightMeView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    profile
-                    VStack(spacing: 8) { NightSectionTitle("占用空间"); storage }
+                    NavigationLink(value: Page.account) { accountCard }
                     VStack(spacing: 8) {
-                        NightSectionTitle("分析")
+                        NightSectionTitle("录像和分析")
                         NightGroup {
-                            NightRow(title: "默认打法", sub: "选新录像时先选上这个") {
+                            NavigationLink(value: Page.storage) {
+                                NightRow(icon: "internaldrive", title: "存储空间") { trailing(usage.map { Fmt.bytes(Int($0.total)) }) }
+                            }
+                            NavigationLink(value: Page.models) {
+                                NightRow(icon: "square.stack.3d.up", title: "分析模型") { trailing(modelsLine) }
+                            }
+                            NightRow(icon: "person.2", title: "默认打法") {
                                 Picker("默认打法", selection: $mode) {
                                     Text("双打").tag("doubles")
                                     Text("单打").tag("singles")
                                 }
-                                .pickerStyle(.segmented).frame(width: 132)
+                                .pickerStyle(.menu).tint(Night.secondary)
                             }
                         }
                     }
-                    VStack(spacing: 8) { NightSectionTitle("AI 教练（可选）"); account }
                     VStack(spacing: 8) {
                         NightSectionTitle("帮助")
                         NightGroup {
-                            NavigationLink(value: Page.filming) { NightRow(icon: "camera", title: "怎么拍效果好") }
+                            NavigationLink(value: Page.filming) { NightRow(icon: "camera", title: "拍摄指南") }
                             link("questionmark.circle", "帮助和反馈", "support.html")
-                            link("hand.raised", "隐私政策", "privacy.html")
-                            link("doc.text", "服务条款", "terms.html")
-                            NightRow(icon: "info.circle", title: "版本") {
-                                Text(Bundle.main.versionText).font(.system(size: 15)).foregroundStyle(Night.secondary)
+                        }
+                    }
+                    VStack(spacing: 8) {
+                        NightSectionTitle("其他")
+                        NightGroup {
+                            NavigationLink(value: Page.about) {
+                                NightRow(icon: "info.circle", title: "关于") { trailing(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) }
+                            }
+                            // 开发工具只给开发版和超级管理员看：上架版里普通用户（和审核员）看不到
+                            if Self.isDebugBuild || app.me?.isOwner == true {
+                                NavigationLink(value: Page.developer) { NightRow(icon: "hammer", title: "开发者") }
                             }
                         }
                     }
-                    // 开发工具只给开发版和超级管理员看：上架版里普通用户（和审核员）看不到
-                    if Self.isDebugBuild || app.me?.isOwner == true { developer }
                 }
                 .buttonStyle(.plain)
                 .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 32)
@@ -82,35 +87,22 @@ struct NightMeView: View {
             .background(Night.bg.ignoresSafeArea())
             .navigationTitle("我")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Night.bg, for: .navigationBar)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() } } }
             .navigationDestination(for: Page.self) { page in
                 Group {
                     switch page {
+                    case .account: NightAccountPage()
                     case .storage: NightStoragePage()
+                    case .models: NightModelsPage()
                     case .filming: filmingPage
+                    case .about: second("关于") { about }
+                    case .developer: NightDeveloperPage()
                     }
                 }
                 .background(Night.bg.ignoresSafeArea())
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbarBackground(Night.bg, for: .navigationBar)
             }
-            .sheet(isPresented: $showLogin) { LoginSheet() }
-            .fullScreenCover(isPresented: $showBench) {
-                BenchmarkView()
-                    .overlay(alignment: .topLeading) {
-                        Button { showBench = false } label: { Image(systemName: "xmark.circle.fill").font(.title2) }
-                            .padding(.leading, 16).padding(.top, 4)
-                    }
-            }
-            .confirmationDialog("删除账号？", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("永久删除账号", role: .destructive) {
-                    Task { do { try await app.deleteAccount() } catch { self.error = "删除失败：" + error.localizedDescription } }
-                }
-            } message: {
-                Text("会删除你的账号和登录记录，删除后不能恢复。手机里的录像和分析结果不受影响。")
-            }
-            .task(id: Self.key(jobs)) { usage = await Self.measure(jobs) }
+            .task(id: Self.key(jobs) + "\(models.phase)") { usage = await Self.measure(jobs) }
             .task(id: app.isSignedIn) {
                 if app.isSignedIn { ai = try? await APIClient.shared.get(AIInfo.self, "/app/review") } else { ai = nil }
             }
@@ -118,31 +110,62 @@ struct NightMeView: View {
         .preferredColorScheme(.dark)
     }
 
-    // MARK: 头像和一行概况
+    /// 第二层的页面：一列内容加标题。
+    private func second<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) { content() }
+                .buttonStyle(.plain)
+                .padding(16)
+        }
+        .navigationTitle(title)
+    }
 
-    private var profile: some View {
+    /// 一行右边的灰字加箭头。
+    private func trailing(_ text: String?) -> some View {
+        HStack(spacing: 8) {
+            if let text { Text(text).font(.system(size: 15).monospacedDigit()).foregroundStyle(Night.secondary) }
+            NightChevron()
+        }
+    }
+
+    /// 「分析模型」那一行右边的字。
+    private var modelsLine: String {
+        switch models.phase {
+        case .downloading: return "下载中 \(Int(models.fraction * 100))%"
+        case .installing: return "准备中"
+        default: return models.isReady ? (models.hasUpdate ? "有更新" : "已装好") : (usage?.models ?? 0) > 0 ? "没下完" : "没下载"
+        }
+    }
+
+    // MARK: 账号卡片（第一层最上面）
+
+    private var accountCard: some View {
         HStack(spacing: 14) {
             Group {
-                if let c = Self.initial(app.me) { Text(c).font(.system(size: 24, weight: .bold)) } else { Image(systemName: "person.fill").font(.system(size: 24)) }
+                if let c = Self.initial(app.me) { Text(c).font(.system(size: 20, weight: .bold)) } else { Image(systemName: "person.fill").font(.system(size: 20)) }
             }
-            .foregroundStyle(Night.onYellow)
-            .frame(width: 60, height: 60).background(Night.yellow, in: Circle())
+            .foregroundStyle(Night.text)
+            .frame(width: 52, height: 52).background(Night.surface2, in: Circle())
             VStack(alignment: .leading, spacing: 3) {
-                Text(app.isSignedIn ? (app.me?.name?.isEmpty == false ? app.me!.name! : app.me?.email ?? "已登录") : "这台 iPhone 上的录像")
-                    .font(.system(size: 22, weight: .bold)).foregroundStyle(Night.text).lineLimit(1)
-                Text(summary).font(.system(size: 14)).foregroundStyle(Night.secondary)
+                Text(app.isSignedIn ? (app.me?.name?.isEmpty == false ? app.me!.name! : app.me?.email ?? "已登录") : "没有登录")
+                    .font(.system(size: 18, weight: .bold)).foregroundStyle(Night.text).lineLimit(1)
+                Text(accountLine).font(.system(size: 13)).foregroundStyle(Night.secondary).lineLimit(1)
             }
+            Spacer(minLength: 8)
+            NightChevron()
         }
-        .padding(.horizontal, 4)
+        .nightCard(padding: 16, radius: 20)
+        .contentShape(RoundedRectangle(cornerRadius: 20))
     }
 
-    private var summary: String {
-        guard let latest = store.videos.first else { return "还没有分析过录像" }
-        let day = latest.shotAt.formatted(.dateTime.month().day().locale(Locale(identifier: "zh_CN")))
-        return "\(store.videos.count) 段录像 · 最近一次 \(day)"
+    private var accountLine: String {
+        guard app.isSignedIn else { return "不登录也能用，只有 AI 教练要登录" }
+        if let q = ai?.quota, ai?.approved != false { return "AI 教练 · 这个月还剩 \(max(0, q.reports.limit - q.reports.used)) 次报告" }
+        if ai?.approved == false { return "AI 教练还没有开通" }
+        return app.me?.email ?? "已登录"
     }
 
-    // MARK: 占用空间
+    // MARK: 占用空间（「存储空间」页也用）
 
     private static func gb(_ n: Int64) -> (String, String) {
         let x = Double(n)
@@ -150,54 +173,40 @@ struct NightMeView: View {
         return (String(format: "%.0f", x / 1e6), "MB")
     }
 
-    @ViewBuilder
-    private var storage: some View {
-        if let u = usage {
-            let total = Self.gb(u.total)
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .firstTextBaseline) {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(total.0).font(Night.num(34)).foregroundStyle(Night.text)
-                        Text(total.1).font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.secondary)
-                    }
-                    Spacer()
-                    if let f = u.free { Text("iPhone 还剩 \(Fmt.bytes(Int(f)))").font(.system(size: 13)).foregroundStyle(Night.secondary) }
+    /// 总量、分段条、图例。条用深浅不同的灰，不占用代表球员的颜色。
+    static func storageCard(_ u: Usage) -> some View {
+        let total = gb(u.total)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(total.0).font(Night.num(34)).foregroundStyle(Night.text)
+                    Text(total.1).font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.secondary)
                 }
-                .accessibilityElement(children: .combine)
-                GeometryReader { g in
-                    let w = g.size.width - 4, all = Double(max(1, u.total))
-                    HStack(spacing: 2) {
-                        Rectangle().fill(Night.yellow).frame(width: max(0, w * Double(u.videos) / all))
-                        Rectangle().fill(Night.blue).frame(width: max(0, w * Double(u.data) / all))
-                        Rectangle().fill(Night.hex(0x5E6B65))
-                    }
-                    .clipShape(Capsule())
-                }
-                .frame(height: 10)
-                .accessibilityHidden(true)
-                VStack(spacing: 8) {
-                    legend(Night.yellow, "回合视频", u.videos)
-                    legend(Night.blue, "数据和截图", u.data)
-                    legend(Night.hex(0x5E6B65), "分析模型", u.models)
-                }
+                Spacer()
+                if let f = u.free { Text("iPhone 还剩 \(Fmt.bytes(Int(f)))").font(.system(size: 13)).foregroundStyle(Night.secondary) }
             }
-            .nightCard(padding: 16, radius: 20)
-            if !u.items.isEmpty {
-                NightGroup {
-                    NavigationLink(value: Page.storage) {
-                        NightRow(title: "按录像清理", sub: "相册里的原片不算在内，也不会被 App 删掉") {
-                            HStack(spacing: 8) { Text("\(u.items.count) 段").font(.system(size: 15)).foregroundStyle(Night.secondary); NightChevron() }
-                        }
-                    }
+            .accessibilityElement(children: .combine)
+            GeometryReader { g in
+                let w = g.size.width - 4, all = Double(max(1, u.total))
+                HStack(spacing: 2) {
+                    Rectangle().fill(Night.text).frame(width: max(0, w * Double(u.videos) / all))
+                    Rectangle().fill(Night.secondary).frame(width: max(0, w * Double(u.data) / all))
+                    Rectangle().fill(Night.faint)
                 }
+                .clipShape(Capsule())
             }
-        } else {
-            HStack(spacing: 10) { ProgressView().tint(Night.secondary); Text("正在算…").font(.system(size: 14)).foregroundStyle(Night.secondary) }
-                .nightCard(padding: 16, radius: 20)
+            .frame(height: 8)
+            .accessibilityHidden(true)
+            VStack(spacing: 8) {
+                legend(Night.text, "回合视频", u.videos)
+                legend(Night.secondary, "数据和截图", u.data)
+                legend(Night.faint, "分析模型", u.models)
+            }
         }
+        .nightCard(padding: 16, radius: 20)
     }
 
-    private func legend(_ c: Color, _ title: String, _ bytes: Int64) -> some View {
+    private static func legend(_ c: Color, _ title: String, _ bytes: Int64) -> some View {
         HStack(spacing: 8) {
             Circle().fill(c).frame(width: 9, height: 9)
             Text(title).font(.system(size: 14)).foregroundStyle(Night.text)
@@ -250,40 +259,17 @@ struct NightMeView: View {
 
     // MARK: 账号（只有 AI 教练要）
 
+    // MARK: 关于
+
     @ViewBuilder
-    private var account: some View {
-        if app.isSignedIn, let me = app.me {
-            NightGroup {
-                NightRow(icon: "person.crop.circle", title: me.name?.isEmpty == false ? me.name! : (me.email ?? "已登录"),
-                         sub: [me.email, me.via == "apple" ? "用 Apple 登录" : me.via == "demo" ? "演示账号" : "用 Google 登录"].compactMap { $0 }.joined(separator: " · ")) { EmptyView() }
-                NightRow(icon: "sparkles", title: "这个月还能用", sub: quotaNote) {
-                    if let q = ai?.quota, ai?.approved != false {
-                        Text("\(max(0, q.reports.limit - q.reports.used)) 次报告 · \(max(0, q.asks.limit - q.asks.used)) 次追问")
-                            .font(.system(size: 14)).foregroundStyle(Night.secondary)
-                    }
-                }
-                Button { Task { await app.signOut() } } label: { NightRow(icon: "rectangle.portrait.and.arrow.right", title: "退出登录") { EmptyView() } }
-                Button { confirmDelete = true } label: { NightRow(icon: "trash", title: "删除账号", color: Night.red) { EmptyView() } }
+    private var about: some View {
+        NightGroup {
+            link("hand.raised", "隐私政策", "privacy.html")
+            link("doc.text", "服务条款", "terms.html")
+            NightRow(icon: "number", title: "版本") {
+                Text(Bundle.main.versionText).font(.system(size: 15)).foregroundStyle(Night.secondary)
             }
-            if let error { Text(error).font(.system(size: 13)).foregroundStyle(Night.red).padding(.horizontal, 4) }
-            note("账号只用来生成 AI 报告。录像和分析结果都在这台手机里，退出登录或删除账号不会动它们。")
-        } else {
-            NightGroup {
-                Button { showLogin = true } label: { NightRow(icon: "person.crop.circle", title: "登录", sub: "用 Apple 或 Google") }
-            }
-            note("不登录就能用。只有在 App 里让 AI 写报告（测试功能）要登录，并且要管理员给账号开通。那时 App 只把统计摘要（文字）、球员名字和你的提问发给服务器，不发视频。")
         }
-    }
-
-    private var quotaNote: String? {
-        guard let ai else { return nil }
-        if ai.approved == false { return "账号还没有开通 AI 报告，要管理员单独开" }
-        if !ai.available { return "服务器暂时出不了 AI 报告" }
-        return nil
-    }
-
-    private func note(_ t: String) -> some View {
-        Text(t).font(.system(size: 13)).foregroundStyle(Night.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
     }
 
     // MARK: 帮助
@@ -291,7 +277,7 @@ struct NightMeView: View {
     private func link(_ icon: String, _ title: String, _ page: String) -> some View {
         Link(destination: APIClient.site.appendingPathComponent(page)) {
             NightRow(icon: icon, title: title) {
-                Image(systemName: "arrow.up.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Night.hex(0x5E6B65))
+                Image(systemName: "arrow.up.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Night.faint)
             }
         }
     }
@@ -306,25 +292,237 @@ struct NightMeView: View {
             }
             .padding(20)
         }
-        .navigationTitle("怎么拍效果好")
+        .navigationTitle("拍摄指南")
+    }
+}
+
+/// 「账号」：没登录时说清楚登录只为 AI 教练，登录后是额度、退出、删除账号。自己查额度。
+private struct NightAccountPage: View {
+    @EnvironmentObject var app: AppState
+    @State private var ai: AIInfo?
+    @State private var showLogin = false
+    @State private var confirmDelete = false
+    @State private var error: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) { account }
+                .buttonStyle(.plain)
+                .padding(16)
+        }
+        .navigationTitle("账号")
+        .sheet(isPresented: $showLogin) { LoginSheet() }
+        .confirmationDialog("删除账号？", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("永久删除账号", role: .destructive) {
+                Task { do { try await app.deleteAccount() } catch { self.error = "删除失败：" + error.localizedDescription } }
+            }
+        } message: {
+            Text("会删除你的账号和登录记录，删除后不能恢复。手机里的录像和分析结果不受影响。")
+        }
+        .task(id: app.isSignedIn) {
+            if app.isSignedIn { ai = try? await APIClient.shared.get(AIInfo.self, "/app/review") } else { ai = nil }
+        }
     }
 
-    // MARK: 开发者
-
-    private var developer: some View {
-        VStack(spacing: 8) {
-            NightSectionTitle("开发者")
+    @ViewBuilder
+    private var account: some View {
+        if app.isSignedIn, let me = app.me {
             NightGroup {
-                Button { showBench = true } label: { NightRow(title: "测速", sub: "Core ML 模型、解码") }
-                NightRow(title: "试验：人体检测用 GPU", sub: "从下一段新分析起生效") {
-                    Toggle("人体检测用 GPU", isOn: $detectorOnGPU).labelsHidden().tint(Night.yellow)
+                NightRow(icon: "person.crop.circle", title: me.name?.isEmpty == false ? me.name! : (me.email ?? "已登录"),
+                         sub: [me.email, me.via == "apple" ? "用 Apple 登录" : me.via == "demo" ? "演示账号" : "用 Google 登录"].compactMap { $0 }.joined(separator: " · ")) { EmptyView() }
+                NightRow(icon: "sparkles", title: "AI 教练", sub: quotaNote ?? "这个月还剩") {
+                    if let q = ai?.quota, ai?.approved != false {
+                        Text("\(max(0, q.reports.limit - q.reports.used)) 次报告 · \(max(0, q.asks.limit - q.asks.used)) 次追问")
+                            .font(.system(size: 14)).foregroundStyle(Night.secondary)
+                    }
                 }
+            }
+            note("账号只用来生成 AI 报告。录像和分析结果都在这台手机里，退出登录或删除账号不会动它们。")
+            NightGroup {
+                Button { Task { await app.signOut() } } label: { NightRow(icon: "rectangle.portrait.and.arrow.right", title: "退出登录") { EmptyView() } }
+                Button { confirmDelete = true } label: { NightRow(icon: "trash", title: "删除账号", color: Night.red) { EmptyView() } }
+            }
+            .padding(.top, 12)
+            if let error { Text(error).font(.system(size: 13)).foregroundStyle(Night.red).padding(.horizontal, 4) }
+        } else {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("不登录就能用").font(.system(size: 22, weight: .bold)).foregroundStyle(Night.text)
+                    Text("录像和分析结果都留在这台 iPhone 里。").font(.system(size: 15)).foregroundStyle(Night.secondary)
+                }
+                VStack(alignment: .leading, spacing: 14) {
+                    fact("sparkles", "只有 AI 教练要登录", "在 App 里让 AI 写报告是测试功能，登录后还要管理员给账号开通。")
+                    fact("doc.plaintext", "只发文字，不发视频", "那时 App 把统计摘要、球员名字和你的提问发给服务器。")
+                }
+                .nightCard(padding: 16, radius: 20)
+                Button("用 Apple 或 Google 登录") { showLogin = true }.buttonStyle(NightPrimaryButtonStyle(height: 52))
+            }
+        }
+    }
+
+    private func fact(_ icon: String, _ title: String, _ sub: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon).font(.system(size: 17)).foregroundStyle(Night.secondary).frame(width: 26)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(Night.text)
+                Text(sub).font(.system(size: 14)).foregroundStyle(Night.secondary)
+            }
+        }
+    }
+
+    private var quotaNote: String? {
+        guard let ai else { return nil }
+        if ai.approved == false { return "账号还没有开通 AI 报告，要管理员单独开" }
+        if !ai.available { return "服务器暂时出不了 AI 报告" }
+        return nil
+    }
+
+    private func note(_ t: String) -> some View {
+        Text(t).font(.system(size: 13)).foregroundStyle(Night.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
+    }
+}
+
+/// 「开发者」：只给开发版和超级管理员看。
+private struct NightDeveloperPage: View {
+    @AppStorage("detectorOnGPU") private var detectorOnGPU = false
+    @State private var showBench = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) { developer }
+                .buttonStyle(.plain)
+                .padding(16)
+        }
+        .navigationTitle("开发者")
+        .fullScreenCover(isPresented: $showBench) {
+            BenchmarkView()
+                .overlay(alignment: .topLeading) {
+                    Button { showBench = false } label: { Image(systemName: "xmark.circle.fill").font(.title2) }
+                        .padding(.leading, 16).padding(.top, 4)
+                }
+        }
+    }
+
+    @ViewBuilder
+    private var developer: some View {
+        NightGroup {
+            Button { showBench = true } label: { NightRow(icon: "speedometer", title: "测速", sub: "Core ML 模型、解码") }
+            NightRow(icon: "cpu", title: "试验：人体检测用 GPU", sub: "从下一段新分析起生效") {
+                Toggle("人体检测用 GPU", isOn: $detectorOnGPU).labelsHidden().tint(Night.green)
             }
         }
     }
 }
 
-/// 「按录像清理」：每段录像占多少，从大到小，可以一段一段删。自己量、自己跟着录像的变化更新。
+/// 「存储空间」：总共占多少、分成哪几类，下面每段录像占多少，从大到小，可以一段一段删。自己量、自己跟着录像的变化更新。
+/// 分析模型：装没装好、版本、占多少空间，可以在这里先下载或更新。
+/// 只说「分析模型」这一整套和它的版本号，不列里面有哪些模型。
+private struct NightModelsPage: View {
+    @EnvironmentObject var jobs: DeviceJobs
+    @ObservedObject private var models = ModelStore.shared
+    @State private var bytes: Int64?
+    @State private var note: String?
+
+    /// 有录像正在分析时不换模型：它用着现在这一套。
+    private var analysing: Bool { jobs.items.contains { $0.state == .running } }
+    private func mb(_ n: Int64?) -> String { n.map { $0 > 0 ? "约 \(max(1, $0 / 1_048_576)) MB" : "约 200 MB" } ?? "约 200 MB" }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                status.nightCard(padding: 18, radius: 20)
+                NightGroup {
+                    NightRow(title: "版本") { value(ModelStore.installedVersion ?? "—") }
+                    NightRow(title: "占用空间") { value(bytes.map { Fmt.bytes(Int($0)) } ?? "—") }
+                }
+                .padding(.top, 12)
+                Text("录像在这台 iPhone 上分析，用的就是这一套分析模型。它不在安装包里，第一次分析前要下载一次；以后有新版本，新的分析开始前会自动换上，也可以在这里先更新。")
+                    .font(.system(size: 13)).foregroundStyle(Night.secondary).padding(.horizontal, 4)
+            }
+            .padding(16)
+        }
+        .navigationTitle("分析模型")
+        .task(id: models.phase) {
+            bytes = await Self.measure()
+            // 刚进来、暂停或装好以后都问一次：现在是哪个版本、还差多少
+            if models.phase == .idle || models.phase == .ready { await models.check() }
+        }
+    }
+
+    private func value(_ text: String) -> some View {
+        Text(text).font(.system(size: 15).monospacedDigit()).foregroundStyle(Night.secondary).textSelection(.enabled)
+    }
+
+    @ViewBuilder private var status: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            switch models.phase {
+            case .downloading:
+                head("arrow.down.circle", Night.text, "正在下载", "已下载 \(models.received / 1_048_576) / \(models.total / 1_048_576) MB，断了会接着下")
+                ProgressView(value: models.fraction).tint(Night.tint)
+                Button("暂停下载") { models.cancel() }.buttonStyle(NightOutlineButtonStyle())
+            case .installing:
+                head("gearshape.2", Night.text, "正在手机上准备", "下载好了，还要一两分钟")
+                ProgressView().tint(Night.secondary)
+            case .checking:
+                head("arrow.triangle.2.circlepath", Night.text, "正在检查", nil)
+            case .failed(let message):
+                head("exclamationmark.triangle", Night.red, "没有下载成", message)
+                Button("再试一次") { get() }.buttonStyle(NightPrimaryButtonStyle(height: 50))
+            case .idle, .ready:
+                if !models.isReady, (bytes ?? 0) > 0 {
+                    head("arrow.down.circle", Night.text, "下载了一部分", "还差\(mb(models.pendingBytes))，会从停下的地方接着下。")
+                    Button("接着下载") { get() }.buttonStyle(NightPrimaryButtonStyle(height: 50))
+                } else if !models.isReady {
+                    head("arrow.down.circle", Night.text, "还没有下载", "\(mb(models.pendingBytes))，建议连 Wi‑Fi。")
+                    Button("下载分析模型") { get() }.buttonStyle(NightPrimaryButtonStyle(height: 50))
+                } else if models.hasUpdate {
+                    head("arrow.up.circle", Night.text, "有新版本", analysing ? "有录像正在分析，分析完再更新。" : "\(mb(models.pendingBytes))，建议连 Wi‑Fi。现在这一套可以照常用。")
+                    Button("更新分析模型") { get() }.buttonStyle(NightPrimaryButtonStyle(height: 50)).disabled(analysing).opacity(analysing ? 0.4 : 1)
+                } else {
+                    head("checkmark.circle.fill", Night.green, "已全部装好", models.latestVersion == nil ? "可以直接分析录像。" : "已经是最新版本，可以直接分析录像。")
+                    Button("检查更新") { Task { note = await models.check() ? nil : "现在连不上服务器，稍后再试。" } }
+                        .buttonStyle(NightOutlineButtonStyle())
+                }
+            }
+            if let note { Text(note).font(.system(size: 13)).foregroundStyle(Night.red) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func head(_ icon: String, _ color: Color, _ title: String, _ sub: String?) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: icon).font(.system(size: 30)).foregroundStyle(color).frame(width: 36)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.system(size: 20, weight: .bold)).foregroundStyle(Night.text)
+                if let sub { Text(sub).font(.system(size: 14)).foregroundStyle(Night.secondary).fixedSize(horizontal: false, vertical: true) }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func get() {
+        note = nil
+        Task {
+            do { try await models.ensureReady(update: true) } catch is CancellationError {} catch {
+                // 还没装过的时候，错误已经显示在上面那一块里
+                if models.isReady { note = error.localizedDescription }
+            }
+        }
+    }
+
+    static func measure() async -> Int64 {
+        let root = ModelStore.root
+        return await Task.detached(priority: .utility) { () -> Int64 in
+            var n: Int64 = 0
+            guard let e = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey]) else { return 0 }
+            for case let f as URL in e {
+                if let r = try? f.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]), r.isRegularFile == true { n += Int64(r.fileSize ?? 0) }
+            }
+            return n
+        }.value
+    }
+}
+
 private struct NightStoragePage: View {
     @EnvironmentObject var jobs: DeviceJobs
     @State private var usage: NightMeView.Usage?
@@ -333,9 +531,9 @@ private struct NightStoragePage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("删掉一段，它的分析结果和回合视频就从这台手机上没了，不能恢复。相册里的原片不受影响，以后可以再分析一次。")
-                    .font(.system(size: 14)).foregroundStyle(Night.secondary).padding(.horizontal, 4)
                 if let u = usage {
+                    NightMeView.storageCard(u)
+                    NightSectionTitle("按录像清理").padding(.top, 12)
                     if u.items.isEmpty {
                         Text("这台手机上没有录像。").font(.system(size: 15)).foregroundStyle(Night.secondary).padding(.horizontal, 4).padding(.top, 8)
                     } else {
@@ -354,13 +552,15 @@ private struct NightStoragePage: View {
                             }
                         }
                     }
+                    Text("删掉一段，它的分析结果和回合视频就从这台手机上没了，不能恢复。相册里的原片不算在内，也不会被 App 删掉，以后可以再分析一次。")
+                        .font(.system(size: 13)).foregroundStyle(Night.secondary).padding(.horizontal, 4)
                 } else {
                     ProgressView().tint(Night.secondary).frame(maxWidth: .infinity).padding(.top, 40)
                 }
             }
             .padding(16)
         }
-        .navigationTitle("按录像清理")
+        .navigationTitle("存储空间")
         .task(id: NightMeView.key(jobs)) { usage = await NightMeView.measure(jobs) }
         .confirmationDialog("删除「\(removing?.title ?? "")」？", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
             Button("删除", role: .destructive) {
