@@ -117,10 +117,13 @@ struct CourtMap: View {
         return z.map { $0.map { points.isEmpty ? 0 : 100 * $0 / Double(points.count) } }
     }
 
-    static func hitPoints(_ spots: JSONValue) -> [CGPoint] {
+    struct Hit { let p: CGPoint; let t: Double }
+
+    /// 这个人的每一拍：击球时站的位置（球场坐标）和那一拍的时间。
+    static func hits(_ spots: JSONValue) -> [Hit] {
         spots["hits"].array.compactMap { h in
-            guard let x = h["xy"][0].double, let y = h["xy"][1].double else { return nil }
-            return CGPoint(x: x, y: y)
+            guard let x = h["xy"][0].double, let y = h["xy"][1].double, let t = h["t"].double else { return nil }
+            return Hit(p: CGPoint(x: x, y: y), t: t)
         }
     }
 
@@ -135,7 +138,7 @@ struct CourtMap: View {
     static func shares(_ spots: JSONValue, heat: JSONValue, side: String, basis: Basis) -> [[Double]] {
         switch basis {
         case .time: return grid(spots, heat: heat, side: side)
-        case .hits: return grid(points: hitPoints(spots), side: side)
+        case .hits: return grid(points: hits(spots).map(\.p), side: side)
         case .ready: return grid(points: readyPoints(spots), side: side)
         }
     }
@@ -165,14 +168,7 @@ struct CourtMap: View {
     /// 什么图层都没开时图上的那句话。
     static let emptyHint = "点上面选要看的内容"
 
-    struct Hit { let p: CGPoint; let t: Double }
-
-    private var hitList: [Hit] {
-        spots["hits"].array.compactMap { h in
-            guard let x = h["xy"][0].double, let y = h["xy"][1].double, let t = h["t"].double else { return nil }
-            return Hit(p: CGPoint(x: x, y: y), t: t)
-        }
-    }
+    private var hitList: [Hit] { Self.hits(spots) }
 
     var body: some View {
         GeometryReader { g in
@@ -266,9 +262,8 @@ struct CourtMap: View {
         }
 
         if layers.contains(.ready) {
-            for q in spots["ready"].array {
-                guard let x = q[0].double, let y = q[1].double else { continue }
-                let p = point(CGPoint(x: x, y: y), s: s)
+            for q in Self.readyPoints(spots) {
+                let p = point(q, s: s)
                 ctx.stroke(Path(ellipseIn: CGRect(x: p.x - 3.5, y: p.y - 3.5, width: 7, height: 7)), with: .color(Night.text.opacity(0.75)), lineWidth: 1.2)
             }
         }
