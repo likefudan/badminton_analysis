@@ -168,6 +168,9 @@ class PlayerStats:
     zones_pct: dict  # front / mid / back, left / right (from the player's own view)
     airborne_frames: int
     rally_distances_m: list = field(default_factory=list)
+    # per rally: frames in play with a position, as [front, mid, back, left, all] (right = all - left).
+    # findings.py splits the session in two with these and picks example rallies
+    rally_zone_frames: list = field(default_factory=list)
     heatmap: dict = field(default_factory=dict)  # cells over the player's half, for drawing
     # share of the in-play positions that were measured / interpolated (provenance.py)
     position_sources: dict = field(default_factory=dict)
@@ -213,9 +216,13 @@ def player_stats(track, t: np.ndarray, in_play: np.ndarray, rallies) -> PlayerSt
              "mid": 100 * np.mean(zone == 1) if len(zone) else 0.0,
              "back": 100 * np.mean(zone == 2) if len(zone) else 0.0,
              "left": 100 * np.sum(lat == 0) / n, "right": 100 * np.sum(lat == 1) / n}
-    rally_d = []
+    rally_d, rally_z = [], []
+    zone_all, lat_all = zone_of(np.nan_to_num(pos), track.side)
     for a, b in rallies:
         rally_d.append(round(float(steps[a:max(a, b - 1)].sum()), 2))
+        m = play[a:b]
+        z, la = zone_all[a:b][m], lat_all[a:b][m]
+        rally_z.append([int((z == 0).sum()), int((z == 1).sum()), int((z == 2).sum()), int((la == 0).sum()), int(m.sum())])
     return PlayerStats(
         id=track.id, name=track.name or f"球员 {track.id}", side="near" if track.side == 0 else "far",
         in_play_s=round(in_play_s, 2), distance_m=round(distance, 2),
@@ -223,7 +230,7 @@ def player_stats(track, t: np.ndarray, in_play: np.ndarray, rallies) -> PlayerSt
         max_speed_mps=round(float(np.nanmax(np.where(play, speed, np.nan))) if play.any() else 0.0, 2),
         sprints=int(sprints), zones_pct={k: round(float(v), 1) for k, v in zones.items()},
         airborne_frames=int(track.airborne.sum()), rally_distances_m=rally_d,
-        heatmap=heatmap(pos[play], track.side),
+        rally_zone_frames=rally_z, heatmap=heatmap(pos[play], track.side),
         position_sources=_position_share(track, play),
     )
 
@@ -243,7 +250,7 @@ def _position_share(track, play: np.ndarray) -> dict:
 VALUE_SOURCES = {
     "rallies": "derived", "in_play_s": "derived", "distance_m": "derived", "mean_speed_mps": "derived",
     "max_speed_mps": "derived", "sprints": "derived", "zones_pct": "derived", "rally_distances_m": "derived",
-    "heatmap": "derived", "airborne_frames": "derived", "name": "manual",
+    "rally_zone_frames": "derived", "heatmap": "derived", "airborne_frames": "derived", "name": "manual",
 }
 
 
