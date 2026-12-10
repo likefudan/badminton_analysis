@@ -43,3 +43,29 @@ def test_people_batched_into_smallest_model_in_order():
         assert calls == expected
         assert kpts.shape == (n, 17, 2)
         np.testing.assert_array_equal(kpts[:, 0, 0], np.arange(n))
+
+
+def _run(model, x):
+    import onnxruntime as ort
+
+    return ort.InferenceSession(model.SerializeToString(), providers=["CPUExecutionProvider"]).run(None, {"input": x})[0]
+
+
+def test_spp_pools_chained_give_the_same_output():
+    import onnx
+    from onnx import TensorProto, helper
+
+    from badminton.coreml_native import chain_spp_pools
+
+    pool = lambda k, out: helper.make_node("MaxPool", ["input"], [out], kernel_shape=[k, k], pads=[k // 2] * 4, strides=[1, 1])  # noqa: E731
+    # the 13 before the 9, as ONNX Runtime's optimiser may leave them: the nodes must be put back in order
+    nodes = [pool(13, "p13"), pool(5, "p5"), pool(9, "p9"), helper.make_node("Concat", ["input", "p5", "p9", "p13"], ["out"], axis=1)]
+    g = helper.make_graph(nodes, "spp", [helper.make_tensor_value_info("input", TensorProto.FLOAT, [1, 2, 20, 20])],
+                          [helper.make_tensor_value_info("out", TensorProto.FLOAT, [1, 8, 20, 20])])
+    m = helper.make_model(g, opset_imports=[helper.make_opsetid("", 11)], ir_version=7)
+    x = np.random.RandomState(0).randn(1, 2, 20, 20).astype(np.float32)
+    before = _run(m, x)
+    assert chain_spp_pools(m.graph) == 2
+    onnx.checker.check_model(m)
+    assert all(list(a.ints) == [5, 5] for n in m.graph.node if n.op_type == "MaxPool" for a in n.attribute if a.name == "kernel_shape")
+    np.testing.assert_array_equal(_run(m, x), before)

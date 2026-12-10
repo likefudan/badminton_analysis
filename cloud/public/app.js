@@ -915,19 +915,19 @@ setInterval(() => {
 // ---------- 页面切换：#/ 首页，#/upload 上传，#/v/<id> 一段录像，#/settings 设置，#/mac Mac 状态 ----------
 
 // 分析：#/ 我的录像，#/upload 上传，#/v/<id> 一段录像。标注：#/tasks 任务，#/materials 素材，#/review 审核，
-// #/label/<id>、#/strokes/<id> 标注页。账号菜单：#/team 成员，#/settings 设置，#/mac Mac 状态。
+// #/label/<id>、#/strokes/<id> 标注页。账号菜单：#/team 成员，#/settings 设置，#/mac Mac 状态，#/models 模型管理（管理员）。
 function route() {
   let h = location.hash || "#/";
   // 超级管理员什么都能进；别的管理员只有标注这一边和成员；标注员只有任务和标注页
   const labeling = /^#\/(tasks$|label\/|strokes\/)/.test(h);
   // 谁都能看「我的录像」和每段录像的结果页（超级管理员以外是只读的）；普通用户只有这些
-  const allowed = isOwner() || /^#\/(v\/[0-9a-f-]{36})?$/.test(h) || (!isViewer() && labeling) || (isAdmin() && /^#\/(materials|review|team)$/.test(h)) ||
+  const allowed = isOwner() || /^#\/(v\/[0-9a-f-]{36})?$/.test(h) || (!isViewer() && labeling) || (isAdmin() && /^#\/(materials|review|team|models)$/.test(h)) ||
     (isAnalyst() && h === "#/upload");
   if (!allowed) h = "#/";
   const m = h.match(/^#\/v\/([0-9a-f-]{36})$/);
   const lm = h.match(/^#\/label\/([0-9a-f-]{36})(?:\/t(\d+))?$/);
   const sm = h.match(/^#\/strokes\/([0-9a-f-]{36})(?:\/t(\d+))?$/);
-  const PAGES = { "#/upload": "vUpload", "#/settings": "vSettings", "#/mac": "vMac", "#/tasks": "vTasks", "#/materials": "vMaterials", "#/review": "vReview", "#/team": "vTeam" };
+  const PAGES = { "#/upload": "vUpload", "#/settings": "vSettings", "#/mac": "vMac", "#/tasks": "vTasks", "#/materials": "vMaterials", "#/review": "vReview", "#/team": "vTeam", "#/models": "vModels" };
   const name = m ? "vDetail" : lm ? "vLabel" : sm ? "vStrokes" : PAGES[h] || "vHome";
   for (const v of document.querySelectorAll(".view")) v.hidden = v.id !== name;
   $("navAnalysis").classList.toggle("on", ["vHome", "vUpload", "vDetail"].includes(name));
@@ -957,6 +957,7 @@ function route() {
   // 上一批已经传完：回到空白的上传页，方便接着传下一批
   if (name === "vUpload" && !$("upDone").hidden) resetQueue();
   if (name === "vSettings") { loadAi(); loadDemo(); }
+  if (name === "vModels") Models.open();
   if (name === "vMac") Mac.open();
   else Mac.close();
   if (name === "vHome") refreshList();

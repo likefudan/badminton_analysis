@@ -15,7 +15,13 @@ graph ends exactly like rtmlib's YOLOX cut before NMS (src/badminton/detector.py
   boxes  (1, 8400, 4)  x0, y0, x1, y1 in model-input pixels
   scores (1, 8400, 80) objectness x class score (column 0 = person)
 
-then converts it to Core ML fp16 the way coreml_native does, so iOS (PersonModels.swift) and
+The conversion chains SPP's 9x9 / 13x13 max pools into 5x5 pools in a row
+(coreml_native.chain_spp_pools, used for every model the Mac converts), which keeps every layer on
+the Neural Engine with outputs bit for bit the same (iPhone 16 Pro Max: 51 -> 9 ms per frame).
+Focus is left as it is: as a 6x6 stride-2 conv it saved ~1 ms but changed the sums' order, so the
+CPU and GPU outputs were no longer the same.
+
+It then converts it to Core ML fp16 the way coreml_native does, so iOS (PersonModels.swift) and
 the Mac's coremlnative backend take it unchanged. Outputs, in the badminton cache:
 
   yolox_m_coco.onnx                         (use with --det-model coco)

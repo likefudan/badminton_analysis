@@ -18,9 +18,15 @@ Only models whose terms allow commercial use (NOTICE, "Models shipped in the iPh
 
 Usage (on the Mac, after `badminton analyze` ran once with the coremlnative device):
 
-    python scripts/publish_app_models.py --dry-run        # list what would go up
-    python scripts/publish_app_models.py --out ~/ba-models # stage a folder only (Simulator: -modelsDir ~/ba-models)
-    python scripts/publish_app_models.py                   # upload, then make it the current version
+    python scripts/publish_app_models.py --dry-run          # list what would go up
+    python scripts/publish_app_models.py --out ~/ba-models  # stage a folder (Simulator / BA Dev: -modelsDir ~/ba-models)
+    python scripts/model_release.py record ~/ba-models --note "..."   # checks + models/releases/<version>.json
+    git add models/releases && git commit ...               # the record goes into the repository first
+    python scripts/publish_app_models.py --from ~/ba-models # upload files and record, then make it the current version
+
+Every published version has a release record (scripts/model_release.py): it is uploaded with the files
+(PUT /models/releases/<version>) and shown on the website's 「模型管理」 page. --record-only VERSION
+uploads the record of a version published before records existed.
 
 Uses the node key (~/.config/badminton/node.json or BA_ACCESS_TOKEN), like `badminton node`.
 Files already uploaded for this version are skipped, so a cut-off run can simply be started again.
@@ -32,8 +38,8 @@ import argparse
 import hashlib
 import json
 import os
-import re
 import shutil
+import subprocess
 import sys
 import time
 import urllib.error
@@ -44,23 +50,35 @@ CACHE = Path(os.environ.get("BADMINTON_CACHE", Path.home() / ".cache" / "badmint
 MAX_FILE = 95 * 1024 * 1024  # the Worker's limit for one PUT (cloud/src/models.ts)
 
 
+RTMPOSE_ONNX = Path.home() / ".cache/rtmlib/hub/checkpoints/rtmpose-m_simcc-body7_pt-body7_420e-256x192-e48f03d0_20230504.onnx"
+
+
 def pick(cache: Path) -> dict[str, Path]:
-    """name in the app -> file or .mlpackage folder in the cache."""
+    """name in the app -> file or .mlpackage folder in the cache.
+
+    The detector and pose packages are the exact ones the current conversion code makes (coreml_native's
+    cache names hash the ONNX and its graph rewrites), converted now if missing, so that older
+    conversions lying in the cache are never picked by mistake."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+    from badminton import coreml_native as cn
+
     out: dict[str, Path] = {}
-    pkgs = sorted(p for p in cache.glob("*.mlpackage") if p.is_dir())
-
-    def first(pred, what: str) -> None:
-        found = [p for p in pkgs if pred(p.name)]
-        if not found:
-            raise SystemExit(f"{cache} 里没有 {what}（先在 Mac 上用 coremlnative 跑一次 badminton analyze）")
-        out[found[0].name] = found[0]
-
     # only the COCO-trained YOLOX-m (Megvii, Apache-2.0): the rtmlib one is trained on Human-Art (non-commercial)
-    first(lambda n: n.startswith("yolox_m_") and "coco" in n and "det_fp16" in n and "humanart" not in n,
-          "COCO 训练的 YOLOX-m 检测模型（yolox_m_coco_det_fp16*.mlpackage，见 NOTICE）")
+    coco = cache / "yolox_m_coco.onnx"
+    if not coco.exists():
+        raise SystemExit(f"没有 {coco}（运行 scripts/export_yolox_coco_coreml.py）")
+    det = cn._cache_path(str(coco), "det_fp16")
+    if not det.is_dir():
+        raise SystemExit(f"没有 {det.name}：用现在的代码重新运行 scripts/export_yolox_coco_coreml.py")
+    out[det.name] = det
+    if not RTMPOSE_ONNX.exists():
+        raise SystemExit(f"没有 {RTMPOSE_ONNX}（先在 Mac 上跑一次 badminton analyze，rtmlib 会下载它）")
     for b in (1, 2, 4):
-        first(lambda n, b=b: n.startswith("rtmpose-m_") and "pose_fp16" in n and re.search(rf"_b{b}(_|$)", n.removesuffix(".mlpackage")),
-              f"RTMPose-m（{b} 人一批）")
+        pose = cn._cache_path(str(RTMPOSE_ONNX), f"pose_fp16_b{b}")
+        if not pose.is_dir():
+            print(f"转换 RTMPose-m（{b} 人一批）：{pose.name}", file=sys.stderr)
+            cn.load(str(RTMPOSE_ONNX), f"pose_fp16_b{b}", (256, 192), b, ["simcc_x", "simcc_y"])
+        out[pose.name] = pose
     tn = sorted((cache / "tracknet-ft-v1").glob("tracknetv3_tracknet_fp16_*.mlpackage")) or sorted(cache.glob("tracknetv3_tracknet_fp16_*.mlpackage"))
     if not tn:
         raise SystemExit("没有 TrackNet 的 Core ML 模型")
@@ -150,6 +168,36 @@ def token() -> str:
     raise SystemExit(f"没有节点钥匙：写在 {cfg} 的 token 里，或者设置 BA_ACCESS_TOKEN")
 
 
+def committed_record(version: str, staged: Path) -> dict:
+    """The release record of `version`: models/releases/<version>.json, committed and unchanged, and the
+    same as the staged folder's release.json (so what was checked is what goes up)."""
+    root = Path(__file__).resolve().parents[1]
+    rel = f"models/releases/{version}.json"
+    p = root / rel
+    if not p.exists():
+        raise SystemExit(f"没有 {rel}：先运行 scripts/model_release.py record {staged} --note ...")
+    tracked = subprocess.run(["git", "-C", str(root), "ls-files", "--error-unmatch", rel], capture_output=True)
+    dirty = subprocess.run(["git", "-C", str(root), "status", "--porcelain", "--", rel], capture_output=True, text=True).stdout.strip()
+    if tracked.returncode or dirty:
+        raise SystemExit(f"{rel} 还没提交（或有改动）：发布记录要先进仓库")
+    staged_rec = staged / "release.json"
+    if staged_rec.exists() and json.loads(staged_rec.read_text()) != json.loads(p.read_text()):
+        raise SystemExit(f"{staged_rec} 和 {rel} 不一样")
+    rec = json.loads(p.read_text())
+    if not rec.get("note", "").strip():
+        raise SystemExit(f"{rel} 没有说明（note）")
+    return rec
+
+
+def put_record(api: "Api", rec: dict) -> None:
+    body = json.dumps(rec, ensure_ascii=False).encode()
+    try:
+        with api.call("PUT", f"/models/releases/{rec['version']}", body=body, headers={"content-type": "application/json"}) as r:
+            print("发布记录：", r.read().decode())
+    except urllib.error.HTTPError as e:
+        raise SystemExit(f"传发布记录失败：{e.code} {e.read().decode(errors='replace')}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--cache", type=Path, default=CACHE)
@@ -157,14 +205,31 @@ def main() -> None:
     ap.add_argument("--note", default="", help="写进清单的说明（比如换了哪个模型）")
     ap.add_argument("--dry-run", action="store_true", help="只列出要传的文件")
     ap.add_argument("--out", type=Path, help="只把文件和 manifest.json 放进这个文件夹（模拟器用 -modelsDir），不上传")
+    ap.add_argument("--from", dest="staged", type=Path,
+                    help="发布 --out 放好、model_release.py record 记录过、记录已提交的文件夹")
+    ap.add_argument("--record-only", metavar="VERSION", help="只上传一个已发布版本的发布记录（补记录用）")
     a = ap.parse_args()
 
-    models = pick(a.cache.expanduser())
-    files = files_of(models)
-    m = manifest_for(files, a.note)
+    if a.record_only:
+        rec = committed_record(a.record_only, Path("/nonexistent"))
+        put_record(Api(a.url, token()), rec)
+        return
+    if a.staged:
+        staged = a.staged.expanduser()
+        m = json.loads((staged / "manifest.json").read_text())
+        files = [(f["path"], staged / f["path"]) for f in m["files"]]
+        for path, f in files:
+            if f.stat().st_size != next(x["size"] for x in m["files"] if x["path"] == path):
+                raise SystemExit(f"{path} 的大小和 manifest.json 对不上")
+        rec = committed_record(m["version"], staged)
+        m["note"] = rec["note"]
+    else:
+        models = pick(a.cache.expanduser())
+        files = files_of(models)
+        m = manifest_for(files, a.note)
+        for name, src in models.items():
+            print(f"  {name}  <-  {src}")
     total = sum(f["size"] for f in m["files"])
-    for name, src in models.items():
-        print(f"  {name}  <-  {src}")
     print(f"版本 {m['version']}：{len(files)} 个文件，共 {total / 2**20:.1f} MB")
     if a.dry_run:
         return
@@ -178,7 +243,10 @@ def main() -> None:
             shutil.copy2(f, dst)
         (out / "manifest.json").write_text(json.dumps(m, indent=1))
         print(f"放好了：{out}")
+        print(f"下一步：python scripts/model_release.py record {out} --note ...，提交记录，再 --from {out} 发布")
         return
+    if not a.staged:
+        raise SystemExit("发布要先有发布记录：--out 放好文件，scripts/model_release.py record 写记录并提交，再用 --from 发布")
 
     api = Api(a.url, token())
     for k, (path, f) in enumerate(files, 1):
@@ -199,6 +267,7 @@ def main() -> None:
                     raise
                 print(f"  出错（{e}），{2 ** attempt * 5} 秒后再试", flush=True)
                 time.sleep(2 ** attempt * 5)
+    put_record(api, rec)
     body = json.dumps(m).encode()
     try:
         with api.call("PUT", "/models/manifest", body=body, headers={"content-type": "application/json"}) as r:

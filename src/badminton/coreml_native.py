@@ -28,7 +28,11 @@ import numpy as np
 
 CACHE_DIR = Path(os.environ.get("BADMINTON_CACHE", Path.home() / ".cache" / "badminton"))
 POSE_BATCHES = (1, 2, 4)  # one model per size; the smallest that fits is used (4 = doubles)
-COMPUTE_UNITS = "CPU_AND_GPU"  # measured fastest on M5; the Neural Engine was slower for these models
+COMPUTE_UNITS = "CPU_AND_GPU"  # measured fastest on M5 before the rewrites below; the phone uses the Neural Engine
+# Graph rewrites applied before conversion (_prepare_onnx), part of every cached model's name so that
+# changing them converts again. Only rewrites whose Core ML outputs are bit for bit the old model's
+# on every compute unit (docs/model_releases.md).
+REWRITES = "spp5"
 
 
 def available() -> bool:
@@ -49,13 +53,69 @@ def can_convert() -> bool:
 
 
 def _cache_path(onnx_path: str, tag: str) -> Path:
-    digest = hashlib.sha1(Path(onnx_path).read_bytes()).hexdigest()[:10]
+    digest = hashlib.sha1(Path(onnx_path).read_bytes() + REWRITES.encode()).hexdigest()[:10]
     return CACHE_DIR / f"{Path(onnx_path).stem}_{tag}_{digest}.mlpackage"
 
 
+def chain_spp_pools(graph) -> int:
+    """SPP's parallel max pools (5, 9, 13, stride 1, "same" padding) -> 5x5 pools in a row.
+
+    A 9x9 max pool is two 5x5 ones in a row and a 13x13 three (SPPF), exactly, padding included:
+    a max has no rounding, so the Core ML outputs are bit for bit the old ones on the CPU, the GPU
+    and the Neural Engine (YOLOX-m and RTMPose-m, real frames). Core ML puts 9x9 and 13x13 pools on
+    the CPU, which cut the model into Neural Engine -> CPU -> Neural Engine: YOLOX-m on an iPhone
+    16 Pro Max went from 51 to 9 ms per frame. Returns how many pools were changed."""
+    def attr(n, name):
+        return next((a for a in n.attribute if a.name == name), None)
+
+    pools: dict[str, dict[int, object]] = {}
+    for n in graph.node:
+        if n.op_type != "MaxPool":
+            continue
+        k, p, s, c = (attr(n, x) for x in ("kernel_shape", "pads", "strides", "ceil_mode"))
+        ks = list(k.ints) if k else []
+        if len(ks) == 2 and ks[0] == ks[1] and ks[0] % 4 == 1 and (not s or set(s.ints) == {1}) \
+                and p and set(p.ints) == {ks[0] // 2} and not (c and c.i):
+            pools.setdefault(n.input[0], {})[ks[0]] = n
+    changed = 0
+    for siblings in pools.values():
+        for k in sorted(siblings):
+            smaller = siblings.get(k - 4)
+            if k <= 5 or smaller is None:  # no smaller sibling to build on: not the SPP pattern
+                continue
+            n = siblings[k]
+            n.input[0] = smaller.output[0]
+            attr(n, "kernel_shape").ints[:] = [5, 5]
+            attr(n, "pads").ints[:] = [2, 2, 2, 2]
+            changed += 1
+    if changed:  # a pool may now read one listed after it: move only such nodes, after what they read
+        done = {i.name for i in graph.input} | {i.name for i in graph.initializer} | {""}
+        ordered, waiting = [], []
+        for n in graph.node:
+            waiting.append(n)
+            moved = True
+            while moved:  # place every waiting node whose inputs exist, keeping their order
+                moved = False
+                for w in list(waiting):
+                    if all(i in done for i in w.input):
+                        ordered.append(w)
+                        done.update(w.output)
+                        waiting.remove(w)
+                        moved = True
+                        break
+        if waiting:
+            raise ValueError("graph has a cycle after chaining SPP pools")
+        nodes = [type(n)() for n in ordered]
+        for dst, src in zip(nodes, ordered):
+            dst.CopyFrom(src)
+        del graph.node[:]
+        graph.node.extend(nodes)
+    return changed
+
+
 def _prepare_onnx(src: str, dst: str, batch: int) -> None:
-    """Pin the batch dimension, fold constants (ONNX Runtime basic optimisation)
-    and tidy Clip nodes so onnx2torch can read the graph."""
+    """Pin the batch dimension, fold constants (ONNX Runtime basic optimisation),
+    tidy Clip nodes so onnx2torch can read the graph and chain SPP pools (chain_spp_pools)."""
     import onnx
     import onnxruntime as ort
 
@@ -74,6 +134,7 @@ def _prepare_onnx(src: str, dst: str, batch: int) -> None:
         if n.op_type == "Clip":  # onnx2torch rejects an empty trailing "max" input
             while n.input and n.input[-1] == "":
                 n.input.pop()
+    chain_spp_pools(m.graph)
     onnx.save(m, dst)
 
 

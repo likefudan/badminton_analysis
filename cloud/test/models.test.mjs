@@ -176,6 +176,37 @@ test("分析模型：发布、下载、断点续传、谁能用", async () => {
   assert.equal((await vic.get("/models/manifest")).status, 200); // 和没登录一样
 });
 
+test("模型发布记录：超级管理员传，管理员能看，普通用户看不到", async () => {
+  const rec = (version, extra = {}) => ({ format: 1, version, created: "2026-12-10T10:00:00Z", note: "测试", previous: null,
+    kinds: [{ kind: "detector", label: "人体检测", models: [{ name: "yolox_m_coco", version: "20261210-aaaaaaaa", changed: true }] }], ...extra });
+  const putRec = (v, body) => call(`/models/releases/${v}`, { method: "PUT", headers: json, body: JSON.stringify(body) });
+  assert.equal((await putRec("20261210-r1", rec("20261210-r1"))).status, 200);
+  assert.equal((await putRec("20261210-r2", rec("20261210-r2", { created: "2026-12-11T10:00:00Z", previous: "20261210-r1" }))).status, 200);
+  // 版本和地址不一样、没有说明、format 不对、地址不对
+  assert.equal((await putRec("20261210-r3", rec("20261210-r1"))).status, 400);
+  assert.equal((await putRec("20261210-r3", rec("20261210-r3", { note: " " }))).status, 400);
+  assert.equal((await putRec("20261210-r3", rec("20261210-r3", { format: 2 }))).status, 400);
+  assert.equal((await putRec("x!y", rec("x!y"))).status, 400);
+  // 列表：新的在前，带上线上当前版本（上一个测试发布的）
+  let res = await call("/models/releases");
+  assert.equal(res.status, 200);
+  const list = await res.json();
+  assert.deepEqual(list.releases.map((r) => r.version), ["20261210-r2", "20261210-r1"]);
+  assert.equal(list.current, (await (await call("/models/manifest")).json()).version);
+  assert.equal((await (await call("/models/releases/20261210-r1")).json()).note, "测试");
+  assert.equal((await call("/models/releases/20261210-nope")).status, 404);
+  // 不登录看不到（不像清单那样公开）；普通用户 403；管理员能看不能传
+  assert.equal((await fetch(BASE + "/models/releases")).status, 401);
+  const boss = as((await login("boss@example.com")).cookie);
+  const viv = as((await login("viv@example.com")).cookie);
+  assert.equal((await boss.post("/admin/users", { email: "viv@example.com", status: "active", role: "viewer" })).status, 200);
+  assert.equal((await viv.get("/models/releases")).status, 403);
+  assert.equal((await boss.post("/admin/users", { email: "viv@example.com", status: "active", role: "admin" })).status, 200);
+  assert.equal((await viv.get("/models/releases")).status, 200);
+  assert.equal((await viv.put("/models/releases/20261210-r9", rec("20261210-r9"))).status, 403);
+  assert.equal((await boss.get("/models/releases/20261210-r2")).status, 200);
+});
+
 test("App 的 AI 报告：要登录，只交摘要和问题，服务器只记次数", async () => {
   // 系统提示和追问模板和 App 里的一字不差
   const swift = readFileSync(new URL("../../ios/AnalysisKit/Sources/AnalysisKit/Review.swift", import.meta.url), "utf8");

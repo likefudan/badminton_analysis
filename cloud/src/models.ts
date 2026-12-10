@@ -12,6 +12,12 @@ import type { Who } from "./team";
 // 下载不用登录（2026-12-09 用户定：App 不登录就能用，隐私政策也这么写），按 IP 限速（wrangler.toml 的 MODEL_LIMITER）。
 //   PUT /models/files/<版本>/<路径>             超级管理员：传一个文件（每个文件小于 95 MB，Worker 单个请求上限约 100 MB）
 //   PUT /models/manifest                      超级管理员：发布这个版本
+// 发布记录（scripts/model_release.py，仓库里 models/releases/<版本>.json）：每个版本有哪些模型、各自的版本、来源和许可证、
+// 怎么转换的、测速、和上一版比怎样。放在 R2 的 models/releases/<版本>.json，给网站的「模型管理」页看。
+// 用户 2026-12-10 定：模型细节不给普通用户看，所以只有超级管理员和管理员能读。
+//   PUT /models/releases/<版本>                超级管理员：传一个版本的发布记录（发布脚本在 PUT 清单之前传）
+//   GET /models/releases                      超级管理员、管理员：所有发布记录（新的在前）和线上当前的版本
+//   GET /models/releases/<版本>                超级管理员、管理员：一个版本的发布记录
 
 export interface ModelsEnv {
   BUCKET: R2Bucket;
@@ -19,6 +25,8 @@ export interface ModelsEnv {
 }
 
 const MANIFEST_KEY = "models/manifest.json";
+const RELEASES = "models/releases/";
+const MAX_RECORD = 512 * 1024;
 const MAX_FILE = 95 * 1024 * 1024;
 const VERSION = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
@@ -88,6 +96,64 @@ async function serveModelFile(req: Request, env: ModelsEnv, key: string): Promis
 }
 
 const isModelPath = (path: string) => path === "/models/manifest" || path.startsWith("/models/files/");
+const isReleasePath = (path: string) => path === "/models/releases" || path.startsWith("/models/releases/");
+
+function cleanRecord(raw: unknown, version: string): Record<string, unknown> {
+  const o = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : null) as Record<string, unknown> | null;
+  if (!o || o.format !== 1) throw new HttpError(400, "发布记录的 format 不对");
+  if (o.version !== version) throw new HttpError(400, "发布记录里的 version 和地址不一样");
+  if (typeof o.note !== "string" || !o.note.trim()) throw new HttpError(400, "发布记录要有说明（note）");
+  if (typeof o.created !== "string" || !Array.isArray(o.kinds)) throw new HttpError(400, "发布记录缺少 created 或 kinds");
+  for (const k of o.kinds as unknown[]) {
+    const kind = (k && typeof k === "object" ? k : {}) as Record<string, unknown>;
+    if (typeof kind.kind !== "string" || !Array.isArray(kind.models)) throw new HttpError(400, "发布记录的 kinds 不对");
+    for (const m of kind.models as unknown[]) {
+      const x = (m && typeof m === "object" ? m : {}) as Record<string, unknown>;
+      if (typeof x.name !== "string" || typeof x.version !== "string") throw new HttpError(400, "发布记录里的模型缺少 name 或 version");
+    }
+  }
+  return o;
+}
+
+/** GET / PUT /models/releases…: the release records (scripts/model_release.py). */
+async function releasesApi(req: Request, env: ModelsEnv, path: string, who: Who): Promise<Response> {
+  const admin = who.role === "admin" && who.status === "active" && !who.mediaOnly;
+  if (!admin) throw new HttpError(403, "只有管理员能看模型的发布记录");
+  const version = path.startsWith("/models/releases/") ? path.slice("/models/releases/".length) : "";
+  if (version && !VERSION.test(version)) throw new HttpError(400, "模型版本不对");
+  if (req.method === "PUT") {
+    if (!who.owner) throw new HttpError(403, "只有超级管理员可以发布模型");
+    if (!version) throw new HttpError(405, "不支持这个方法");
+    const text = await req.text();
+    if (text.length > MAX_RECORD) throw new HttpError(413, "发布记录太大");
+    let raw: unknown;
+    try { raw = JSON.parse(text); } catch { throw new HttpError(400, "发布记录不是 JSON"); }
+    const rec = cleanRecord(raw, version);
+    await env.BUCKET.put(RELEASES + version + ".json", JSON.stringify(rec), { httpMetadata: { contentType: "application/json" } });
+    return json({ version, bytes: text.length });
+  }
+  if (req.method !== "GET") throw new HttpError(405, "不支持这个方法");
+  if (version) {
+    const object = await env.BUCKET.get(RELEASES + version + ".json");
+    if (!object) throw new HttpError(404, "没有这个版本的发布记录");
+    return new Response(object.body, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+  }
+  const keys: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await env.BUCKET.list({ prefix: RELEASES, cursor });
+    keys.push(...page.objects.map((o) => o.key));
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  const records = (await Promise.all(keys.map(async (k) => {
+    const o = await env.BUCKET.get(k);
+    return o ? (await o.json().catch(() => null)) as Record<string, unknown> | null : null;
+  }))).filter((r): r is Record<string, unknown> => Boolean(r));
+  records.sort((a, b) => String(b.created).localeCompare(String(a.created)));
+  const manifest = await env.BUCKET.get(MANIFEST_KEY);
+  const current = manifest ? ((await manifest.json().catch(() => null)) as { version?: string } | null)?.version ?? null : null;
+  return json({ current, releases: records });
+}
 
 /** GET / HEAD /models/…, without an account; null for anything else. */
 export async function modelsPublicApi(req: Request, env: ModelsEnv, path: string): Promise<Response | null> {
@@ -111,8 +177,9 @@ export async function modelsPublicApi(req: Request, env: ModelsEnv, path: string
   return serveModelFile(req, env, fileKey(rest.slice(0, slash), decode(rest.slice(slash + 1))));
 }
 
-/** PUT /models/… (the super admin publishes); null when the path is not one of these. */
+/** PUT /models/… (the super admin publishes) and the release records; null when the path is not one of these. */
 export async function modelsApi(req: Request, env: ModelsEnv, path: string, who: Who): Promise<Response | null> {
+  if (isReleasePath(path)) return releasesApi(req, env, path, who);
   if (!isModelPath(path)) return null;
   const m = req.method;
   if (m !== "PUT") throw new HttpError(405, "不支持这个方法");

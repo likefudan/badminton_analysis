@@ -22,6 +22,7 @@ struct Checkpoint: Codable {
     var frameTiming: String?        // where the last run of the frame pass spent its time (FrameClock)
     var seconds: [String: Double] = [:]  // per step
     var runs = 0                    // how often the analysis was started (1 = never cut off)
+    var modelsVersions: [String]?   // model versions (ModelStore) the frame pass ran with, in order (resumed runs may differ)
 
     static func load(_ url: URL) -> Checkpoint? {
         guard let d = try? Data(contentsOf: url) else { return nil }
