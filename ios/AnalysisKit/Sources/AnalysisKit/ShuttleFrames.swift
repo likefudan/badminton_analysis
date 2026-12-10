@@ -564,3 +564,66 @@ extension RGBImage {
             .passVertical(H)
     }
 }
+
+/// The steps `RGBImage.modelInput(_ px:)` takes for a frame of a given size, for running them
+/// elsewhere (the app does them on the GPU) with exactly the same arithmetic: an optional k x k block
+/// average (`blockTable`), then Pillow's two bicubic passes in Pillow's order (`flatCoeffs`).
+/// nil for a frame that needs OpenCV's generic area resampling (a side not divisible by k).
+public struct ModelInputPlan: Equatable {
+    public enum Step: Equatable {
+        case block(k: Int)  // w x h -> w/k x h/k
+        case horizontal(outW: Int)
+        case vertical(outH: Int)
+    }
+    public let steps: [Step]
+
+    public init?(width: Int, height: Int) {
+        var w = width, h = height
+        var steps: [Step] = []
+        let k = min(w / (2 * ShuttleNet.width), h / (2 * ShuttleNet.height))
+        if k >= 2 {
+            guard w % k == 0, h % k == 0 else { return nil }
+            steps.append(.block(k: k))
+            w /= k; h /= k
+        }
+        let outW = ShuttleNet.width, outH = ShuttleNet.height
+        let dh = h - outH, dw = w - outW
+        let hor: [Step] = w == outW ? [] : [.horizontal(outW: outW)]
+        let ver: [Step] = h == outH ? [] : [.vertical(outH: outH)]
+        if !(outW == w && outH == h) { steps += dh > 0 && dh > dw * 2 ? ver + hor : hor + ver }
+        self.steps = steps
+    }
+
+    /// The steps run on the CPU (RGBImage's own passes): the same picture as `modelInput`.
+    public func run(_ img: RGBImage) -> RGBImage {
+        var img = img
+        for s in steps {
+            switch s {
+            case .block(let k): img = img.shrinkArea(k)
+            case .horizontal(let w): img = img.passHorizontal(w)
+            case .vertical(let h): img = img.passVertical(h)
+            }
+        }
+        return img
+    }
+}
+
+extension RGBImage {
+    /// Pillow's fixed-point bicubic weights for `inSize` -> `outSize`, flat: per output pixel its first
+    /// input pixel and number of taps, and `maxTaps` weights (zero-padded); clip with `>> precision`.
+    public static func flatCoeffs(_ inSize: Int, _ outSize: Int) -> (start: [Int32], taps: [Int32], weights: [Int32], maxTaps: Int, precision: Int32) {
+        let c = FlatCoeffs(inSize, outSize)
+        return (c.start.map { Int32($0) }, c.taps.map { Int32($0) }, c.weights, c.maxTaps, precisionBits)
+    }
+
+    /// The block average's result for every possible sum of a k x k block (0 ... 255 k²): the same
+    /// arithmetic as `blockAverage`.
+    public static func blockTable(_ k: Int) -> [UInt8] {
+        let scale = Float(1) / Float(k * k)
+        return (0...(255 * k * k)).map { s -> UInt8 in
+            let r = Int32(s)
+            if k == 2 { return UInt8(truncatingIfNeeded: (r &+ 2) >> 2) }
+            return UInt8(max(0, min(255, (Float(r) * scale).rounded(.toNearestOrEven))))
+        }
+    }
+}

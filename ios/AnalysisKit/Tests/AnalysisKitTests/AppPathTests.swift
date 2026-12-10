@@ -19,6 +19,24 @@ final class AppPathTests: XCTestCase {
         }
     }
 
+    /// ModelInputPlan (what the app's GPU shrink runs) gives modelInput's picture, step by step.
+    func testModelInputPlan() {
+        var rng = SystemRandomNumberGenerator()
+        for (w, h) in [(3840, 2160), (1920, 1080), (1280, 720), (1080, 1920), (2160, 3840), (512, 288), (640, 360), (3072, 1728)] {
+            let img = RGBImage(width: w, height: h, data: (0..<(w * h * 3)).map { _ in UInt8.random(in: 0...255, using: &rng) })
+            guard let plan = ModelInputPlan(width: w, height: h) else { return XCTFail("\(w)x\(h)") }
+            XCTAssertEqual(plan.run(img), img.modelInput(), "\(w)x\(h) \(plan.steps)")
+        }
+        XCTAssertEqual(ModelInputPlan(width: 3840, height: 2160)?.steps, [.block(k: 3), .horizontal(outW: 512), .vertical(outH: 288)])
+        XCTAssertEqual(ModelInputPlan(width: 1080, height: 1920)?.steps, [.vertical(outH: 288), .horizontal(outW: 512)])
+        XCTAssertNil(ModelInputPlan(width: 2100, height: 1201))  // k = 2, odd height: OpenCV's generic area resampling
+        for k in 2...4 {
+            let t = RGBImage.blockTable(k)
+            XCTAssertEqual(t.count, 255 * k * k + 1)
+            XCTAssertEqual(t.last, 255)
+        }
+    }
+
     func testRGBCopyOrder() {
         let bytes: [UInt8] = [1, 2, 3, 255, 4, 5, 6, 255]
         bytes.withUnsafeBufferPointer { buf in
