@@ -3,12 +3,17 @@ import SwiftUI
 /// 夜场风格的「我」（从首页右上角头像进）：这台手机上的录像占了多少空间、默认打法、可选的账号（只有 AI 教练要）、帮助。
 /// App 不登录就能用，所以账号放在后面，占用空间放最前面。
 struct NightMeView: View {
+    #if DEBUG
+    static let isDebugBuild = true
+    #else
+    static let isDebugBuild = false
+    #endif
+
     @EnvironmentObject var app: AppState
     @EnvironmentObject var store: VideoStore
     @EnvironmentObject var jobs: DeviceJobs
     @Environment(\.dismiss) private var dismiss
     @AppStorage("uploadMode") private var mode = "doubles"
-    @AppStorage("uiStyle") private var style = "night"
     @AppStorage("detectorOnGPU") private var detectorOnGPU = false
     @State private var usage: Usage?
     @State private var ai: AIInfo?
@@ -69,7 +74,7 @@ struct NightMeView: View {
                         }
                     }
                     // 开发工具只给开发版和超级管理员看：上架版里普通用户（和审核员）看不到
-                    if SettingsView.isDebugBuild || app.me?.isOwner == true { developer }
+                    if Self.isDebugBuild || app.me?.isOwner == true { developer }
                 }
                 .buttonStyle(.plain)
                 .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 32)
@@ -310,14 +315,6 @@ struct NightMeView: View {
         VStack(spacing: 8) {
             NightSectionTitle("开发者")
             NightGroup {
-                NightRow(title: "界面风格", sub: "另外两种是旧界面") {
-                    Picker("界面风格", selection: $style) {
-                        Text("夜场").tag("night")
-                        Text("球场绿").tag("court")
-                        Text("原生").tag("native")
-                    }
-                    .pickerStyle(.segmented).frame(width: 190)
-                }
                 Button { showBench = true } label: { NightRow(title: "测速", sub: "Core ML 模型、解码") }
                 NightRow(title: "试验：人体检测用 GPU", sub: "从下一段新分析起生效") {
                     Toggle("人体检测用 GPU", isOn: $detectorOnGPU).labelsHidden().tint(Night.yellow)
@@ -373,5 +370,13 @@ private struct NightStoragePage: View {
         } message: {
             Text("分析结果和回合视频会从这台手机上删掉，不能恢复。相册里的原片不受影响。")
         }
+    }
+}
+
+extension Bundle {
+    var versionText: String {
+        let v = infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        let b = infoDictionary?["CFBundleVersion"] as? String ?? "?"
+        return "\(v) (\(b))"
     }
 }

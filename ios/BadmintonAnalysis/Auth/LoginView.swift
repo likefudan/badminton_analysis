@@ -8,7 +8,6 @@ struct LoginView: View {
     @Environment(\.webAuthenticationSession) private var webAuth
     @Environment(\.colorScheme) private var scheme
     @State private var appleNonce = Nonce.make()
-    private var court: Bool { Theme.isCourt }
 
     var body: some View {
         VStack(spacing: 20) {
@@ -19,10 +18,10 @@ struct LoginView: View {
                 .frame(width: 96, height: 96)
                 .clipShape(RoundedRectangle(cornerRadius: 22))
             Text("Badminton Analysis").font(.title.bold())
-                .foregroundStyle(court ? Color.white : Color.primary)
+                .foregroundStyle(Color.primary)
             Text("登录只用来在 App 里生成 AI 报告（测试功能，要管理员给账号开通）。App 只把统计摘要（文字）、球员名字和你的提问发给服务器，录像和结果不出手机。")
                 .font(.subheadline)
-                .foregroundStyle(court ? Color.white.opacity(0.8) : Color.secondary)
+                .foregroundStyle(Color.secondary)
                 .multilineTextAlignment(.center)
             Spacer()
             SignInWithAppleButton(.signIn) { req in
@@ -32,7 +31,7 @@ struct LoginView: View {
             } onCompletion: { result in
                 Task { await apple(result) }
             }
-            .signInWithAppleButtonStyle(court || scheme == .dark ? .white : .black)
+            .signInWithAppleButtonStyle(scheme == .dark ? .white : .black)
             .frame(height: 50)
 
             Button { Task { await google() } } label: {
@@ -41,27 +40,27 @@ struct LoginView: View {
                     Text("用 Google 登录").font(.system(size: 19, weight: .medium))
                 }
                 .frame(maxWidth: .infinity, minHeight: 50)
-                .foregroundStyle(court ? Color.black : Color.primary)
-                .background(court ? Color.white : Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
+                .foregroundStyle(Color.primary)
+                .background(Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
             }
             .buttonStyle(.plain)
 
-            if app.busy { ProgressView("正在登录…").tint(court ? Color.white : nil) }
+            if app.busy { ProgressView("正在登录…") }
             if let e = app.error {
-                Text(e).font(.footnote).foregroundStyle(court ? Theme.yellow : .red).multilineTextAlignment(.center)
+                Text(e).font(.footnote).foregroundStyle(Night.red).multilineTextAlignment(.center)
             }
             HStack(spacing: 16) {
                 Link("服务条款", destination: APIClient.site.appendingPathComponent("terms.html"))
                 Link("隐私政策", destination: APIClient.site.appendingPathComponent("privacy.html"))
             }
             .font(.footnote)
-            .tint(court ? Color.white.opacity(0.85) : Color.accentColor)
+            .tint(Night.yellow)
             .padding(.top, 8)
-            DemoLoginButton(tint: court ? Color.white.opacity(0.85) : Color.accentColor)
+            DemoLoginButton(tint: Night.yellow)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background { if court { Theme.heroGradient.ignoresSafeArea() } }
+        .background(Night.bg.ignoresSafeArea())
         .disabled(app.busy)
     }
 

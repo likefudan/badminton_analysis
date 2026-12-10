@@ -22,7 +22,7 @@ struct NightManageSheet: View {
     }
 
     private var redoRunning: Bool { jobs.items.contains { $0.redoOf == video.id } }
-    private var files: [(ResultFile, String)] { VideosTab.order.compactMap { name, title in video.result(name).map { ($0, title) } } }
+    private var files: [(ResultFile, String)] { SaveVideoButton.order.compactMap { name, title in video.result(name).map { ($0, title) } } }
     private var courtPictures: [(ResultFile, String)] {
         video.results.compactMap { r in
             if r.name == "court.png" || r.name == "court.jpg" { return (r, "绿线应该压在球场的白线上。压得不准的话，位置和距离都会偏，可以「重新分析」。") }

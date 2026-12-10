@@ -9,14 +9,12 @@ struct BadmintonAnalysisApp: App {
     @StateObject private var app = AppState()
     @StateObject private var store = VideoStore()
     @StateObject private var jobs = DeviceJobs.shared
-    @AppStorage("uiStyle") private var style = "night"
 
     var body: some Scene {
         WindowGroup {
             RootView()
-                .id(style) // rebuild every screen when the style is switched
-                .tint(style == "native" ? Color.blue : style == "night" ? Night.yellow : Color.accentColor)
-                .preferredColorScheme(style == "night" ? .dark : nil)
+                .tint(Night.yellow)
+                .preferredColorScheme(.dark)   // 只有深色一种样子，不跟系统的浅色模式走
                 .environmentObject(app)
                 .environmentObject(store)
                 .environmentObject(jobs)
