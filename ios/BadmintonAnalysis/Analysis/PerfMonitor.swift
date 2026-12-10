@@ -79,7 +79,7 @@ final class PerfMonitor: ObservableObject {
                 Stage(name: "找球 TrackNet", chip: "神经引擎", ms: ms[0], base: base?.ms[0]),
                 Stage(name: "人体检测", chip: s.detectorOnGPU ? "GPU" : "神经引擎", ms: ms[1], base: base?.ms[1]),
                 Stage(name: "骨架", chip: "神经引擎", ms: ms[2], base: base?.ms[2]),
-                Stage(name: "解码和缩图", chip: "CPU", ms: ms[3], base: base?.ms[3]),
+                Stage(name: "解码和缩图", chip: "硬解 + CPU", ms: ms[3], base: base?.ms[3]),
             ]
             st.points.append(Point(t: s.t, fps: fps, thermal: ProcessInfo.processInfo.thermalState))
             st.points.removeAll { $0.t < s.t - Self.history }
@@ -162,7 +162,7 @@ final class PerfMonitor: ObservableObject {
         st.stages = [Stage(name: "找球 TrackNet", chip: "神经引擎", ms: 19.8, base: 13.9),
                      Stage(name: "人体检测", chip: "GPU", ms: 21.5, base: 19.7),
                      Stage(name: "骨架", chip: "神经引擎", ms: 12.1, base: 8.8),
-                     Stage(name: "解码和缩图", chip: "CPU", ms: 6.3, base: 6.2)]
+                     Stage(name: "解码和缩图", chip: "硬解 + CPU", ms: 6.3, base: 6.2)]
         st.thermal = .serious; st.cpuCores = 3.4; st.memoryMB = 1229; st.availableMB = 2150
         st.battery = 0.82; st.charging = true
         state = st
