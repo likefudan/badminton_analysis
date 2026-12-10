@@ -81,6 +81,14 @@ videos[0]['results'].append({'name': 'review.md', 'size': os.path.getsize(src)})
 json.dump({'videos': videos, 'node': {'name': 'Mac', 'seenAt': iso(now + 86400 * 365)}, 'now': iso(now)}, open(f'{OUT}/videos.json', 'w'), ensure_ascii=False)
 json.dump({'available': True, 'approved': True, 'quota': {'reports': {'used': 2, 'limit': 10}, 'asks': {'used': 12, 'limit': 30}}},
           open(f'{OUT}/ai.json', 'w'))
+# 超级管理员看到的（-demoLogin owner）：没有次数限制，带能选的模型
+json.dump({'available': True, 'approved': True, 'quota': None, 'defaultModel': 'claude-sonnet-5-5', 'models': [
+    {'id': 'claude-sonnet-5-5', 'label': 'Claude Sonnet 5.5', 'provider': 'Azure AI Foundry'},
+    {'id': 'claude-opus-5-5', 'label': 'Claude Opus 5.5', 'provider': 'Azure AI Foundry'},
+    {'id': 'gpt-6.1-sol', 'label': 'GPT-6.1 Sol', 'provider': 'Azure AI Foundry'},
+    {'id': 'anthropic/claude-sonnet-5-5', 'label': 'Claude Sonnet 5.5', 'provider': 'Anthropic'},
+    {'id': 'anthropic/claude-fable-5-2', 'label': 'Claude Fable 5.2', 'provider': 'Anthropic'},
+]}, open(f'{OUT}/ai-owner.json', 'w'))
 json.dump({'text': '先练挑球时的下蹲：膝盖再弯一些，重心低了，挑出去的球会更高更深。', 'quota': {'reports': {'used': 2, 'limit': 10}, 'asks': {'used': 13, 'limit': 30}}},
           open(f'{OUT}/answer.json', 'w'), ensure_ascii=False)
 
