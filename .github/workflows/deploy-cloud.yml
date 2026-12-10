@@ -15,7 +15,8 @@ name: 部署 ba.llmat.dev
 #                          Bundle ID 填 dev.llmat.badmintonanalysis；没有时 App 只能用 Apple 登录（或 App 把网页客户端设成 serverClientID）
 #   APPLE_TEAM_ID、APPLE_KEY_ID、APPLE_PRIVATE_KEY  可选：删除账号时向 Apple 撤销授权（App Store 要求）。
 #                          Apple 开发者后台 › Keys 建一个勾了「Sign in with Apple」的密钥，PRIVATE_KEY 是 .p8 文件的全部内容
-#   AI_API_KEY 或 AZURE_API_KEY  可选：AI 报告用的模型的 API key（地址和模型名在 cloud/wrangler.toml 的 [vars]）；没有就不出报告
+#   AI_API_KEY 或 AZURE_API_KEY  可选：AI 报告用 Azure AI Foundry 上的模型时的 API key（地址在 cloud/wrangler.toml 的 [vars]）
+#   ANTHROPIC_API_KEY      可选：AI 报告直接用 Anthropic 的模型时的 API key。两个都没有就不出报告；用哪一家在网站「设置」里选
 on:
   push:
     branches: [main]
@@ -174,11 +175,17 @@ jobs:
       - name: 设置 AI 报告的 API key（有才设）
         env:
           AI_API_KEY: ${{ secrets.AI_API_KEY || secrets.AZURE_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           if [ -n "$AI_API_KEY" ]; then
             printf '%s' "$AI_API_KEY" | npx wrangler secret put AI_API_KEY
           else
-            echo "没有 AI_API_KEY，跳过（网站不出 AI 报告）"
+            echo "没有 AI_API_KEY，跳过（用不了 Azure 上的模型）"
+          fi
+          if [ -n "$ANTHROPIC_API_KEY" ]; then
+            printf '%s' "$ANTHROPIC_API_KEY" | npx wrangler secret put ANTHROPIC_API_KEY
+          else
+            echo "没有 ANTHROPIC_API_KEY，跳过（用不了 Anthropic 直连的模型；Worker 里已有的不变）"
           fi
 
       - name: 线上检查

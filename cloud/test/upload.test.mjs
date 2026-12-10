@@ -23,7 +23,10 @@ const ai = createServer((req, res) => {
   req.on("data", (c) => (body += c));
   req.on("end", () => {
     const openai = req.url === "/openai/chat/completions";
-    if ((openai ? req.headers["api-key"] : req.headers["x-api-key"]) !== "test-ai-key" || (!openai && req.url !== "/anthropic/v1/messages")) {
+    // Azure 的 key 只认 Azure 的两个地址，Anthropic 的 key 只认直连的地址：发串了就是 401
+    const direct = req.url === "/direct/v1/messages";
+    const key = openai ? req.headers["api-key"] : req.headers["x-api-key"];
+    if (key !== (direct ? "test-anthropic-key" : "test-ai-key") || (!openai && !direct && req.url !== "/anthropic/v1/messages")) {
       res.writeHead(401, { "content-type": "application/json" });
       return res.end(JSON.stringify({ type: "error", error: { type: "authentication_error", message: "invalid key or path " + req.url } }));
     }
@@ -57,7 +60,7 @@ before(async () => {
   });
   server = spawn("npx", ["wrangler", "dev", "--local", "--port", String(PORT), "--persist-to", state,
     "--var", `ACCESS_TOKEN:${TOKEN}`, "--var", "NODE_TOKEN:node-key", "--var", "LABEL_SYNC_DELAY_S:0",
-    "--var", "AI_API_KEY:test-ai-key", "--var", `AI_ENDPOINT_ANTHROPIC:http://127.0.0.1:${AI_PORT}/anthropic`,
+    "--var", "AI_API_KEY:test-ai-key", "--var", "ANTHROPIC_API_KEY:test-anthropic-key", "--var", `ANTHROPIC_BASE_URL:http://127.0.0.1:${AI_PORT}/direct`, "--var", `AI_ENDPOINT_ANTHROPIC:http://127.0.0.1:${AI_PORT}/anthropic`,
     "--var", `AI_ENDPOINT_OPENAI:http://127.0.0.1:${AI_PORT}/openai`, "--show-interactive-dev-session=false"], { stdio: "ignore", env: { ...process.env, CI: "1" } });
   for (let i = 0; i < 120; i++) {
     try { if ((await fetch(BASE + "/me")).status === 401) return; } catch {}
@@ -337,6 +340,11 @@ test("AI 报告：网站拿节点传上来的统计摘要去问模型，存成�
   assert.ok(info.models.some((m) => m.id === "gpt-6.1-sol" && m.priceIn === 2 && m.priceOut === 10));
   assert.ok(info.models.some((m) => m.id === "gpt-6.1-terra" && m.priceIn === null));
   assert.deepEqual(info.usage, []);
+  // 两家都配了 key；Anthropic 直连的模型另列，id 带前缀
+  assert.deepEqual(info.providers, [{ id: "azure", label: "Azure AI Foundry", available: true }, { id: "anthropic", label: "Anthropic", available: true }]);
+  assert.deepEqual(info.models.filter((m) => m.provider === "anthropic").map((m) => [m.id, m.priceIn, m.priceOut]), [
+    ["anthropic/claude-sonnet-5-5", 2, 10], ["anthropic/claude-opus-5-5", 4, 20], ["anthropic/claude-fable-5-2", 8, 40], ["anthropic/claude-haiku-5-5", 0.1, 0.5],
+  ]);
 
   // 还没有统计摘要
   assert.equal((await post(`/videos/${v.id}/review`)).status, 409);
@@ -362,7 +370,7 @@ test("AI 报告：网站拿节点传上来的统计摘要去问模型，存成�
     body: JSON.stringify({ defaultModel: "gpt-6.1-sol", prices: { "gpt-6.1-sol": { in: 3, out: 12 }, "claude-sonnet-5-5": { in: 3, out: 15 }, junk: { in: 1, out: 1 } } }),
   })).json();
   assert.equal(info.defaultModel, "gpt-6.1-sol");
-  assert.deepEqual(info.models.find((m) => m.id === "gpt-6.1-sol"), { id: "gpt-6.1-sol", label: "GPT-6.1 Sol", priceIn: 3, priceOut: 12 });
+  assert.deepEqual(info.models.find((m) => m.id === "gpt-6.1-sol"), { id: "gpt-6.1-sol", label: "GPT-6.1 Sol", provider: "azure", priceIn: 3, priceOut: 12 });
 
   // 追问：带上原来的摘要、报告和之前的问答；现在默认走 OpenAI 接口
   assert.equal((await post(`/videos/${v.id}/review/ask`, { question: " " })).status, 400);
@@ -381,6 +389,16 @@ test("AI 报告：网站拿节点传上来的统计摘要去问模型，存成�
   assert.deepEqual(aiCalls.at(-1).messages.slice(2).map((m) => m.content), ["追问：先练什么？", "先练步法。", "追问：为什么？"]);
   const qa = await (await call(`/videos/${v.id}/results/review.qa.md`)).text();
   assert.equal(qa, "## 问：先练什么？\n\n先练步法。\n\n## 问：为什么？\n\n先练步法。\n\n");
+
+  // 改用 Anthropic 直连：走 api.anthropic.com 那边的地址和它自己的 key（假服务核对了），发过去的模型名不带前缀；用量按带前缀的 id 另记
+  info = await (await call("/ai/settings", { method: "PUT", headers: json, body: JSON.stringify({ defaultModel: "anthropic/claude-fable-5-2" }) })).json();
+  assert.equal(info.defaultModel, "anthropic/claude-fable-5-2");
+  res = await post(`/videos/${v.id}/review/ask`, { question: "再说说？" });
+  assert.equal(res.status, 200);
+  assert.deepEqual([aiCalls.at(-1).path, aiCalls.at(-1).model], ["/direct/v1/messages", "claude-fable-5-2"]);
+  const d = (await res.json()).video.ai.at(-1);
+  assert.deepEqual([d.model, d.inputTokens, d.outputTokens], ["anthropic/claude-fable-5-2", 1000, 500]);
+  assert.ok(Math.abs(d.costUsd - (1000 * 8 + 500 * 40) / 1e6) < 1e-9);
 
   // 重新生成报告后，旧的追问清掉；累计用量按模型分开，录像删了也还在
   v = await (await post(`/videos/${v.id}/review`, { model: "claude-sonnet-5-5" })).json();
