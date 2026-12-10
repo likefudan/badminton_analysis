@@ -30,4 +30,58 @@ final class RallyCutTests: XCTestCase {
         XCTAssertEqual(RallyCut.labelText(number: 3, lengthS: 12.5, total: 20), "回合 3/20 · 12 秒")
         XCTAssertEqual(RallyCut.labelText(number: 3, lengthS: 13.5, total: 20), "回合 3/20 · 14 秒")
     }
+
+    // ---- one list of rallies: the points table's (the same cases as tests/test_cut.py)
+
+    static let points = try! JSON.parse("""
+    {"rallies": [
+      {"n": 1, "start_s": 3.0, "end_s": 9.0, "dead_ball": false},
+      {"n": 0, "start_s": 12.0, "end_s": 12.4, "dead_ball": true},
+      {"n": 2, "start_s": 15.0, "end_s": 21.0, "dead_ball": false},
+      {"n": 0, "start_s": 30.0, "end_s": 36.0, "dead_ball": true, "program": {"dead_ball": false}},
+      {"n": 3, "start_s": 40.0, "end_s": 40.5, "dead_ball": false, "program": {"dead_ball": true}}]}
+    """)
+    static let movement = try! JSON.parse(#"{"rallies": [{"start_s": 2.0, "end_s": 38.0}]}"#)
+
+    func testRalliesComeFromThePointsTable() throws {
+        let s = try RallyCut.source(movement: Self.movement, points: Self.points)
+        XCTAssertEqual(s.rallies.map(\.0), [3, 15, 30])
+        XCTAssertEqual(s.rallies.map(\.1), [9, 21, 36])
+        XCTAssertEqual(s.postS, 2)
+        XCTAssertTrue(s.fromHits)
+        // no hits found: the rallies seen in how the players move
+        for p in [nil, try JSON.parse("{}"), try JSON.parse(#"{"rallies": []}"#),
+                  try JSON.parse(#"{"rallies": [{"start_s": 12.0, "end_s": 12.4, "dead_ball": true}]}"#)] as [JSON?] {
+            let m = try RallyCut.source(movement: Self.movement, points: p)
+            XCTAssertEqual(m.rallies.map(\.0), [2]); XCTAssertEqual(m.rallies.map(\.1), [38])
+            XCTAssertEqual(m.postS, 1); XCTAssertFalse(m.fromHits)
+        }
+        XCTAssertTrue(try RallyCut.source(movement: nil, points: nil).rallies.isEmpty)
+    }
+
+    func testRalliesThatOverlapAreRefused() throws {
+        try RallyCut.check([(1, 2), (2, 2)])
+        XCTAssertThrowsError(try RallyCut.check([(1, 5), (4.9, 8)]))
+        XCTAssertThrowsError(try RallyCut.source(movement: try JSON.parse(#"{"rallies": [{"start_s": 10.0, "end_s": 12.0}, {"start_s": 1.0, "end_s": 2.0}]}"#), points: nil))
+        XCTAssertThrowsError(try RallyCut.check([(3, 2)]))
+    }
+
+    func testEveryRallyIsInTheVideoOnce() throws {
+        let s = try RallyCut.source(movement: Self.movement, points: Self.points)
+        let clips = RallyCut.plan(s.rallies, durationS: 60, postS: s.postS)
+        XCTAssertEqual(clips.map(\.startS), [1, 13, 28])
+        XCTAssertEqual(clips.map(\.endS), [11, 23, 38])
+        XCTAssertEqual(clips.flatMap { $0.labels.map(\.number) }, [1, 2, 3])
+        for (a, b) in zip(clips, clips.dropFirst()) { XCTAssertLessThanOrEqual(a.endS, b.startS) }
+    }
+
+    func testCutJSONRoundTrip() throws {
+        let s = try RallyCut.source(movement: Self.movement, points: Self.points)
+        let back = RallyCut.source(cut: try JSON.parse(RallyCut.json(s, durationS: 60).serialized(indent: 1)))
+        XCTAssertEqual(back?.0.rallies.map(\.0), [3, 15, 30])
+        XCTAssertEqual(back?.0.rallies.map(\.1), [9, 21, 36])
+        XCTAssertEqual(back?.0.postS, 2)
+        XCTAssertEqual(back?.1, 60)
+        XCTAssertNil(RallyCut.source(cut: Self.movement))
+    }
 }

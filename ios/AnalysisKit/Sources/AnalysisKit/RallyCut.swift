@@ -1,11 +1,17 @@
 import Foundation
 
 /// Which parts of the recording go into the rally videos: port of src/badminton/cut.py's planning
-/// (plan_clips, longest, label_text). The phone writes `rallies.mp4` (every rally, dead time cut
-/// out) and `longest.mp4` (the longest few rallies) from these clips, as the Mac does with ffmpeg.
+/// (rallies_for_cut, check_rallies, plan_clips, longest, label_text). The phone writes `rallies.mp4`
+/// (every rally, dead time cut out) and `longest.mp4` (the longest few rallies) from these clips, as
+/// the Mac does with ffmpeg.
+///
+/// There is one list of rallies, the points table's (points.json: runs of hits), so the "回合 3/20"
+/// burned into the video is the 回合 3 of the table. Only a recording with no points.json falls back
+/// to movement.json's rallies, which come from how the players move.
 public enum RallyCut {
-    public static let preS = 2.0       // lead-in before each rally: the motion-based start is 1-2 s late
+    public static let preS = 2.0       // lead-in before each rally: the serve (and a motion-based start is 1-2 s late)
     public static let postS = 1.0      // tail after each rally: the shuttle landing and the reaction
+    public static let hitPostS = 2.0   // ... when the rally ends at its last hit (points.json): the shuttle still has to come down
     public static let mergeGapS = 1.0  // padded clips closer than this are joined instead of jump-cut
     public static let top = 3          // the highlight reel: this many longest rallies
 
@@ -20,6 +26,70 @@ public enum RallyCut {
         public var endS: Double
         public var labels: [Label]
         public var durationS: Double { endS - startS }
+    }
+
+    public struct Bad: Error, LocalizedError, Equatable {
+        public let message: String
+        public var errorDescription: String? { message }
+    }
+
+    /// The rallies the videos are cut from, and the tail to leave after each.
+    public struct Source {
+        public let rallies: [(Double, Double)]
+        public let postS: Double
+        public let fromHits: Bool   // from points.json (false: from movement.json)
+    }
+
+    /// Rallies happen one after another: each must end no earlier than it starts and start no
+    /// earlier than the one before ended.
+    public static func check(_ rallies: [(Double, Double)]) throws {
+        for (i, r) in rallies.enumerated() {
+            if r.1 < r.0 { throw Bad(message: "回合 \(i + 1) 的结束早于开始") }
+            if i > 0, r.0 < rallies[i - 1].1 { throw Bad(message: "回合 \(i + 1) 和回合 \(i) 在时间上重叠") }
+        }
+    }
+
+    /// With a points.json: its rallies that the program did not take for the shuttle being passed
+    /// back, in the order (and so with the numbers) of the points table. Otherwise movement.json's.
+    public static func source(movement: JSON?, points: JSON?) throws -> Source {
+        func spans(_ doc: JSON?, _ keep: (JSON) -> Bool) -> [(Double, Double)] {
+            (doc?["rallies"]?.array ?? []).compactMap { r in
+                guard keep(r), let a = r["start_s"]?.double, let b = r["end_s"]?.double, !a.isNaN, !b.isNaN else { return nil }
+                return (a, b)
+            }
+        }
+        let hits = spans(points) { r in
+            var base = r
+            if let p = r["program"], p != .null { base = p }
+            return base["dead_ball"]?.bool != true
+        }
+        if !hits.isEmpty {
+            try check(hits)
+            return Source(rallies: hits, postS: hitPostS, fromHits: true)
+        }
+        let moves = spans(movement) { _ in true }
+        try check(moves)
+        return Source(rallies: moves, postS: postS, fromHits: false)
+    }
+
+    /// cut.json, written next to the videos: which rallies they were cut from, so that a time in the
+    /// recording can be found in them later (results made before this have none: see `source(cut:)`).
+    public static func json(_ s: Source, durationS: Double?) -> JSON {
+        .object([("schema", .string("badminton.cut/1")), ("source", .string(s.fromHits ? "points" : "movement")),
+                 ("pre_s", .double(preS)), ("post_s", .double(s.postS)), ("merge_gap_s", .double(mergeGapS)), ("top", .int(top)),
+                 ("duration_s", durationS.map { .double($0) } ?? .null),
+                 ("rallies", .array(s.rallies.map { .array([.double($0.0), .double($0.1)]) }))])
+    }
+
+    public static func source(cut: JSON) -> (Source, Double?)? {
+        guard cut["schema"]?.string == "badminton.cut/1", let rows = cut["rallies"]?.array, let post = cut["post_s"]?.double, !post.isNaN else { return nil }
+        let rallies = rows.compactMap { r -> (Double, Double)? in
+            guard let p = r.array, p.count == 2, let a = p[0].double, let b = p[1].double else { return nil }
+            return (a, b)
+        }
+        guard rallies.count == rows.count, !rallies.isEmpty else { return nil }
+        let d = cut["duration_s"]?.double
+        return (Source(rallies: rallies, postS: post, fromHits: cut["source"]?.string == "points"), d.flatMap { $0.isNaN ? nil : $0 })
     }
 
     /// Pad each rally and join clips that touch. `numbers` are the rally numbers to show (default

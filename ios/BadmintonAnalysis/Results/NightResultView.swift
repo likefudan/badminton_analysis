@@ -177,8 +177,8 @@ extension ResultModel {
         ["combined.mp4", "skeleton.mp4", "rallies.mp4", "longest.mp4"].first(where: v.has)
     }
 
-    /// 录像里的第 t 秒在这个视频里是第几秒。回合视频只留了回合（RallyCut.plan 剪的，前留 2 秒后留 1 秒），
-    /// 所以要按同样的剪法换算；落在两段之间的时间算到下一段的开头。全程视频不用换。
+    /// 录像里的第 t 秒在这个视频里是第几秒。回合视频只留了回合（RallyCut.plan 剪的），所以要按同样的剪法换算；
+    /// 落在两段之间的时间算到下一段的开头。全程视频不用换。
     func videoTime(_ name: String, _ t: Double) -> Double {
         guard let clips = cutClips(name) else { return max(0, t) }
         var at = 0.0
@@ -191,18 +191,38 @@ extension ResultModel {
     }
 
     /// 回合视频是由录像里的哪几段接起来的；全程视频返回 nil。
+    /// 剪的时候记在 cut.json 里（回合就是得失分表的回合）；更早的结果没有这个文件，是按跑动分的回合剪的。
     func cutClips(_ name: String) -> [RallyCut.Clip]? {
         guard name == "rallies.mp4" || name == "longest.mp4" else { return nil }
-        let all = (movement?["rallies"].array ?? []).compactMap { r -> (Double, Double)? in
-            guard let a = r["start_s"].double, let b = r["end_s"].double else { return nil }
-            return (a, b)
+        func spans(_ rows: [JSONValue], _ pair: (JSONValue) -> (Double?, Double?)) -> [(Double, Double)] {
+            rows.compactMap { r in
+                let (a, b) = pair(r)
+                guard let a, let b else { return nil }
+                return (a, b)
+            }
         }
-        let duration = movement?["duration_s"].double
+        var all = spans(movement?["rallies"].array ?? []) { ($0["start_s"].double, $0["end_s"].double) }
+        var post = RallyCut.postS
+        var duration = movement?["duration_s"].double
+        if let c = cut, c["schema"].string == "badminton.cut/1" {
+            all = spans(c["rallies"].array) { r in
+                let p = r.array
+                return p.count == 2 ? (p[0].double, p[1].double) : (nil, nil)
+            }
+            post = c["post_s"].double ?? RallyCut.postS
+            duration = c["duration_s"].double
+        }
         if name == "longest.mp4" {
             let idx = RallyCut.longest(all, top: RallyCut.top)
-            return RallyCut.plan(idx.map { all[$0] }, durationS: duration, numbers: idx.map { $0 + 1 })
+            return RallyCut.plan(idx.map { all[$0] }, durationS: duration, postS: post, numbers: idx.map { $0 + 1 })
         }
-        return RallyCut.plan(all, durationS: duration)
+        return RallyCut.plan(all, durationS: duration, postS: post)
+    }
+
+    /// 这个回合在顶部的视频里放不放得出来（旧结果的回合视频是按跑动剪的，有的回合整个被剪掉了）。
+    func inMainVideo(_ name: String, _ t: Double) -> Bool {
+        guard let clips = cutClips(name) else { return true }
+        return clips.contains { $0.startS <= t && t <= $0.endS }
     }
 
     /// 从录像里的第 t 秒开始放顶部的视频，页面滚回顶部。

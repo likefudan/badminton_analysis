@@ -1,9 +1,16 @@
 """Cut the dead time out of a match video, using the rally segmentation.
 
 Two outputs: the whole match with only the rallies left, and a highlight reel
-of the longest rallies. Rally starts from `movement.py` are 1-2 s late (the
-serve itself is slow, so the motion-based detector only fires once players
-start running), hence the default lead-in.
+of the longest rallies.
+
+There is one list of rallies, and it is the one the points table shows
+(`points.py`: runs of hits; the shuttle being passed back is not a rally), so
+the "回合 3/20" burned into the video is the 回合 3 of the table. A rally there
+runs from its first hit to its last, hence the lead-in for the serve and the
+longer tail for the shuttle to land. Only a recording with no points.json (no
+hits found) falls back to the rallies of `movement.py`, which come from how
+the players move: they start 1-2 s late and, in doubles, often run several
+rallies into one. See `rallies_for_cut`.
 """
 
 from __future__ import annotations
@@ -16,6 +23,7 @@ from pathlib import Path
 
 PRE_S = 2.0        # lead-in before each rally: covers the late rally start
 POST_S = 1.0       # tail after each rally: the shuttle landing and the reaction
+HIT_POST_S = 2.0   # ... when the rally ends at its last hit (points.json): the shuttle still has to come down
 MERGE_GAP_S = 1.0  # padded clips closer than this are joined instead of jump-cut
 CLIPS_PER_RUN = 12  # every clip is an ffmpeg input of its own: long matches are cut in batches
 
@@ -30,6 +38,26 @@ class Clip:
     @property
     def duration_s(self) -> float:
         return self.end_s - self.start_s
+
+
+def check_rallies(rallies: list[dict]) -> None:
+    from .points import check_rallies as check
+
+    check(rallies)
+
+
+def rallies_for_cut(movement: dict | None, points: dict | None = None) -> tuple[list[dict], float]:
+    """The rallies the videos are cut from, in time order and never overlapping, and the tail to
+    leave after each. With a points.json: points.program_rallies, numbered as the points table
+    numbers them. Otherwise movement.json's."""
+    from .points import program_rallies
+
+    rallies = program_rallies(points)
+    if rallies:
+        return rallies, HIT_POST_S
+    rallies = [{"start_s": r["start_s"], "end_s": r["end_s"]} for r in (movement or {}).get("rallies", [])]
+    check_rallies(rallies)
+    return rallies, POST_S
 
 
 def plan_clips(rallies: list[dict], duration_s: float | None = None, pre_s: float = PRE_S,

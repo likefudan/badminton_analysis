@@ -140,19 +140,43 @@ final class DeviceAnalysis {
     /// written does not fail the analysis (as on the Mac): the note goes into device_timing.txt.
     /// In the background a failure (iOS may refuse the encoder) pauses instead, to try again in the app.
     private func rallyVideos(_ progress: @escaping (Progress) -> Void) async throws {
-        let movementURL = resultsDir.appendingPathComponent("\(stem).movement.json")
-        guard let d = try? Data(contentsOf: movementURL), let mv = try? JSON.parse(String(decoding: d, as: UTF8.self)) else { return }
-        let rallies = RallyCut.rallies(movement: mv)
-        guard !rallies.isEmpty else { return }
-        let probe = try await FrameReader(url: video)
-        let duration = probe.durationS
-        probe.cancel()
+        func doc(_ name: String) -> JSON? {
+            guard let d = try? Data(contentsOf: resultsDir.appendingPathComponent("\(stem).\(name).json")) else { return nil }
+            return try? JSON.parse(String(decoding: d, as: UTF8.self))
+        }
+        let timing = resultsDir.appendingPathComponent("\(stem).device_timing.txt")
+        func note(_ lines: [String]) {
+            guard !lines.isEmpty, let old = try? String(contentsOf: timing, encoding: .utf8) else { return }
+            try? (old + "\n" + lines.joined(separator: "\n")).write(to: timing, atomically: true, encoding: .utf8)
+        }
+        // The rallies of the points table (RallyCut.source), written to cut.json before anything is
+        // cut: a run that goes on later cuts the same list, and the result page finds a rally in the
+        // videos from it. Videos with no cut.json were cut from another list: they are made again.
+        let cutURL = resultsDir.appendingPathComponent("\(stem).cut.json")
+        let src: RallyCut.Source
+        let duration: Double?
+        if let old = doc("cut").flatMap(RallyCut.source(cut:)) {
+            (src, duration) = old
+        } else {
+            for name in ["rallies", "longest"] { try? FileManager.default.removeItem(at: resultsDir.appendingPathComponent("\(stem).\(name).mp4")) }
+            do { src = try RallyCut.source(movement: doc("movement"), points: doc("points")) } catch {
+                note(["回合视频没剪：\(error.localizedDescription)"])
+                return
+            }
+            guard !src.rallies.isEmpty else { return }
+            let probe = try await FrameReader(url: video)
+            duration = probe.durationS
+            probe.cancel()
+            try Data(RallyCut.json(src, durationS: duration).serialized(indent: 1).utf8).write(to: cutURL, options: .atomic)
+        }
+        let rallies = src.rallies
         var jobs: [(String, String, [RallyCut.Clip])] = [
-            ("rallies", "剪只有回合的精简版", RallyCut.plan(rallies, durationS: duration)),
+            ("rallies", "剪只有回合的精简版", RallyCut.plan(rallies, durationS: duration, postS: src.postS)),
         ]
         if RallyCut.top > 0 {
             let idx = RallyCut.longest(rallies, top: RallyCut.top)
-            jobs.append(("longest", "剪最长的 \(idx.count) 个回合", RallyCut.plan(idx.map { rallies[$0] }, durationS: duration, numbers: idx.map { $0 + 1 })))
+            jobs.append(("longest", "剪最长的 \(idx.count) 个回合",
+                         RallyCut.plan(idx.map { rallies[$0] }, durationS: duration, postS: src.postS, numbers: idx.map { $0 + 1 })))
         }
         let writer = RallyVideoWriter(video: video, firstPTS: cp.firstPTS ?? 0) { [weak self] in self?.stopped ?? true }
         let weights = jobs.map { max(1, $0.2.reduce(0) { $0 + $1.durationS }) }
@@ -179,10 +203,7 @@ final class DeviceAnalysis {
                 notes.append("\(name).mp4 没剪成：\(error.localizedDescription)")
             }
         }
-        let timing = resultsDir.appendingPathComponent("\(stem).device_timing.txt")
-        if !notes.isEmpty, let old = try? String(contentsOf: timing, encoding: .utf8) {
-            try? (old + "\n" + notes.joined(separator: "\n")).write(to: timing, atomically: true, encoding: .utf8)
-        }
+        note(notes)
     }
 
     // MARK: 1. court
@@ -482,10 +503,7 @@ final class DeviceAnalysis {
 
         // people: tracking, movement, positioning, cards
         progress(Progress(step: .people, fraction: 0.1, detail: "跟踪球员、算跑动和站位"))
-        let result = st.people.finish(names: names)
-        files.merge(PeopleAnalysis.files(result, stem: stem, video: filename, court: "\(stem).court.json")) { a, _ in a }
-        progress(Progress(step: .people, fraction: 0.6, detail: "画跑动和站位卡片"))
-        for (name, png) in Cards.render(result, stem: stem) { files[name] = png }
+        var result = st.people.finish(names: names)
         files["\(stem).court.json"] = courtJSON
 
         // shuttle path
@@ -555,6 +573,16 @@ final class DeviceAnalysis {
         } else {
             strokeNote = "App 里没有击球类型模型，跳过"
         }
+
+        // movement and positioning: over the rallies of the points table (one list of rallies for the
+        // whole result: the table, the statistics, the cards and the rally videos), so only now.
+        // No hits found: the rallies guessed from how the players move stay.
+        if let src = try? RallyCut.source(movement: nil, points: pointsDoc), src.fromHits {
+            result = PeopleAnalysis.rebase(result, rallies: src.rallies)
+        }
+        files.merge(PeopleAnalysis.files(result, stem: stem, video: filename, court: "\(stem).court.json")) { a, _ in a }
+        progress(Progress(step: .strokes, fraction: 0.9, detail: "画跑动和站位卡片"))
+        for (name, png) in Cards.render(result, stem: stem) { files[name] = png }
 
         // what the website gives the model for the AI report (review.py; numbers and text only)
         var extras: [(String, JSON)] = []

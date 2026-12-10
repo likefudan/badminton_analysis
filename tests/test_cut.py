@@ -93,3 +93,53 @@ def test_long_match_is_cut_in_batches_with_odd_file_names(tmp_path, monkeypatch)
     assert len(res["rallies"]["clips"]) == 5
     assert dur("v:0") == pytest.approx(15, abs=0.2)
     assert dur("a:0") == pytest.approx(dur("v:0"), abs=0.1)
+
+
+# ---- one list of rallies: the points table's, in time order, never overlapping
+
+POINTS = {"rallies": [
+    {"n": 1, "start_s": 3.0, "end_s": 9.0, "dead_ball": False},
+    {"n": 0, "start_s": 12.0, "end_s": 12.4, "dead_ball": True},
+    {"n": 2, "start_s": 15.0, "end_s": 21.0, "dead_ball": False},
+    # a person marked this one 不算, and the next one (a dead ball to the program) as a rally:
+    # the videos keep the program's list, so they do not change under the labels
+    {"n": 0, "start_s": 30.0, "end_s": 36.0, "dead_ball": True, "program": {"dead_ball": False}},
+    {"n": 3, "start_s": 40.0, "end_s": 40.5, "dead_ball": False, "program": {"dead_ball": True}},
+]}
+MOVEMENT = {"rallies": [{"start_s": 2.0, "end_s": 38.0}]}
+
+
+def test_rallies_come_from_the_points_table():
+    from badminton.cut import HIT_POST_S, POST_S, rallies_for_cut
+
+    rallies, post = rallies_for_cut(MOVEMENT, POINTS)
+    assert [(r["start_s"], r["end_s"]) for r in rallies] == [(3.0, 9.0), (15.0, 21.0), (30.0, 36.0)]
+    assert post == HIT_POST_S
+    # no hits found: the rallies seen in how the players move
+    for points in (None, {}, {"rallies": []}, {"rallies": [POINTS["rallies"][1]]}):
+        assert rallies_for_cut(MOVEMENT, points) == (MOVEMENT["rallies"], POST_S)
+    assert rallies_for_cut(None, None) == ([], POST_S)
+
+
+def test_rallies_that_overlap_are_refused():
+    from badminton.cut import check_rallies, rallies_for_cut
+
+    check_rallies([{"start_s": 1.0, "end_s": 2.0}, {"start_s": 2.0, "end_s": 2.0}])
+    with pytest.raises(ValueError, match="重叠"):
+        check_rallies([{"start_s": 1.0, "end_s": 5.0}, {"start_s": 4.9, "end_s": 8.0}])
+    with pytest.raises(ValueError, match="重叠"):  # out of order is the same mistake
+        rallies_for_cut({"rallies": [{"start_s": 10.0, "end_s": 12.0}, {"start_s": 1.0, "end_s": 2.0}]})
+    with pytest.raises(ValueError, match="早于"):
+        check_rallies([{"start_s": 3.0, "end_s": 2.0}])
+
+
+def test_every_rally_is_in_the_video_once():
+    from badminton.cut import rallies_for_cut
+
+    rallies, post = rallies_for_cut(MOVEMENT, POINTS)
+    clips = plan_clips(rallies, duration_s=60.0, post_s=post)
+    assert [(c.start_s, c.end_s) for c in clips] == [(1.0, 11.0), (13.0, 23.0), (28.0, 38.0)]
+    assert [n for c in clips for n, _, _ in c.rallies] == [1, 2, 3]
+    assert all(a.end_s <= b.start_s for a, b in zip(clips, clips[1:]))
+    for r in rallies:  # from the first hit to 2 s after the last
+        assert sum(c.start_s <= r["start_s"] and r["end_s"] + post <= c.end_s for c in clips) == 1
