@@ -237,21 +237,48 @@ public enum Movement {
         ("rally_zone_frames", "derived"), ("heatmap", "derived"), ("airborne_frames", "derived"), ("name", "manual"),
     ]
 
-    /// Rally segmentation + per-player stats (movement.analyse).
-    public static func analyse(_ tracking: Tracking) -> Result {
+    /// movement.rally_frames: each rally (start_s, end_s) as a half-open range of rows of `t`.
+    static func rallyFrames(_ t: [Double], _ rallies: [(Double, Double)]) -> [(Int, Int)] {
+        rallies.map { r in
+            let a = PyMath.searchSorted(t, r.0, right: false), b = PyMath.searchSorted(t, r.1, right: true)
+            return (a, max(a, b))
+        }
+    }
+
+    /// Rallies + per-player stats (movement.analyse). `rallies`: the recording's rallies as the hits
+    /// give them (RallyCut.source(...).rallies when fromHits; points.program_rallies): in play is
+    /// then from each rally's first hit to its last, and "rallies" are those same rallies. Without
+    /// them the rallies are guessed from how the players move.
+    public static func analyse(_ tracking: Tracking, rallies given: [(Double, Double)]? = nil) -> Result {
         let t = tracking.timeS
         let smoothed = tracking.tracks.map { smoothTrack($0.xy, t, cov: $0.measCov) }
-        let speeds = t.indices.map { i in smoothed.map { ($0.1[i].x * $0.1[i].x + $0.1[i].y * $0.1[i].y).squareRoot() } }
-        let inPlay = smoothed.isEmpty ? Array(repeating: false, count: t.count) : segmentRallies(speeds, t, breaks: tracking.cuts)
-        let rallies = PyMath.runs(inPlay)
-        let players = tracking.tracks.map { playerStats($0, t, inPlay, rallies) }
-        let json: JSON = .object([
+        var inPlay: [Bool]
+        let runs: [(Int, Int)]
+        let spans: [JSON]
+        let inPlayS: Double
+        if let given, !given.isEmpty {
+            runs = rallyFrames(t, given)
+            inPlay = Array(repeating: false, count: t.count)
+            for (a, b) in runs where b > a { for i in a..<b { inPlay[i] = true } }
+            spans = given.map { .object([("start_s", .double($0.0)), ("end_s", .double($0.1))]) }
+            inPlayS = runs.reduce(0.0) { $1.1 > $1.0 ? $0 + (t[$1.1 - 1] - t[$1.0]) : $0 }
+        } else {
+            let speeds = t.indices.map { i in smoothed.map { ($0.1[i].x * $0.1[i].x + $0.1[i].y * $0.1[i].y).squareRoot() } }
+            inPlay = smoothed.isEmpty ? Array(repeating: false, count: t.count) : segmentRallies(speeds, t, breaks: tracking.cuts)
+            runs = PyMath.runs(inPlay)
+            spans = runs.map { .object([("start_s", .r2(t[$0.0])), ("end_s", .r2(t[$0.1 - 1]))]) }
+            inPlayS = runs.reduce(0.0) { $0 + (t[$1.1 - 1] - t[$1.0]) }
+        }
+        let players = tracking.tracks.map { playerStats($0, t, inPlay, runs) }
+        var fields: [(String, JSON)] = [
             ("duration_s", t.isEmpty ? .double(0) : .r2(t[t.count - 1] - t[0])),
-            ("in_play_s", .r2(rallies.reduce(0.0) { $0 + (t[$1.1 - 1] - t[$1.0]) })),
-            ("rallies", .array(rallies.map { .object([("start_s", .r2(t[$0.0])), ("end_s", .r2(t[$0.1 - 1]))]) })),
+            ("in_play_s", .r2(inPlayS)),
+            ("rallies", .array(spans)),
             ("players", .array(players)),
             ("sources", .object([("legend", Provenance.legend()), ("values", .object(valueSources.map { ($0.0, .string($0.1)) }))])),
-        ])
+        ]
+        if let given, !given.isEmpty { fields.append(("rallies_from", .string("points"))) }
+        let json: JSON = .object(fields)
         return Result(json: json, inPlay: inPlay, smoothed: smoothed)
     }
 }

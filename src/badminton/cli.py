@@ -76,6 +76,8 @@ def main(argv: list[str] | None = None) -> int:
         s.add_argument("--data", help="skeleton 生成的 .npz，默认 <视频名>.skeleton.npz")
         s.add_argument("--players", help="球员名字文件，默认 <视频名>.players.json")
         s.add_argument("--singles", action="store_true", help="单打：每边 1 人（默认从数据里判断）")
+        s.add_argument("--points", help="points 生成的 .points.json：回合就用它的（从第一拍到最后一拍），和得失分表、回合视频是同一套；"
+                                        "不给就按球员的跑动猜回合")
         s.add_argument("--no-appearance", action="store_true", help="不读视频比对球衣颜色（更快，双打交叉换位时容易换错编号）")
         s.add_argument("--cuts", help="剪辑过的视频：剪辑点的时间（秒），逗号分隔；跑动不跨这些点计算。换镜头会自动识别，同一机位拼接要手动给")
         s.add_argument("--start", type=float, default=0.0, help="从第几秒开始统计（跳过开头还在摆手机的部分）")
@@ -127,10 +129,11 @@ def main(argv: list[str] | None = None) -> int:
 
     s = sub.add_parser("cut", help="剪掉死球时间：输出只有回合的精简视频和最长回合集锦")
     s.add_argument("video")
-    s.add_argument("--rallies", help="movement 生成的 .movement.json，默认 <视频名>.movement.json（先在输出目录找，再在视频旁边找）")
+    s.add_argument("--rallies", help="只按这个 movement 生成的 .movement.json 剪（不看 points.json）。默认 <视频名>.movement.json（先在输出目录找，再在视频旁边找）")
     s.add_argument("-o", "--out-dir", help="输出目录，默认和视频同目录")
     s.add_argument("--pre", type=float, default=2.0, help="每个回合开头往前多留几秒（回合切分的开头会晚 1–2 秒）")
-    s.add_argument("--post", type=float, default=1.0, help="每个回合结尾多留几秒")
+    s.add_argument("--points", help="points 生成的 .points.json：有它就按它的回合剪（和得失分表是同一套回合），默认在 movement.json 旁边找")
+    s.add_argument("--post", type=float, help="每个回合结尾多留几秒（默认：按 points.json 剪时 2 秒，按 movement.json 剪时 1 秒）")
     s.add_argument("--merge-gap", type=float, default=1.0, help="留白后相隔不到这么多秒的两段直接连起来")
     s.add_argument("--top", type=int, default=3, help="集锦取最长的几个回合；0 表示不出集锦")
     s.add_argument("--no-label", action="store_true", help="不在画面左上角标「回合 3/7 · 36 秒」")
@@ -148,6 +151,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--duration", type=float, help="只处理前多少秒（试跑）")
     s.add_argument("--cuts")
     s.add_argument("--no-cut", action="store_true", help="不剪精简视频和最长回合集锦")
+    s.add_argument("--points", help="points 生成的 .points.json：跑动统计的回合用它的（得失分表的回合）。第一次分析还没有它，"
+                                    "击球和得失分算完后带着它再运行一次（骨架不会重跑）")
     s.add_argument("--region", help="分析区域 JSON（网页上画的）：传给骨架，脚不在区域里的人不算")
     _model_args(s)
 
@@ -719,18 +724,31 @@ def cmd_label(a) -> int:
     return 0
 
 
+def _points_rallies(a) -> list | None:
+    """--points: the recording's rallies as its points.json has them (None: not given, or it has none)."""
+    if not getattr(a, "points", None):
+        return None
+    from .points import program_rallies
+
+    try:
+        return program_rallies(json.loads(Path(a.points).read_text())) or None
+    except ValueError as e:
+        raise SystemExit(f"{a.points} 的回合有问题：{e}")
+
+
 def cmd_movement(a) -> int:
     from .card import render_card
     from .movement import analyse, json_ready, shuttle_agreement
 
     tracking, _, _ = _tracking(a)
-    result = analyse(tracking)
+    result = analyse(tracking, _points_rallies(a))
     video = Path(a.video)
     out_dir = Path(a.out_dir) if a.out_dir else video.parent
     out_dir.mkdir(parents=True, exist_ok=True)
     if a.shuttle:
         result["shuttle_check"] = shuttle_agreement(a.shuttle, tracking.frame, result["_in_play"])
-    print(f"视频 {result['duration_s']:.0f} 秒，切出 {len(result['rallies'])} 个回合，回合内共 {result['in_play_s']:.0f} 秒")
+    how = "按击球分出" if result.get("rallies_from") == "points" else "按跑动切出"
+    print(f"视频 {result['duration_s']:.0f} 秒，{how} {len(result['rallies'])} 个回合，回合内共 {result['in_play_s']:.0f} 秒")
     for p, tr, (pos, _) in zip(result["players"], tracking.tracks, result["_smoothed"]):
         png = render_card(p, pos, result["_in_play"], out_dir / f"{video.stem}.movement.{p['id']}.png")
         print(f"  {p['id']} {p['name']}（{'近端' if p['side'] == 'near' else '远端'}）：{p['distance_m']:.0f} 米，"
@@ -773,7 +791,7 @@ def cmd_positioning(a) -> int:
     video = Path(a.video)
     out_dir = Path(a.out_dir) if a.out_dir else video.parent
     out_dir.mkdir(parents=True, exist_ok=True)
-    reports = _positioning(tracking, analyse(tracking)["_in_play"], video, out_dir)
+    reports = _positioning(tracking, analyse(tracking, _points_rallies(a))["_in_play"], video, out_dir)
     if not reports:
         print("没有哪一边正好有两名球员，站位报告只用于双打")
         return 1
@@ -831,7 +849,7 @@ def cmd_analyze(a) -> int:
         if main(["label", *common] + (["--names", a.names] if a.names else [])) != 0:
             return 1
     print("== 4/4 跑动卡片和站位报告 ==")
-    if main(["movement", *common, "-o", str(out_dir)]) != 0:
+    if main(["movement", *common, "-o", str(out_dir)] + (["--points", a.points] if a.points else [])) != 0:
         return 1
     if not a.no_cut:
         import shutil
@@ -864,10 +882,20 @@ def cmd_cut(a) -> int:
     if src is None:
         print(f"找不到回合切分结果 {candidates[0]}：先运行 badminton movement {video} --court ...")
         return 1
-    rallies = json.loads(src.read_text()).get("rallies", [])
+    from .cut import rallies_for_cut
+
+    points_path = Path(a.points) if a.points else src.with_name(f"{video.stem}.points.json")
+    points = json.loads(points_path.read_text()) if points_path.exists() and (a.points or not a.rallies) else None
+    try:
+        rallies, post = rallies_for_cut(json.loads(src.read_text()), points)
+    except ValueError as e:
+        print(f"回合切分有问题，没有剪：{e}")
+        return 1
     if not rallies:
         print(f"{src} 里没有切出回合，没有可剪的内容")
         return 1
+    if a.post is None:
+        a.post = post
     from .video import probe
 
     if probe(video).is_hdr:
