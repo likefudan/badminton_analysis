@@ -14,13 +14,8 @@ struct NightMeView: View {
     @EnvironmentObject var jobs: DeviceJobs
     @Environment(\.dismiss) private var dismiss
     @AppStorage("uploadMode") private var mode = "doubles"
-    @AppStorage("detectorOnGPU") private var detectorOnGPU = false
     @State private var usage: Usage?
     @State private var ai: AIInfo?
-    @State private var showLogin = false
-    @State private var confirmDelete = false
-    @State private var showBench = false
-    @State private var error: String?
     @State private var path: [Page] = DemoData.arg("-demoMe").flatMap(Page.init(rawValue:)).map { [$0] } ?? []
 
     enum Page: String, Hashable { case account, storage, filming, about, developer }
@@ -92,30 +87,15 @@ struct NightMeView: View {
             .navigationDestination(for: Page.self) { page in
                 Group {
                     switch page {
-                    case .account: second("账号") { account }
+                    case .account: NightAccountPage()
                     case .storage: NightStoragePage()
                     case .filming: filmingPage
                     case .about: second("关于") { about }
-                    case .developer: second("开发者") { developer }
+                    case .developer: NightDeveloperPage()
                     }
                 }
                 .background(Night.bg.ignoresSafeArea())
                 .navigationBarTitleDisplayMode(.inline)
-            }
-            .sheet(isPresented: $showLogin) { LoginSheet() }
-            .fullScreenCover(isPresented: $showBench) {
-                BenchmarkView()
-                    .overlay(alignment: .topLeading) {
-                        Button { showBench = false } label: { Image(systemName: "xmark.circle.fill").font(.title2) }
-                            .padding(.leading, 16).padding(.top, 4)
-                    }
-            }
-            .confirmationDialog("删除账号？", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("永久删除账号", role: .destructive) {
-                    Task { do { try await app.deleteAccount() } catch { self.error = "删除失败：" + error.localizedDescription } }
-                }
-            } message: {
-                Text("会删除你的账号和登录记录，删除后不能恢复。手机里的录像和分析结果不受影响。")
             }
             .task(id: Self.key(jobs)) { usage = await Self.measure(jobs) }
             .task(id: app.isSignedIn) {
@@ -265,13 +245,78 @@ struct NightMeView: View {
 
     // MARK: 账号（只有 AI 教练要）
 
+    // MARK: 关于
+
+    @ViewBuilder
+    private var about: some View {
+        NightGroup {
+            link("hand.raised", "隐私政策", "privacy.html")
+            link("doc.text", "服务条款", "terms.html")
+            NightRow(icon: "number", title: "版本") {
+                Text(Bundle.main.versionText).font(.system(size: 15)).foregroundStyle(Night.secondary)
+            }
+        }
+    }
+
+    // MARK: 帮助
+
+    private func link(_ icon: String, _ title: String, _ page: String) -> some View {
+        Link(destination: APIClient.site.appendingPathComponent(page)) {
+            NightRow(icon: icon, title: title) {
+                Image(systemName: "arrow.up.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Night.faint)
+            }
+        }
+    }
+
+    private var filmingPage: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                PhoneBehindCourt().frame(height: 206)
+                NightFilmingTips()
+                Text("手机放得低、放在边线旁边，或者画面里有好几块场地的时候，程序容易把人和球认错。")
+                    .font(.system(size: 14)).foregroundStyle(Night.secondary)
+            }
+            .padding(20)
+        }
+        .navigationTitle("拍摄指南")
+    }
+}
+
+/// 「账号」：没登录时说清楚登录只为 AI 教练，登录后是额度、退出、删除账号。自己查额度。
+private struct NightAccountPage: View {
+    @EnvironmentObject var app: AppState
+    @State private var ai: AIInfo?
+    @State private var showLogin = false
+    @State private var confirmDelete = false
+    @State private var error: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) { account }
+                .buttonStyle(.plain)
+                .padding(16)
+        }
+        .navigationTitle("账号")
+        .sheet(isPresented: $showLogin) { LoginSheet() }
+        .confirmationDialog("删除账号？", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("永久删除账号", role: .destructive) {
+                Task { do { try await app.deleteAccount() } catch { self.error = "删除失败：" + error.localizedDescription } }
+            }
+        } message: {
+            Text("会删除你的账号和登录记录，删除后不能恢复。手机里的录像和分析结果不受影响。")
+        }
+        .task(id: app.isSignedIn) {
+            if app.isSignedIn { ai = try? await APIClient.shared.get(AIInfo.self, "/app/review") } else { ai = nil }
+        }
+    }
+
     @ViewBuilder
     private var account: some View {
         if app.isSignedIn, let me = app.me {
             NightGroup {
                 NightRow(icon: "person.crop.circle", title: me.name?.isEmpty == false ? me.name! : (me.email ?? "已登录"),
                          sub: [me.email, me.via == "apple" ? "用 Apple 登录" : me.via == "demo" ? "演示账号" : "用 Google 登录"].compactMap { $0 }.joined(separator: " · ")) { EmptyView() }
-                NightRow(icon: "sparkles", title: "AI 教练这个月还能用", sub: quotaNote) {
+                NightRow(icon: "sparkles", title: "AI 教练", sub: quotaNote ?? "这个月还剩") {
                     if let q = ai?.quota, ai?.approved != false {
                         Text("\(max(0, q.reports.limit - q.reports.used)) 次报告 · \(max(0, q.asks.limit - q.asks.used)) 次追问")
                             .font(.system(size: 14)).foregroundStyle(Night.secondary)
@@ -321,44 +366,28 @@ struct NightMeView: View {
     private func note(_ t: String) -> some View {
         Text(t).font(.system(size: 13)).foregroundStyle(Night.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
     }
+}
 
-    // MARK: 关于
+/// 「开发者」：只给开发版和超级管理员看。
+private struct NightDeveloperPage: View {
+    @AppStorage("detectorOnGPU") private var detectorOnGPU = false
+    @State private var showBench = false
 
-    @ViewBuilder
-    private var about: some View {
-        NightGroup {
-            link("hand.raised", "隐私政策", "privacy.html")
-            link("doc.text", "服务条款", "terms.html")
-            NightRow(icon: "number", title: "版本") {
-                Text(Bundle.main.versionText).font(.system(size: 15)).foregroundStyle(Night.secondary)
-            }
-        }
-    }
-
-    // MARK: 帮助
-
-    private func link(_ icon: String, _ title: String, _ page: String) -> some View {
-        Link(destination: APIClient.site.appendingPathComponent(page)) {
-            NightRow(icon: icon, title: title) {
-                Image(systemName: "arrow.up.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Night.faint)
-            }
-        }
-    }
-
-    private var filmingPage: some View {
+    var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                PhoneBehindCourt().frame(height: 206)
-                NightFilmingTips()
-                Text("手机放得低、放在边线旁边，或者画面里有好几块场地的时候，程序容易把人和球认错。")
-                    .font(.system(size: 14)).foregroundStyle(Night.secondary)
-            }
-            .padding(20)
+            VStack(alignment: .leading, spacing: 12) { developer }
+                .buttonStyle(.plain)
+                .padding(16)
         }
-        .navigationTitle("拍摄指南")
+        .navigationTitle("开发者")
+        .fullScreenCover(isPresented: $showBench) {
+            BenchmarkView()
+                .overlay(alignment: .topLeading) {
+                    Button { showBench = false } label: { Image(systemName: "xmark.circle.fill").font(.title2) }
+                        .padding(.leading, 16).padding(.top, 4)
+                }
+        }
     }
-
-    // MARK: 开发者
 
     @ViewBuilder
     private var developer: some View {

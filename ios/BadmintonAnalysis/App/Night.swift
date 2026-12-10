@@ -278,6 +278,7 @@ extension View {
     func nightFloatingBar<Bar: View>(edge: VerticalEdge, @ViewBuilder _ bar: () -> Bar) -> some View {
         if #available(iOS 26.0, *) {
             safeAreaBar(edge: edge, spacing: 0, content: bar)
+                .scrollEdgeEffectStyle(.soft, for: edge == .top ? .top : .bottom)
         } else {
             safeAreaInset(edge: edge, spacing: 0, content: bar)
         }

@@ -36,6 +36,8 @@ struct NightResultView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Night.bg.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        // 顶栏藏起来以后状态栏归这一页管，内嵌的播放器会把它也藏掉，这里说明要留着
+        .statusBarHidden(false)
         .nightFloatingBar(edge: .bottom) { bottomBar }
     }
 
