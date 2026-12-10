@@ -34,7 +34,7 @@ final class BenchStore: ObservableObject {
         let models = self.models
         Task.detached(priority: .userInitiated) {
             for m in models {
-                for u in Units.all {
+                for u in m.units {
                     await MainActor.run { self.busy = "\(m.label) · \(u.name)" }
                     let r = ModelBench.run(m, u)
                     await MainActor.run { self.results.append(r) }

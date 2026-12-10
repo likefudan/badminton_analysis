@@ -43,9 +43,14 @@ struct BenchModel: Identifiable, Hashable {
         case .pose: return "骨架 RTMPose-\(size)（\(batch) 人一批）"
         case .trackNet: return "TrackNet 找球（\(batch) 窗一批）"
         case .inpaint: return "补球轨迹"
-        case .other: return id
+        case .other: return id.lowercased().hasPrefix("bst") ? "击球类型 BST" : id
         }
     }
+
+    /// Which compute units to time. The stroke-type model (BST, float32) runs on the CPU only in the
+    /// analysis; on the GPU, Core ML's Metal compiler aborts the app on it (iPhone 16 Pro Max, iOS 27.2:
+    /// an assertion in MPSGraphExecutable, which no `try` can catch), so it is not tried there.
+    var units: [Units] { kind == .other ? [Units.all[0]] : Units.all }
 
     enum Kind: Int, Comparable {
         case detector, pose, trackNet, inpaint, other
