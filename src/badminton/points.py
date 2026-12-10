@@ -4,8 +4,19 @@ Built on what earlier steps wrote: the hits with their hitter and stroke type
 (`badminton strokes`), the skeletons, the shuttle track and the court
 calibration. Nothing here looks at the video.
 
-A rally is a run of hits with no pause longer than hits.RALLY_GAP_S. Who won
-it is not seen directly. The clue used is where the shuttle lay afterwards:
+A rally starts with a serve and ends when the shuttle is dead. Neither is seen
+directly, so the hits are put into runs during which the shuttle stayed in play
+(split_play): two hits belong together when they are close in time, or further
+apart with the shuttle seen moving in between. A shuttle handed back or picked
+up between rallies is in a hand, not moving, so those hits fall off the front
+of the next rally. A run is a rally when it starts with a serve (the hitter
+stood still before it) or is long enough; it starts at the serve, or a little
+before the first hit when the serve was missed, and ends where the shuttle
+stops moving after the last hit. The other runs are the shuttle being passed
+back (`dead_ball`). Without any shuttle track the old rule is used: a run of
+hits with no pause longer than hits.RALLY_GAP_S. The rule was set against the
+rallies a person marked on one doubles recording (docs/points.md). Who won
+a rally is not seen directly. The clue used is where the shuttle lay afterwards:
 
   * the pick-up. After a rally somebody bends down to pick the shuttle up: a
     hand at floor level during the dead time. (A shuttle scooped up with the
@@ -25,8 +36,8 @@ the shuttle up serves, or knocks it over to the other side first. The side of
 the next first hit is written down for reference only.
 
 Between rallies the shuttle is often knocked back to the server and caught.
-That looks like a rally of one or two hits; when nobody picks the shuttle up
-after such a run it is taken for that and left out (`dead_ball`).
+Under the old rule that looks like a rally of one or two hits; when nobody
+picks the shuttle up after such a run it is taken for that and left out.
 
 How the rally ended follows from the winner and the last hit found:
   * the last hitter's side won: 制胜球 (the others did not get it back);
@@ -42,6 +53,7 @@ right on the recordings checked by eye.
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -67,6 +79,18 @@ NET_ZONE_M = 0.6  # a track end this close to the net line could be either half:
 DEAD_BALL_HITS = 2  # a run of at most this many hits that nobody picks up after: the shuttle being passed back
 FORCED_S = 0.55  # an error on a shot that arrived faster than this was forced
 ATTACK_GROUPS = ("杀球", "推扑")
+LINK_S = 0.9  # two hits this close belong together whatever the shuttle track says
+FLY_GAP_S = 3.0  # two hits further apart than this never belong together
+FLY_SHARE = 0.5  # hits up to FLY_GAP_S apart belong together when the shuttle was moving for this share of the time between
+MOVE_WIN_S = 0.3  # the shuttle's step per frame is averaged over this long
+MOVE_H_PER_S = 0.166  # "moving": faster than this many frame heights per second (3 px a frame at 1080p60)
+STILL_FROM_S, STILL_TO_S = 0.8, 0.05  # the hitter's speed is averaged from / to this long before the hit
+STILL_MPS = 0.4  # a first hit by a player slower than this is a serve
+SERVE_LEAD_S = 0.6  # first hit not a serve: the serve was missed, the rally began this long before
+MIN_PLAY_HITS = 3  # a run without a serve needs this many hits to be a rally (with a serve: 2)
+DEAD_AFTER_S = 0.3  # the shuttle is followed from this long after the last hit ...
+DEAD_MAX_S = 2.5  # ... to at most this long after it; the rally ends where it stops moving
+END_GUARD_S = 0.05  # a rally ends at least this long before the next hit
 OTHER = {"near": "far", "far": "near"}
 SIDE_ZH = {"near": "近端", "far": "远端"}
 SIDES = ("near", "far")
@@ -81,6 +105,89 @@ def split_rallies(strokes: list[dict], fps: float, gap_s: float = RALLY_GAP_S) -
         else:
             out.append([s])
     return out
+
+
+def shuttle_moving(xy: np.ndarray, fps: float, frame_height: float) -> np.ndarray:
+    """Per video frame: is the shuttle on the move? Its step from the frame before (0 where either
+    is not seen), averaged over MOVE_WIN_S around the frame, against MOVE_H_PER_S."""
+    n = len(xy)
+    step = np.zeros(n)
+    for i in range(1, n):
+        dx, dy = xy[i, 0] - xy[i - 1, 0], xy[i, 1] - xy[i - 1, 1]
+        d = math.sqrt(dx * dx + dy * dy)
+        step[i] = d if math.isfinite(d) else 0.0
+    c = np.concatenate([[0.0], np.cumsum(step)])
+    k = max(1, int(MOVE_WIN_S * fps))
+    thr = MOVE_H_PER_S * frame_height / fps
+    return np.array([(c[min(n, i + (k - 1) // 2 + 1)] - c[max(0, i - k // 2)]) / k > thr for i in range(n)], bool)
+
+
+def hitter_speeds(strokes: list[dict], tracking) -> list[float] | None:
+    """For each hit, its player's mean speed (m/s, smoothed track) from STILL_FROM_S to STILL_TO_S
+    before it; NaN when the player was not tracked then. None without player tracks."""
+    tracks = getattr(tracking, "tracks", None)
+    if not tracks:
+        return None
+    from .movement import smooth_track
+    t = np.asarray(tracking.time_s, float)
+    speed = {}
+    for k in tracks:
+        _, vel = smooth_track(k.xy, t, cov=getattr(k, "meas_cov", None))
+        speed[k.id] = np.sqrt(vel[:, 0] * vel[:, 0] + vel[:, 1] * vel[:, 1])
+    out = []
+    for s in strokes:
+        v = speed.get(s.get("player_id"))
+        a, b = np.searchsorted(t, s["time_s"] - STILL_FROM_S), np.searchsorted(t, s["time_s"] - STILL_TO_S)
+        seen = [float(x) for x in v[a:b] if math.isfinite(x)] if v is not None else []
+        out.append(sum(seen) / len(seen) if seen else math.nan)
+    return out
+
+
+def split_play(strokes: list[dict], fps: float, moving: np.ndarray, speeds: list[float] | None) -> list[dict]:
+    """Runs of hits between which the shuttle stayed in play, in time order, as
+    {"hits": [...], "rally": bool, "serve": bool, "seen": bool (the serve was seen, not assumed)}. Two hits belong together when they are at most
+    LINK_S apart, or at most FLY_GAP_S apart with the shuttle moving for FLY_SHARE of the time
+    between (a shuttle handed back or picked up is not moving). A run is a rally when it has two
+    hits or more, crosses the net at least once, and either starts with a serve (the hitter stood
+    still before it) or has MIN_PLAY_HITS hits. `speeds`: hitter_speeds of `strokes`; None = not
+    known, any run of two hits across the net is then a rally."""
+    order = sorted(range(len(strokes)), key=lambda i: strokes[i]["frame"])
+    s = [strokes[i] for i in order]
+
+    def live(a: dict, b: dict) -> bool:
+        gap = b["frame"] - a["frame"]
+        if gap <= LINK_S * fps:
+            return True
+        if gap > FLY_GAP_S * fps:
+            return False
+        seg = moving[a["frame"]:b["frame"]]
+        return len(seg) > 0 and int(seg.sum()) >= FLY_SHARE * len(seg)
+
+    out, i = [], 0
+    while i < len(s):
+        j = i
+        while j + 1 < len(s) and live(s[j], s[j + 1]):
+            j += 1
+        g = s[i:j + 1]
+        crossed = any(a.get("side") != b.get("side") for a, b in zip(g, g[1:]))
+        serve = speeds is None or bool(speeds[order[i]] <= STILL_MPS)
+        out.append({"hits": g, "serve": serve, "seen": speeds is not None and serve,
+                    "rally": len(g) >= 2 and crossed and (serve or len(g) >= MIN_PLAY_HITS)})
+        i = j + 1
+    return out
+
+
+def rally_end(last_frame: int, next_frame: int | None, moving: np.ndarray, fps: float) -> float:
+    """When the rally whose last hit is at last_frame ended (seconds): where the shuttle stops
+    moving after it, at most DEAD_MAX_S later and END_GUARD_S before the next hit."""
+    f = last_frame + int(round(DEAD_AFTER_S * fps))
+    stop = last_frame + int(round(DEAD_MAX_S * fps))
+    while f < stop and f < len(moving) and moving[f]:
+        f += 1
+    end = f / fps
+    if next_frame is not None:
+        end = min(end, next_frame / fps - END_GUARD_S)
+    return round(max(end, last_frame / fps), 3)
 
 
 def program_rallies(doc: dict | None) -> list[dict]:
@@ -210,7 +317,12 @@ def judge_rallies(strokes: list[dict], shuttle_xy: np.ndarray, calib: CourtCalib
                   singles: bool, data: dict | None = None, tracking=None) -> list[dict]:
     """One dict per run of hits: the clues, the winner and how it ended. Without the skeleton
     (`data`, `tracking`) only the shuttle track is used."""
-    groups = split_rallies(strokes, fps)
+    moving = shuttle_moving(shuttle_xy, fps, calib.frame_size[1])
+    if moving.any():
+        runs = split_play(strokes, fps, moving, hitter_speeds(strokes, tracking))
+    else:  # no shuttle track at all: only the pauses between hits are left to go by
+        runs = [{"hits": g, "serve": True, "rally": None} for g in split_rallies(strokes, fps)]
+    groups = [r["hits"] for r in runs]
     hands = hand_heights(data, tracking) if data is not None and tracking is not None else []
     frames = np.asarray(data["frame"], int) if data is not None else np.zeros(0, int)
     end_frame = int(frames[-1]) + 1 if len(frames) else len(shuttle_xy)
@@ -234,9 +346,19 @@ def judge_rallies(strokes: list[dict], shuttle_xy: np.ndarray, calib: CourtCalib
         side = last.get("side")
         if winner and where == "出界" and side == winner:
             conf = "low"  # the shuttle lies outside the last hitter's own half: a hit after it was missed
+        run = runs[i]
+        start, end = g[0]["time_s"], last["time_s"]
+        if run["rally"]:
+            if not run["serve"]:
+                start = round(max(0.0, start - SERVE_LEAD_S), 3)
+            end = rally_end(last["frame"], nxt[0]["frame"] if nxt else None, moving, fps)
+        if out:
+            start = max(start, out[-1]["end_s"])
         row = {
-            "n": 0, "start_s": g[0]["time_s"], "end_s": last["time_s"], "hits": len(g),
-            "dead_ball": bool(len(g) <= DEAD_BALL_HITS and pick is None and bool(hands)),
+            "n": 0, "start_s": start, "end_s": max(end, start), "hits": len(g),
+            "serve_seen": bool(run["rally"] and run.get("seen")),
+            "dead_ball": bool(len(g) <= DEAD_BALL_HITS and pick is None and bool(hands)) if run["rally"] is None
+            else not run["rally"],
             "last_hit": {"frame": last["frame"], "time_s": last["time_s"], "player_id": last.get("player_id"),
                          "side": side, "type": last.get("type"), "group": last.get("group"),
                          "needs_review": bool(last.get("needs_review"))},
@@ -379,7 +501,7 @@ def points_json(strokes: list[dict], rallies: list[dict], fps: float, video: str
             "confidence：manual = 人在结果页上点的；high = 看到了捡球；low = 没看到捡球，只按最后一拍之后球轨迹的终点猜（不可靠，不计入得分和失误）；都没有就不判。program 是程序自己的判断。",
             "最后一拍漏掉时，得分的一边通常还对，但制胜球或失误会记到错的人头上。",
             "主动失误 = 丢分的最后一拍，而且它接的那一拍不是杀球/推扑，来球间隔也不短于 forced_s 秒；否则算受迫失误。",
-            "dead_ball 的不是回合：一两拍之后没人捡球，是把球打回给发球的人。这些拍不计入统计。",
+            "回合从发球算到球停下：两拍之间球一直在动才算连着，发球前的递球、捡球不算进去。start_s 是发球那一拍（serve_seen 为假时发球没认到，是往前估的），end_s 是最后一拍之后球停下的时刻。dead_ball 的不是回合，是回合之间把球打回给对方，这些拍不计入统计。",
             "hits_unsure 是类型没把握的击球：不计入 strokes，按最可能的大类计入 strokes_guess（是猜的）。winners_by_type / errors_by_type 里带 ? 的大类也是猜的。",
             "每个回合的第一拍按规则算发球（击球人离网不超过 5.3 米时；长短看接发球的人站在哪），其余拍不会被认成发球。"
         ],

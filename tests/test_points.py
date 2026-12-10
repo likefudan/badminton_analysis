@@ -95,6 +95,12 @@ class _Scene:
         self.xy = np.full((n, 2), np.nan)
 
     def judge(self, strokes, singles=False):
+        if np.isfinite(self.xy).any():  # a shuttle track: it is also seen flying between the hits
+            a, b = np.array([500.0, 300.0]), np.array([900.0, 600.0])
+            for s, t in zip(strokes, strokes[1:]):
+                if t["frame"] - s["frame"] <= 1.5 * FPS:
+                    f = np.arange(s["frame"], t["frame"])
+                    self.xy[f] = a + (b - a) * ((f - f[0]) / len(f))[:, None]
         return P.judge_rallies(strokes, self.xy, self.calib, FPS, singles, self.data, object())
 
 
@@ -194,3 +200,57 @@ def test_unsure_strokes_are_counted_apart_by_their_likeliest_group():
     assert far["winners_by_type"] == {"吊球?": 1}
     doc = P.points_json(strokes, [rally], FPS)
     assert any("猜是：吊球 2" in line for line in P.summary_lines(doc))
+
+
+def _moving(n, spans):
+    m = np.zeros(n, bool)
+    for a, b in spans:
+        m[int(a * FPS):int(b * FPS)] = True
+    return m
+
+
+def test_hits_before_the_serve_are_not_part_of_the_rally():
+    # the shuttle knocked back (0.0, 1.2: nothing moving after), then a serve by a player standing still and a rally
+    strokes = [_stroke(0.0, 1, "near"), _stroke(1.2, 2, "far"),
+               _stroke(2.6, 2, "far", "发球"), _stroke(3.8, 1, "near"), _stroke(5.0, 2, "far"), _stroke(7.4, 1, "near")]
+    moving = _moving(400, [(0.0, 1.1), (2.6, 9.0)])
+    speeds = [1.5, 1.0, 0.1, 1.2, 1.4, 1.1]
+    runs = P.split_play(strokes, FPS, moving, speeds)
+    assert [len(r["hits"]) for r in runs] == [2, 4]
+    assert [(r["rally"], r["seen"]) for r in runs] == [(False, False), (True, True)]
+    # one run by the pauses alone: this is what put the knock-back into the rally
+    assert [len(g) for g in P.split_rallies(strokes, FPS)] == [6]
+
+
+def test_a_run_without_a_serve_needs_three_hits():
+    two = [_stroke(0.0, 1, "near"), _stroke(0.8, 2, "far")]
+    three = two + [_stroke(1.6, 1, "near")]
+    moving = _moving(100, [])
+    assert [r["rally"] for r in P.split_play(two, FPS, moving, [1.0, 1.0])] == [False]
+    assert [r["rally"] for r in P.split_play(two, FPS, moving, [0.2, 1.0])] == [True]
+    assert [r["rally"] for r in P.split_play(three, FPS, moving, [1.0, 1.0, 1.0])] == [True]
+    same_side = [_stroke(0.0, 1, "near"), _stroke(0.8, 1, "near"), _stroke(1.6, 1, "near")]
+    assert [r["rally"] for r in P.split_play(same_side, FPS, moving, [0.2, 1.0, 1.0])] == [False]
+
+
+def test_shuttle_moving_and_where_the_rally_ends():
+    xy = np.full((300, 2), np.nan)
+    xy[30:90] = np.stack([np.linspace(100, 1300, 60), np.linspace(200, 500, 60)], 1)  # flying
+    xy[90:200] = xy[89]  # lying on the floor
+    m = P.shuttle_moving(xy, FPS, 1080)
+    assert m[40:85].all() and not m[100:].any() and not m[:20].any()
+    assert 2.9 <= P.rally_end(45, None, m, FPS) <= 3.2  # last hit at 1.5 s, the shuttle stops at about 3 s
+    assert P.rally_end(45, 80, m, FPS) == round(80 / FPS - P.END_GUARD_S, 3)  # never into the next hit
+    assert P.rally_end(150, None, m, FPS) == round(150 / FPS + P.DEAD_AFTER_S, 3)  # nothing moving: just after the hit
+
+
+def test_rally_starts_and_ends_come_from_the_shuttle(camera, monkeypatch):
+    strokes = [_stroke(1.0, 1, "near"), _stroke(2.0, 2, "far"), _stroke(3.0, 1, "near"),
+               _stroke(6.0, 2, "far"), _stroke(7.0, 1, "near")]
+    scene = _Scene(camera, 400, [], monkeypatch)
+    scene.xy[30] = (500.0, 300.0)
+    rallies = scene.judge(strokes)
+    assert [(r["hits"], r["dead_ball"], r["serve_seen"]) for r in rallies] == [(3, False, False), (2, False, False)]
+    first, second = rallies
+    assert first["start_s"] == 1.0 and first["end_s"] >= 3.0  # no player tracks: every first hit is taken for the serve
+    P.check_rallies([{"start_s": r["start_s"], "end_s": r["end_s"]} for r in rallies])
