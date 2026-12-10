@@ -1,0 +1,393 @@
+{
+ "format": 1,
+ "version": "20261210-cc9768d0",
+ "created": "2026-12-10T11:54:19Z",
+ "previous": "20261208-4226ef85",
+ "note": "检测（YOLOX-m）和骨架（RTMPose-m）：SPP 的 9×9、13×13 池化改成串联的 5×5，检测全图在神经引擎上。输出与上一版逐位相同：Mac CPU/GPU/神经引擎真实画面 34–40 帧，iPhone 16 Pro Max 三段录像（1080p 双打、4K 双打、单打）people.log、shuttle.log 逐字节相同。iPhone 16 Pro Max 1080p60 双打整体 28.6 → 41.7 帧/秒，4K60 双打 22.9 → 30.7 帧/秒。其余模型没变。",
+ "git_commit": "39b19a47b33dc731551afe4f1661c2fc0dadb0c8",
+ "backfilled": false,
+ "storage": {
+  "provider": "r2",
+  "url": "https://ba.llmat.dev/api/v1/models/files/{version}/{path}"
+ },
+ "kinds": [
+  {
+   "kind": "detector",
+   "label": "人体检测",
+   "models": [
+    {
+     "name": "yolox_m_coco",
+     "label": "YOLOX-m（COCO）",
+     "version": "20261210-7003ad53",
+     "changed": true,
+     "content_sha256": "7003ad5320fa9629c9d07d1aee1a2a226b931e98d541a9ec518d6a05bfe6676c",
+     "files": [
+      "yolox_m_coco_det_fp16_475631a45c.mlpackage"
+     ],
+     "bytes": 50853741,
+     "source": {
+      "upstream": "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_m.onnx",
+      "sha256": "21ff6cfdeb53b013bac2249599e55f00bff3cfdfdab37ed7a4620818c1d15b3f",
+      "license": "Apache-2.0",
+      "training_data": "COCO 2017"
+     },
+     "export": {
+      "script": "scripts/export_yolox_coco_coreml.py",
+      "precision": "fp16",
+      "target": "iOS 16 / macOS 13",
+      "input": "1x3x640x640 BGR 0-255",
+      "outputs": "boxes (1,8400,4), scores (1,8400,80)",
+      "commit": "39b19a47b33dc731551afe4f1661c2fc0dadb0c8",
+      "rewrites": "spp5"
+     },
+     "checks": {
+      "units": "neural_engine",
+      "ops": {
+       "yolox_m_coco_det_fp16_475631a45c.mlpackage": 272
+      },
+      "ops_off_unit": {},
+      "mac_ms": {
+       "yolox_m_coco_det_fp16_475631a45c.mlpackage": {
+        "app_unit": 6.23,
+        "gpu": 10.11
+       }
+      },
+      "vs_previous": {
+       "yolox_m_coco_det_fp16_475631a45c.mlpackage": {
+        "random_max_abs_diff": {
+         "boxes": 0.0,
+         "scores": 0.0
+        },
+        "real_frames": 8,
+        "people_previous": 41,
+        "people_new": 41,
+        "box_diff_px": {
+         "median": 0.0,
+         "p95": 0.0
+        },
+        "bit_identical": {
+         "CPU_ONLY": {
+          "inputs": 10,
+          "identical": 10
+         },
+         "CPU_AND_NE": {
+          "inputs": 10,
+          "identical": 10
+         },
+         "CPU_AND_GPU": {
+          "inputs": 10,
+          "identical": 10
+         }
+        }
+       }
+      },
+      "iphone_ms": {
+       "app_unit": 9.6
+      }
+     },
+     "notes": "SPP 池化串联 5×5，全图 272 个操作都在神经引擎上；iPhone 16 Pro Max 检测 51.0 → 9.6 ms（1080p 双打），输出逐位相同"
+    }
+   ]
+  },
+  {
+   "kind": "pose",
+   "label": "骨架",
+   "models": [
+    {
+     "name": "rtmpose_m",
+     "label": "RTMPose-m（body7）",
+     "version": "20261210-761a3ff0",
+     "changed": true,
+     "content_sha256": "761a3ff06162afd9b30a8e00f89ff17c7fd4e0c715a2dd9b5b0aaeb2b3b642c6",
+     "files": [
+      "rtmpose-m_simcc-body7_pt-body7_420e-256x192-e48f03d0_20230504_pose_fp16_b1_f8f4d9f5c6.mlpackage",
+      "rtmpose-m_simcc-body7_pt-body7_420e-256x192-e48f03d0_20230504_pose_fp16_b2_f8f4d9f5c6.mlpackage",
+      "rtmpose-m_simcc-body7_pt-body7_420e-256x192-e48f03d0_20230504_pose_fp16_b4_f8f4d9f5c6.mlpackage"
+     ],
+     "bytes": 81834714,
+     "source": {
+      "upstream": "https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/rtmpose-m_simcc-body7_pt-body7_420e-256x192-e48f03d0_20230504.zip",
+      "license": "Apache-2.0（权重）；训练数据有非商用的，见 NOTICE",
+      "training_data": "body7（7 个人体关键点数据集）"
+     },
+     "export": {
+      "script": "src/badminton/coreml_native.py",
+      "precision": "fp16",
+      "target": "iOS 16 / macOS 13",
+      "batches": [
+       1,
+       2,
+       4
+      ],
+      "input": "nx3x256x192",
+      "commit": "39b19a47b33dc731551afe4f1661c2fc0dadb0c8",
+      "rewrites": "spp5"
+     },
+     "checks": {
+      "units": "neural_engine",
+      "ops": {
+       "rtmpose-m_simcc-body7_pt-body7_420e-256x192-e48f03d0_20230504_pose_fp16_b1_f8f4d9f5c6.mlpackage": 185,
+       "rtmpose-m_simcc-body7_pt-body7_420e-256x192-e48f03d0_20230504_pose_fp16_b2_f8f4d9f5c6.mlpackage": 185,
+       "rtmpose-m_simcc-body7_pt-body7_420e-256x192-e48f03d0_20230504_pose_fp16_b4_f8f4d9f5c6.mlpackage": 185
+      },
+      "ops_off_unit": {
+       "rtmpose-m_simcc-body7_pt-body7_420e-256x192-e48f03d0_20230504_pose_fp16_b2_f8f4d9f5c6.mlpackage": {
+        "conv@CPU": 1
+       },
+       "rtmpose-m_simcc-body7_pt-body7_420e-256x192-e48f03d0_20230504_pose_fp16_b4_f8f4d9f5c6.mlpackage": {
+        "conv@CPU": 1
+       }
+      },
+      "mac_ms": {
+       "rtmpose-m_simcc-body7_pt-body7_420e-256x192-e48f03d0_20230504_pose_fp16_b1_f8f4d9f5c6.mlpackage": {
+        "app_unit": 0.78,
+        "gpu": 2.22
+       },
+       "rtmpose-m_simcc-body7_pt-body7_420e-256x192-e48f03d0_20230504_pose_fp16_b2_f8f4d9f5c6.mlpackage": {
+        "app_unit": 1.26,
+        "gpu": 7.38
+       },
+       "rtmpose-m_simcc-body7_pt-body7_420e-256x192-e48f03d0_20230504_pose_fp16_b4_f8f4d9f5c6.mlpackage": {
+        "app_unit": 2.0,
+        "gpu": 3.96
+       }
+      },
+      "vs_previous": {
+       "rtmpose-m_simcc-body7_pt-body7_420e-256x192-e48f03d0_20230504_pose_fp16_b1_f8f4d9f5c6.mlpackage": {
+        "random_max_abs_diff": {
+         "simcc_y": 0.0,
+         "simcc_x": 0.0
+        },
+        "keypoint_diff_px": {
+         "median": 0.0,
+         "p95": 0.0,
+         "n": 136
+        },
+        "bit_identical": {
+         "CPU_ONLY": {
+          "inputs": 10,
+          "identical": 10
+         },
+         "CPU_AND_NE": {
+          "inputs": 10,
+          "identical": 10
+         },
+         "CPU_AND_GPU": {
+          "inputs": 10,
+          "identical": 10
+         }
+        }
+       },
+       "rtmpose-m_simcc-body7_pt-body7_420e-256x192-e48f03d0_20230504_pose_fp16_b2_f8f4d9f5c6.mlpackage": {
+        "random_max_abs_diff": {
+         "simcc_y": 0.0,
+         "simcc_x": 0.0
+        },
+        "keypoint_diff_px": {
+         "median": 0.0,
+         "p95": 0.0,
+         "n": 136
+        },
+        "bit_identical": {
+         "CPU_ONLY": {
+          "inputs": 6,
+          "identical": 6
+         },
+         "CPU_AND_NE": {
+          "inputs": 6,
+          "identical": 6
+         },
+         "CPU_AND_GPU": {
+          "inputs": 6,
+          "identical": 6
+         }
+        }
+       },
+       "rtmpose-m_simcc-body7_pt-body7_420e-256x192-e48f03d0_20230504_pose_fp16_b4_f8f4d9f5c6.mlpackage": {
+        "random_max_abs_diff": {
+         "simcc_y": 0.0,
+         "simcc_x": 0.0
+        },
+        "keypoint_diff_px": {
+         "median": 0.0,
+         "p95": 0.0,
+         "n": 136
+        },
+        "bit_identical": {
+         "CPU_ONLY": {
+          "inputs": 4,
+          "identical": 4
+         },
+         "CPU_AND_NE": {
+          "inputs": 4,
+          "identical": 4
+         },
+         "CPU_AND_GPU": {
+          "inputs": 4,
+          "identical": 4
+         }
+        }
+       }
+      },
+      "iphone_ms": null
+     },
+     "notes": "SPP 池化串联 5×5，输出逐位相同；2 人、4 人版本末尾 7×7 卷积仍在 CPU（拆开会改变输出）。真机骨架显示约 30 ms（旧 12 ms），是和 TrackNet 排队等神经引擎，模型本身没变慢"
+    }
+   ]
+  },
+  {
+   "kind": "shuttle",
+   "label": "找球",
+   "models": [
+    {
+     "name": "tracknet",
+     "label": "TrackNetV3（微调 tracknet-ft-v1）",
+     "version": "20261208-a1c4b2fc",
+     "changed": false,
+     "content_sha256": "a1c4b2fc2bcba1c50cbd215d1bcdd8683e029cc3000258eff0acbaa47c9021a1",
+     "files": [
+      "tracknetv3_tracknet_fp16_b2.mlpackage"
+     ],
+     "bytes": 22705685,
+     "source": {
+      "upstream": "https://github.com/likefudan/badminton_analysis/releases/download/tracknet-ft-v1/tracknetv3_tracknet_fp16_b2.mlpackage.zip",
+      "sha256": "0822dc0b7ae0a7cd91e9153e99582063913acf40e982ec0bcc2d51fb2ebae548",
+      "license": "MIT",
+      "training_data": "TrackNetV3 原始权重 + IMG_0971 的 1247 帧标注（docs/tracknet_finetune.md）"
+     },
+     "export": {
+      "script": "src/badminton/shuttle.py（GitHub Release 资产）",
+      "precision": "fp16",
+      "batches": [
+       2
+      ],
+      "commit": "39b19a47b33dc731551afe4f1661c2fc0dadb0c8",
+      "rewrites": "spp5"
+     },
+     "checks": {
+      "units": "neural_engine",
+      "ops": {
+       "tracknetv3_tracknet_fp16_b2.mlpackage": 45
+      },
+      "ops_off_unit": {},
+      "mac_ms": {
+       "tracknetv3_tracknet_fp16_b2.mlpackage": {
+        "app_unit": 22.41,
+        "gpu": 53.13
+       }
+      },
+      "iphone_ms": {
+       "app_unit": 16.3
+      }
+     },
+     "notes": "和上一版相同"
+    }
+   ]
+  },
+  {
+   "kind": "stroke",
+   "label": "击球类型",
+   "models": [
+    {
+     "name": "bst_cg_ap",
+     "label": "BST-CG-AP",
+     "version": "20261208-c3589e50",
+     "changed": false,
+     "content_sha256": "c3589e50043c2c7c1ca9434423d12e07b9aac94060633422882071d1483425b0",
+     "files": [
+      "bst_cg_ap_jnb_bone_fp32.mlpackage"
+     ],
+     "bytes": 7500617,
+     "source": {
+      "upstream": "BST 仓库发布的 bst_CG_AP_JnB_bone 权重",
+      "license": "MIT",
+      "training_data": "ShuttleSet"
+     },
+     "export": {
+      "script": "scripts/export_bst_coreml.py",
+      "precision": "fp32",
+      "commit": "39b19a47b33dc731551afe4f1661c2fc0dadb0c8"
+     },
+     "checks": {
+      "units": "cpu",
+      "ops": {
+       "bst_cg_ap_jnb_bone_fp32.mlpackage": 231
+      },
+      "ops_off_unit": {},
+      "mac_ms": {
+       "bst_cg_ap_jnb_bone_fp32.mlpackage": {
+        "app_unit": 0.53
+       }
+      },
+      "iphone_ms": null
+     },
+     "notes": "和上一版相同"
+    }
+   ]
+  },
+  {
+   "kind": "hit_side",
+   "label": "击球方判断",
+   "models": [
+    {
+     "name": "hit_side_model",
+     "label": "击球方树模型（FineBadminton）",
+     "version": "20261208-f9b8bdf7",
+     "changed": false,
+     "content_sha256": "f9b8bdf7361d1f663b7c910d9bbbc93d63cdd539fcd03e31dc2aa2d319b89c58",
+     "files": [
+      "hit_side_model.json"
+     ],
+     "bytes": 158484,
+     "source": {
+      "upstream": "hit_side_model_fb.json",
+      "license": "Apache-2.0（FineBadminton-20K 标注）",
+      "training_data": "FineBadminton-20K"
+     },
+     "export": {
+      "script": "scripts/train_side_model.py",
+      "precision": "JSON 树",
+      "commit": "39b19a47b33dc731551afe4f1661c2fc0dadb0c8"
+     },
+     "checks": {
+      "units": "cpu",
+      "iphone_ms": null
+     },
+     "notes": "和上一版相同"
+    }
+   ]
+  },
+  {
+   "kind": "hit_events",
+   "label": "击球/落地判断",
+   "models": [
+    {
+     "name": "hit_classifier",
+     "label": "击球/落地树模型（FineBadminton）",
+     "version": "20261208-1cd976d2",
+     "changed": false,
+     "content_sha256": "1cd976d220f818db517aea9ff6e2d43a514a4571ae228845b968d22ec01f2fba",
+     "files": [
+      "hit_classifier.json"
+     ],
+     "bytes": 907004,
+     "source": {
+      "upstream": "hit_classifier_fb.json",
+      "license": "Apache-2.0（FineBadminton-20K 标注）",
+      "training_data": "FineBadminton-20K"
+     },
+     "export": {
+      "script": "scripts/train_hit_classifier.py",
+      "precision": "JSON 树",
+      "commit": "39b19a47b33dc731551afe4f1661c2fc0dadb0c8"
+     },
+     "checks": {
+      "units": "cpu",
+      "iphone_ms": null
+     },
+     "notes": "和上一版相同"
+    }
+   ]
+  }
+ ]
+}
