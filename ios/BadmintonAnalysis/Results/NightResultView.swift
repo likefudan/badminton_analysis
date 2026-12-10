@@ -40,6 +40,7 @@ struct NightResultView: View {
         .statusBarHidden(false)
         .background(SwipeBackEnabler())
         .nightFloatingBar(edge: .bottom) { bottomBar }
+        .nightStatusBarScrim()
     }
 
     private func content(_ v: Video) -> some View {

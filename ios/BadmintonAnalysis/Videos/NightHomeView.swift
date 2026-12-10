@@ -38,6 +38,7 @@ struct NightHomeView: View {
             }
             .overlay(alignment: .topTrailing) { meButton.padding(.trailing, 20).padding(.top, 2) }
             .nightFloatingBar(edge: .bottom) { if !isEmpty { startButton } }
+            .nightStatusBarScrim()
             .background(Night.bg.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { NightRecordingView(id: $0) }

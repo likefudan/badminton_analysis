@@ -44,6 +44,9 @@ enum Night {
     static let line = Color.white.opacity(0.08)
     static let outline = Color.white.opacity(0.16)
 
+    /// 启动参数 `-legacyBars 1`：在新系统的模拟器上看 iOS 26 之前的样子（悬浮栏用半透明材质，不用系统玻璃）。
+    static let legacyBars = UserDefaults.standard.bool(forKey: "legacyBars")
+
     /// 数字用圆体、等宽数字。
     static func num(_ size: CGFloat) -> Font { .system(size: size, weight: .bold, design: .rounded).monospacedDigit() }
 
@@ -238,7 +241,7 @@ extension View {
     /// 浮在内容上面的栏：内容从它下面滚过去。iOS 26 起系统会把栏后面的内容边缘变虚。
     @ViewBuilder
     func nightFloatingBar<Bar: View>(edge: VerticalEdge, @ViewBuilder _ bar: () -> Bar) -> some View {
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, *), !Night.legacyBars {
             safeAreaBar(edge: edge, spacing: 0, content: bar)
                 .scrollEdgeEffectStyle(.soft, for: edge == .top ? .top : .bottom)
         } else {
@@ -246,10 +249,22 @@ extension View {
         }
     }
 
+    /// 没有导航栏的页面：内容会滚到状态栏后面。iOS 26 起系统自己把那一段变虚；更早的系统在状态栏后面垫一块底色，免得字和时间叠在一起。
+    @ViewBuilder
+    func nightStatusBarScrim() -> some View {
+        if #available(iOS 26.0, *), !Night.legacyBars {
+            self
+        } else {
+            safeAreaInset(edge: .top, spacing: 0) {
+                Color.clear.frame(height: 0).background(Night.bg, ignoresSafeAreaEdges: .top)
+            }
+        }
+    }
+
     /// 悬浮栏和悬浮按钮的底：iOS 26 起是系统的玻璃，更早的系统用半透明材质。
     @ViewBuilder
     func nightGlass<S: Shape>(in shape: S, interactive: Bool = false) -> some View {
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, *), !Night.legacyBars {
             glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
         } else {
             background(.ultraThinMaterial, in: shape).overlay(shape.stroke(Night.line, lineWidth: 1))
