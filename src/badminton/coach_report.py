@@ -158,12 +158,15 @@ def build_reports(doc: dict, library: dict | None = None) -> dict:
 
 
 def build_document(doc: dict, library: dict | None = None) -> dict:
-    """<stem>.coach.json: every player's report with the prompt that asks a model to reword it, and
-    one prompt for all players (what the App's 复制提示词 copies)."""
+    """<stem>.coach.json: every player's report with the prompt that asks a model to reword it and the
+    numbers the answer may contain, and one prompt for all players (what the App's 复制提示词 copies)."""
     out = build_reports(doc, library)
     for rep in out["reports"]:
         system, user = build_prompt(rep)
         rep["prompt"] = {"system": system, "user": user, "max_tokens": MAX_TOKENS}
+        # what check_numbers needs, so that whoever asks the model (the web site, for one) can check the answer
+        times, values = allowed_numbers(doc, rep["player_id"], library)
+        rep["allowed"] = {"times": sorted(times), "values": sorted(set(values))}
     out["prompt_all"] = build_prompt_all(out["reports"])
     return out
 

@@ -1,6 +1,7 @@
 import { appPublicApi, appAccountApi, appOwnerApi } from "./app";
 import { modelsApi, modelsPublicApi, type ModelsEnv } from "./models";
 import { APP_REVIEW_SYSTEM, APP_REVIEW_ASK } from "./review-prompt";
+import { COACH_SYSTEM, checkNumbers, coachMarkdown, coachPlayers, coachUser, needsModel, type CoachPlayer } from "./coach";
 import { identify, publicApi, teamApi, requireTaskOn, guardLabelWrite, isAdmin, isAnalyst, isViewer, meJson, type Who } from "./team";
 
 // ba.llmat.dev 后端。阶段 0：录像分片上传到 R2，可断点续传。
@@ -1134,6 +1135,41 @@ async function recordUsage(env: Env, id: string, kind: "report" | "ask", m: Mode
   return row;
 }
 
+// 教练报告：每位球员问一次模型，把模板草稿改得自然；回答里的数字对不上草稿（或这一位没问成）就用草稿。
+// 全都没问成才算失败。用量加在一起，算一次报告。
+const COACH_MAX_TOKENS = 4000;
+async function coachAnswer(env: Env, m: Model, players: CoachPlayer[]): Promise<Answer & { template: string[] }> {
+  const r: ReviewRequest = { max_tokens: COACH_MAX_TOKENS, system: COACH_SYSTEM, user: "", ask: "" };
+  const asked = players.filter(needsModel);
+  const answers = await Promise.allSettled(asked.map((p) => askModel(env, m, r, [{ role: "user", content: coachUser(p) }])));
+  const failed = answers.find((a) => a.status === "rejected") as PromiseRejectedResult | undefined;
+  if (asked.length && failed && answers.every((a) => a.status === "rejected")) throw failed.reason;
+  let inputTokens = 0;
+  let outputTokens = 0;
+  const template: string[] = [];
+  const parts = players.map((p) => {
+    const k = asked.indexOf(p);
+    if (k < 0) return { name: p.name, text: p.draft };
+    const a = answers[k];
+    if (a.status === "fulfilled") {
+      inputTokens += a.value.inputTokens;
+      outputTokens += a.value.outputTokens;
+      // 模型有时会把「球员：名字」那一行或名字标题抄回来
+      const text = a.value.text.replace(/^\s*(?:#+\s*.*|球员[:：].*)\n+/, "").trim();
+      if (text && checkNumbers(text, p.times, p.values).length === 0) return { name: p.name, text };
+    }
+    template.push(p.name);
+    return { name: p.name, text: p.draft };
+  });
+  return { text: coachMarkdown(parts), inputTokens, outputTokens, template };
+}
+
+function coachNote(label: string, a: { template: string[] }, asked: boolean): string {
+  if (!asked) return "这份报告由程序根据统计数字直接写成，没有经过大模型，也没有看视频。";
+  const back = a.template.length ? `${a.template.join("、")}的那份没有通过数字核对，用的是程序写的原稿。` : "";
+  return `结论和数字由程序从统计里算出，${label} 只改写了措辞，它没有看视频。${back}`;
+}
+
 // 别人（不是超级管理员）只能用默认模型，每月有次数
 async function makeReview(req: Request, env: Env, id: string, who: Who): Promise<Response> {
   await getVideo(env, id);
@@ -1141,9 +1177,17 @@ async function makeReview(req: Request, env: Env, id: string, who: Who): Promise
   const r = await reviewRequest(env, id);
   if (!who.owner) await requireAiQuota(env, who, "report");
   const m = await pickModel(env, who.owner ? body?.model : undefined);
-  const answer = await askModel(env, m, r, [{ role: "user", content: r.user }]);
+  // 节点传了 coach.json（每位球员的报告草稿）就写短报告；老结果没有，还是整段统计摘要交给模型
+  let coach: CoachPlayer[] | null = null;
+  try {
+    coach = coachPlayers((JSON.parse((await resultText(env, id, "coach.json")) ?? "null") as { reports?: unknown } | null)?.reports);
+  } catch {}
+  const short = coach ? await coachAnswer(env, m, coach) : null;
+  const answer = short ?? (await askModel(env, m, r, [{ role: "user", content: r.user }]));
   await recordUsage(env, id, "report", m, answer, who.owner ? "" : who.email);
-  const note = `> 由 ${m.label} 根据程序算出的统计数字生成，它没有看视频。数字以上面的表和卡片为准。`;
+  const note = short
+    ? "> " + coachNote(m.label, short, coach!.some(needsModel))
+    : `> 由 ${m.label} 根据程序算出的统计数字生成，它没有看视频。数字以上面的表和卡片为准。`;
   await saveResultText(env, id, "review.md", `${answer.text}\n\n${note}\n`);
   await deleteResult(env, id, "review.qa.md"); // 追问是接着旧报告问的，报告换了就不再对得上
   return json(await describe(env, await getVideo(env, id)));
@@ -1181,7 +1225,8 @@ async function askReview(req: Request, env: Env, id: string, who: Who): Promise<
 // 只把统计摘要的文字（里面有用户填的球员名字）和追问的问题交上来；这里转给模型，把回答发回去。
 // 摘要和回答都不存：ai_usage 里只记一行用量（谁、哪种、哪个模型、多少 token），video_id 固定是 "app"，用来算每月次数。
 //   GET  /app/review   能不能用、这个月还剩几次；超级管理员还拿到能选的模型（models、defaultModel）
-//   POST /app/review   {summary, question?, model?} → {text, model, note, quota}；有 question 就是追问（只根据摘要回答）
+//   POST /app/review   {summary, question?, model?, coach?} → {text, model, note, quota}；有 question 就是追问（只根据摘要回答）
+//                      coach：[{name, draft, times, values}]，每位球员的报告草稿和里面允许出现的数字（App 算的）；有它就写短报告
 //                      model 只有超级管理员交上来才算数（2026-12-10 用户定：钱是他出的，别人一律用默认模型）
 const APP_REVIEW_VIDEO = "app";
 const APP_SUMMARY_MAX = 120_000; // 字符；实际的摘要一两万字
@@ -1203,7 +1248,7 @@ async function appReviewApi(req: Request, env: Env, path: string, who: Who): Pro
   if (!approved) throw new HttpError(403, who.status === "disabled" ? "这个账号已停用" : "App 里的 AI 报告是测试功能，要管理员给你的账号开通后才能用");
   if (req.method !== "POST") throw new HttpError(405, "不支持这个方法");
   if (!aiKey(env)) throw new HttpError(503, "服务器还没有配置模型的 API key，出不了 AI 报告");
-  const body = (await req.json().catch(() => null)) as { summary?: unknown; question?: unknown; model?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { summary?: unknown; question?: unknown; model?: unknown; coach?: unknown } | null;
   const summary = typeof body?.summary === "string" ? body.summary.trim() : "";
   if (!summary) throw new HttpError(400, "缺少统计摘要");
   if (summary.length > APP_SUMMARY_MAX) throw new HttpError(413, "统计摘要太长");
@@ -1219,12 +1264,15 @@ async function appReviewApi(req: Request, env: Env, path: string, who: Who): Pro
         { role: "user", content: APP_REVIEW_ASK.replace("{question}", question) },
       ]
     : [{ role: "user", content: summary }];
-  const answer = await askModel(env, m, r, messages);
+  // 新版 App 写报告时还交每位球员的报告草稿（coach）：有就写短报告。追问和老版本 App 还是按统计摘要回答
+  const coach = question ? null : coachPlayers(body?.coach);
+  const short = coach ? await coachAnswer(env, m, coach) : null;
+  const answer = short ?? (await askModel(env, m, r, messages));
   await recordUsage(env, APP_REVIEW_VIDEO, kind, m, answer, who.owner ? "" : who.email);
   return json({
     text: answer.text,
     model: m.label,
-    note: `由 ${m.label} 根据程序算出的统计数字生成，它没有看视频。数字以表和卡片为准。`,
+    note: short ? coachNote(m.label, short, coach!.some(needsModel)) : `由 ${m.label} 根据程序算出的统计数字生成，它没有看视频。数字以表和卡片为准。`,
     quota: who.owner ? null : await aiQuota(env, who),
   });
 }

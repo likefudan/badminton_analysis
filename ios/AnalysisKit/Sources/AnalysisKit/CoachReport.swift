@@ -191,6 +191,10 @@ public enum CoachReport {
             guard case var .object(rep) = buildReport(doc, playerId: p["id"] ?? .null, library: library) else { continue }
             let (system, user) = buildPrompt(.object(rep))
             rep.append(("prompt", .object([("system", .string(system)), ("user", .string(user)), ("max_tokens", .int(maxTokens))])))
+            let (times, values) = allowedNumbers(doc, playerId: p["id"] ?? .null, library: library)
+            let sortedTimes = times.sorted { Array($0.unicodeScalars.map(\.value)).lexicographicallyPrecedes($1.unicodeScalars.map(\.value)) }
+            rep.append(("allowed", .object([("times", .array(sortedTimes.map { .string($0) })),
+                                            ("values", .array(Set(values).sorted().map { .double($0) }))])))
             reports.append(.object(rep))
         }
         return .object([("schema", .string(schema)), ("source", doc["source"] ?? .string("")), ("match", doc["match"] ?? .null),
@@ -200,12 +204,19 @@ public enum CoachReport {
     /// The prompt for all players from a recording's result files (short names: movement.json, …):
     /// coach.json's when the analysis wrote one, else worked out from the older files.
     public static func promptAll(load: (String) -> JSON?) -> String? {
-        if let p = load("coach.json")?["prompt_all"]?.string, !p.isEmpty { return p }
+        document(load: load)?["prompt_all"]?.string
+    }
+
+    /// coach.json from a recording's result files: the one the analysis wrote, else (older results, or one
+    /// written before the reports carried their allowed numbers) worked out from the other files.
+    public static func document(load: (String) -> JSON?) -> JSON? {
+        if let c = load("coach.json"), let reports = c["reports"]?.array, !reports.isEmpty,
+           reports.allSatisfy({ $0["allowed"] != nil }), c["prompt_all"]?.string?.isEmpty == false { return c }
         guard let movement = load("movement.json"), !(movement["players"]?.array ?? []).isEmpty else { return nil }
         let findings = Findings.find(movement: movement, positioning: load("positioning.json")?.array ?? [],
                                      strokes: load("strokes.json"), points: load("points.json"), technique: load("technique.json"),
                                      sigma: Findings.sigma(fromSummary: load("review.summary.json")))
-        return document(findings)["prompt_all"]?.string
+        return document(findings)
     }
 
     // MARK: the number check

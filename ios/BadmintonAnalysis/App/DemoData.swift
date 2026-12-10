@@ -52,7 +52,7 @@ final class DemoProtocol: URLProtocol {
                 s.close()
             }
             let j = JSONValue.parse(sent)
-            NSLog("demo POST /app/review model=%@ question=%@", j?["model"].string ?? "(没交)", j?["question"].string ?? "(没有)")
+            NSLog("demo POST /app/review model=%@ question=%@ coach=%d", j?["model"].string ?? "(没交)", j?["question"].string ?? "(没有)", j?["coach"].array.count ?? 0)
         } else if request.httpMethod ?? "GET" != "GET" {
             body = Data("{}".utf8)
         } else if path == "/me" {

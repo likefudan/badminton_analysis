@@ -3,8 +3,9 @@ import SwiftUI
 /// AI 报告: optional. Without an account the person can copy the prompt (system prompt + statistics summary)
 /// and ask their own AI. Writing it inside the app is a beta feature: it needs an account the owner switched it on for (it costs model tokens). The report (review.md) and the follow-up
 /// answers (review.qa.md) are kept in the recording's folder on this phone. To write one, the app sends
-/// only the text summary of the statistics (review.request.json's `user`, which carries the player names)
-/// and, for a follow-up, the question to `POST /app/review`; the server keeps neither (privacy policy).
+/// only the text summary of the statistics (review.request.json's `user`, which carries the player names),
+/// each player's short report draft made from the same statistics (coach.json), and, for a follow-up, the
+/// question to `POST /app/review`; the server keeps none of them (privacy policy).
 struct ReviewTab: View {
     let video: Video
     let edit: Bool
@@ -120,6 +121,8 @@ struct ReviewTab: View {
         }
         var body: [String: Any] = ["summary": summary]
         if let question { body["question"] = question }
+        // the short report for each player: the server has the model reword these drafts and checks its numbers
+        else if let coach = CoachPrompt.players({ jobs.resultURL(video.id, $0) }) { body["coach"] = coach }
         if let m = chosenModel { body["model"] = m.id }
         do {
             var r = APIClient.shared.request("/app/review", method: "POST", json: body)
