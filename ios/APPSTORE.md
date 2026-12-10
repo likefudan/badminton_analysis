@@ -96,11 +96,11 @@ Thank you for reviewing Badminton Analysis.
 No account is needed. The app analyses a badminton match video entirely on the device (Core ML) and keeps the video and the results on the device; nothing is uploaded.
 
 To try it:
-1. Tap "分析录像" (Analyse video) and pick a badminton match recorded from behind the baseline with the whole court visible. A sample video you can save to Photos: <LINK TO SAMPLE VIDEO>
+1. Tap "选一段录像来分析" (Pick a video to analyse; "分析新录像" once there are recordings) and pick a badminton match recorded from behind the baseline with the whole court visible. A sample video you can save to Photos: <LINK TO SAMPLE VIDEO>
 2. The first run downloads the analysis models (about 160 MB), then shows progress. A 1-minute clip takes about 3 minutes on a recent iPhone; analysis can continue in the background.
-3. Open the result to see the tabs: 数据概览 (overview), 逐拍分析 (shot by shot), 跑位分析 (movement & positioning), 视频 (rally videos), AI 报告 (AI report).
+3. Open the result: the rally video is at the top with a timeline of the rallies under it, then four tabs: 概览 (overview), 击球 (shot by shot), 跑位 (movement & positioning), AI 教练 (AI report).
 
-AI report (optional): AI reports cost us money, so they need a signed-in account approved by the operator. Please use the demo account from the Sign-In Information: on the sign-in screen tap "演示账号登录" (Demo account sign-in). It is already approved. Only a text summary of the statistics is sent to our server, never the video. Without signing in, "复制提示词" (Copy prompt) copies the same summary as a prompt for the user's own AI assistant. Account deletion: Settings (设置) › Account (账号) › 删除账号 (Delete Account).
+AI report (optional): AI reports cost us money, so they need a signed-in account approved by the operator. Please use the demo account from the Sign-In Information: on the sign-in screen tap "演示账号登录" (Demo account sign-in). It is already approved. Only a text summary of the statistics is sent to our server, never the video. Without signing in, "复制提示词" (Copy prompt) copies the same summary as a prompt for the user's own AI assistant. Account deletion: the profile button at the top right of the first screen (我) › AI 教练 › 删除账号 (Delete Account).
 
 The app uses no third-party analytics or advertising SDKs.
 ```
@@ -128,17 +128,17 @@ The app uses no third-party analytics or advertising SDKs.
 
 ## 账号删除（审核规则 5.1.1(v)）
 
-登录过（为了 AI 报告）的人在 App 里「设置 › 账号 › 删除账号」，二次确认后调 `DELETE /api/v1/me`：删账号和所有登录；用 Apple 登录的会向 Apple 撤销授权（**要先配好 3 个 APPLE_* secret**，见下面第 1 步，不然 `appleRevoked: false`）。超级管理员不能删自己（审核员不会碰到）。
+登录过（为了 AI 报告）的人在 App 里「首页右上角头像 › 我 › AI 教练 › 删除账号」，二次确认后调 `DELETE /api/v1/me`：删账号和所有登录；用 Apple 登录的会向 Apple 撤销授权（**要先配好 3 个 APPLE_* secret**，见下面第 1 步，不然 `appleRevoked: false`）。超级管理员不能删自己（审核员不会碰到）。
 
 ## 截图
 
 在 Mac 上用 iPhone 17 Pro Max 模拟器（6.9 英寸，1320 × 2868）拍，**不要用真机截屏**。在模拟器里分析一段示例录像（App 的 `-selfTestVideo` 启动参数可以不点界面就跑完），然后拍 5 张：
 
-1. 录像列表（有封面和「完成」状态，App 里分析过的）
-2. 数据概览（球员、时长、回合、跑动表）
-3. 跑位分析（跑动热区和站位卡片）
-4. 逐拍分析（和职业比的表）
-5. AI 报告
+1. 首页（最新一段录像的大卡片，App 里分析过的）
+2. 结果页「概览」（视频、回合时间条、比分、跑动）
+3. 结果页「跑位」（跑动热区和站位）
+4. 结果页「击球」（打了什么球、和职业比）
+5. 结果页「AI 教练」
 
 命令（在自己的 worktree 里，不要动 `~/codebase/badminton_analysis` 主目录，那里跑着处理节点）：
 

@@ -279,6 +279,11 @@ struct NightJobRow: View {
     }
 }
 
+extension DeviceJobs {
+    /// 还没分析完的（分析完的就是列表里的录像了）。
+    var unfinished: [Job] { items.filter { $0.state != .done }.sorted { $0.order < $1.order } }
+}
+
 extension DeviceJobs.Job {
     /// 要人动手才能继续：没分析成，或者自动标定没找到球场。
     var needsAttention: Bool { state == .failed || needsCourt == true }

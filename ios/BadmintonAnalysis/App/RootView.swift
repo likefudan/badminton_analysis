@@ -8,9 +8,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
-        Group {
-            if Theme.isNight { NightHomeView() } else { tabs }
-        }
+        NightHomeView()
         .task { await app.start(); jobs.pump() }
         .onChange(of: phase) { _, p in
             if p == .active {
@@ -19,17 +17,6 @@ struct RootView: View {
             } else if p == .background {
                 jobs.appWentToBackground()
             }
-        }
-    }
-}
-
-extension RootView {
-    /// 旧的两种界面风格（球场绿、苹果原生）用底部标签栏；夜场从右上角头像进「我」。
-    private var tabs: some View {
-        TabView {
-            VideoListView()
-                .tabItem { Label("录像", systemImage: "video") }
-            SettingsView().tabItem { Label("设置", systemImage: "gearshape") }
         }
     }
 }
