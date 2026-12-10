@@ -204,6 +204,17 @@ public enum Movement {
             ("left", 100 * Double(zl.filter { $0.1 == 0 }.count) / n), ("right", 100 * Double(zl.filter { $0.1 == 1 }.count) / n),
         ]
         let rallyD = rallies.map { (a, b) in PyMath.round(steps.isEmpty ? 0 : steps[a..<max(a, b - 1)].reduce(0, +), 2) }
+        // per rally: frames in play with a position, as [front, mid, back, left, all] (findings.py)
+        let rallyZ: [JSON] = rallies.map { (a, b) in
+            var c = [0, 0, 0, 0, 0]
+            for i in a..<max(a, b) where play[i] {
+                let z = zone(pos[i], tr.side)
+                if (0...2).contains(z.0) { c[z.0] += 1 }
+                if z.1 == 0 { c[3] += 1 }
+                c[4] += 1
+            }
+            return .ints(c)
+        }
         let maxSpeed = play.contains(true) ? (0..<F).filter { play[$0] && !speed[$0].isNaN }.map { speed[$0] }.max() ?? .nan : 0.0
         let sources = Tracking.positionShare(tr, play)
         return .object([
@@ -214,7 +225,7 @@ public enum Movement {
             ("max_speed_mps", .r2(maxSpeed)), ("sprints", .int(sprints)),
             ("zones_pct", .object(zones.map { ($0.0, .r1($0.1)) })),
             ("airborne_frames", .int(tr.airborne.filter { $0 }.count)),
-            ("rally_distances_m", .doubles(rallyD)),
+            ("rally_distances_m", .doubles(rallyD)), ("rally_zone_frames", .array(rallyZ)),
             ("heatmap", heatmap((0..<F).filter { play[$0] }.map { pos[$0] }, side: tr.side)),
             ("position_sources", .object(sources.map { ($0.0, .double($0.1)) })),
         ])
@@ -223,7 +234,7 @@ public enum Movement {
     static let valueSources: [(String, String)] = [
         ("rallies", "derived"), ("in_play_s", "derived"), ("distance_m", "derived"), ("mean_speed_mps", "derived"),
         ("max_speed_mps", "derived"), ("sprints", "derived"), ("zones_pct", "derived"), ("rally_distances_m", "derived"),
-        ("heatmap", "derived"), ("airborne_frames", "derived"), ("name", "manual"),
+        ("rally_zone_frames", "derived"), ("heatmap", "derived"), ("airborne_frames", "derived"), ("name", "manual"),
     ]
 
     /// Rally segmentation + per-player stats (movement.analyse).

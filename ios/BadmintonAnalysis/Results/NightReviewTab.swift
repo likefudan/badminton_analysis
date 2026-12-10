@@ -63,8 +63,49 @@ extension ReviewTab {
 
     private static let starters = ["下次最该先练哪一项？", "我的失误主要出在哪？"]
 
+    /// 选模型：只有服务器发了模型列表（超级管理员的账号）才出现。按哪一家分组；选回默认的那个就跟着网站设置走。
+    private func modelPicker(_ list: [AIInfo.Model]) -> some View {
+        let fallback = model.ai?.defaultModel
+        let current = chosenModel ?? list.first { $0.id == fallback }
+        let providers = list.reduce(into: [String]()) { r, m in if !r.contains(m.provider ?? "") { r.append(m.provider ?? "") } }
+        return HStack(spacing: 8) {
+            Text("模型").font(.system(size: 14)).foregroundStyle(Night.secondary)
+            Spacer(minLength: 8)
+            Menu {
+                // 不用 Picker：菜单里的 Picker 不显示分组的标题，两家的 Claude Sonnet 就分不出来了
+                ForEach(providers, id: \.self) { p in
+                    Section(p) {
+                        ForEach(list.filter { ($0.provider ?? "") == p }) { m in
+                            Button {
+                                pickedModel = m.id == fallback ? "" : m.id
+                            } label: {
+                                if m.id == current?.id { Image(systemName: "checkmark") }
+                                Text(m.label)
+                                if m.id == fallback { Text("网站设置里的默认模型") }
+                            }
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(current?.label ?? "默认").font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.text)
+                        if providers.count > 1, let p = current?.provider {
+                            Text(p).font(.system(size: 11)).foregroundStyle(Night.secondary)
+                        }
+                    }
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(Night.secondary)
+                }
+                .padding(.horizontal, 14).frame(minHeight: 44)
+                .overlay(Capsule().stroke(Night.outline, lineWidth: 1))
+            }
+            .accessibilityLabel("模型：\(current?.label ?? "默认")")
+        }
+    }
+
     @ViewBuilder
     private var nightControls: some View {
+        if let list = model.ai?.models, !list.isEmpty { modelPicker(list) }
         if model.report == nil {
             Text("大约要一分钟。").font(.system(size: 14)).foregroundStyle(Night.secondary)
             Button("写一份报告") { Task { await run(question: nil) } }.buttonStyle(NightPrimaryButtonStyle(height: 52))
@@ -112,7 +153,7 @@ extension ReviewTab {
     private var nightOwnAI: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("用你自己的 AI").font(.system(size: 18, weight: .bold)).foregroundStyle(Night.text)
-            Text("不用登录。把提示词（写点评的要求加这场比赛的统计摘要，只有文字）复制出来，粘贴到你常用的 AI 里，它会按同样的格式写点评，也可以接着追问。")
+            Text("不用登录。把提示词（每位球员一份短报告的草稿：一个优点、最多两个改进点和对应的训练，只有文字）复制出来，粘贴到你常用的 AI 里，它会改写成更自然的教练点评，也可以接着追问。")
                 .font(.system(size: 14)).foregroundStyle(Night.secondary)
             HStack(spacing: 10) {
                 Button("复制提示词") {

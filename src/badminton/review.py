@@ -50,7 +50,7 @@ def is_movement(d: dict) -> bool:
     return isinstance(d.get("players"), list) and bool(d["players"]) and "distance_m" in d["players"][0]
 
 
-_DROP_KEYS = {"heatmap", "counts", "x_edges", "y_edges"}
+_DROP_KEYS = {"heatmap", "counts", "x_edges", "y_edges", "rally_frames", "rally_zone_frames"}
 
 
 def compact(obj, max_list: int = 40):

@@ -156,7 +156,8 @@ struct Video: Codable, Identifiable, Equatable {
 }
 
 struct AIInfo: Decodable {
-    struct Model: Decodable { var id: String; var label: String }
+    /// `provider`: whose endpoint the model is called on (“Azure AI Foundry”, “Anthropic”); both list a Claude Sonnet.
+    struct Model: Decodable, Identifiable { var id: String; var label: String; var provider: String? }
     struct Quota: Decodable {
         struct Count: Decodable { var used: Int; var limit: Int }
         var reports: Count
@@ -165,6 +166,7 @@ struct AIInfo: Decodable {
     var available: Bool
     /// The App's cloud AI report is a beta feature that costs model tokens: only for accounts the owner switched it on for.
     var approved: Bool?
+    /// The models to choose from: only the owner's account gets any (they pay for the tokens); empty or missing for everyone else.
     var models: [Model]?
     var defaultModel: String?
     var quota: Quota?

@@ -18,6 +18,11 @@ struct ReviewTab: View {
     @State var showLogin = false
     @State var copied: String?
     @State var shared: String?
+    /// 超级管理员选的模型（id）；空着就是用网站设置里的默认模型。别的账号拿不到模型列表，这个值不起作用。
+    @AppStorage("reviewModel") var pickedModel = ""
+
+    /// 选的模型还在服务器发来的列表里才交上去；不在（换了列表、换了账号）就不交，服务器用默认的。
+    var chosenModel: AIInfo.Model? { model.ai?.models?.first { $0.id == pickedModel } }
 
     var body: some View {
         night
@@ -58,9 +63,11 @@ struct ReviewTab: View {
         .task(id: video.result("review.request.json")?.size) { shared = await prompt() }
     }
 
-    /// System prompt and statistics summary as one text (review.request.json, with today's names and rally winners).
+    /// The coach report's prompt: every player's short report draft and how to reword it (CoachPrompt).
+    /// Recordings without movement results fall back to the old one (system prompt and statistics summary).
     func prompt() async -> String? {
         await jobs.refinishIfNeeded(video.id)
+        if let p = CoachPrompt.text({ jobs.resultURL(video.id, $0) }) { return p }
         guard let u = jobs.resultURL(video.id, "review.request.json"), let d = try? Data(contentsOf: u), let r = JSONValue.parse(d),
               let user = r["user"].string, !user.isEmpty else { return nil }
         return [r["system"].string ?? "", user].filter { !$0.isEmpty }.joined(separator: "\n\n")
@@ -113,6 +120,7 @@ struct ReviewTab: View {
         }
         var body: [String: Any] = ["summary": summary]
         if let question { body["question"] = question }
+        if let m = chosenModel { body["model"] = m.id }
         do {
             var r = APIClient.shared.request("/app/review", method: "POST", json: body)
             r.timeoutInterval = 600
