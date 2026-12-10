@@ -99,8 +99,8 @@ struct RallyTimeline: View {
                 Text(status.0).font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.text).lineLimit(1)
                 Text(status.1).font(.system(size: 12).monospacedDigit()).foregroundStyle(Night.secondary).lineLimit(1)
                 Spacer(minLength: 0)
-                dot(Night.yellow, "近端赢")
-                dot(Night.blue, "远端赢")
+                dot(Night.near, "近端赢")
+                dot(Night.far, "远端赢")
             }
             .font(.system(size: 12)).foregroundStyle(Night.secondary)
         }
@@ -179,7 +179,7 @@ extension ResultModel {
     func timelineSpans(_ table: RallyTable, video name: String) -> [RallyTimeline.Span] {
         table.rows.filter { !$0.deadBall }.map { r in
             let c = RallyStrip.color(r)
-            return .init(n: r.n, hits: r.hits, start: videoTime(name, r.startS - 1), color: c == Night.muted ? Night.hex(0x46534D) : c)
+            return .init(n: r.n, hits: r.hits, start: videoTime(name, r.startS - 1), color: c == Night.muted ? Night.unjudged : c)
         }
     }
 

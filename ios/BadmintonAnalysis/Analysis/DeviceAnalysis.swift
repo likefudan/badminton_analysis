@@ -89,6 +89,31 @@ final class DeviceAnalysis {
         return try await finish(calib: calib, courtJSON: courtJSON, state: nil, progress: progress)
     }
 
+    /// spots.json for results made before the app wrote one: the tracking again from people.log (seconds, no
+    /// video and no models) with the strokes.json that is already in the results. Nothing else changes.
+    func addSpots() throws -> URL {
+        guard let courtJSON = try? Data(contentsOf: courtURL), let calib = try? CourtCalibration.load(json: courtJSON),
+              let m = FrameMeta.load(metaURL) else { throw AnalysisError("这台手机上没有这段录像的逐帧结果") }
+        let people = try newPeople(calib: calib, fps: m.fps, size: (m.width, m.height))
+        var pr = LogReader(url: peopleURL, length: cp.peopleBytes)
+        _ = PeopleLog.replay(&pr, into: people)
+        guard people.skeleton.count > 0 else { throw AnalysisError("录像里没有找到球员") }
+        var result = people.finish(names: names)
+        func doc(_ name: String) -> JSON? {
+            (try? Data(contentsOf: resultsDir.appendingPathComponent("\(stem).\(name)"))).flatMap { try? JSON.parse(String(decoding: $0, as: UTF8.self)) }
+        }
+        // the same in-play frames as the movement.json on the page: the points table's rallies when it was made over them
+        if doc("movement.json")?["rallies_from"]?.string == "points",
+           let src = try? RallyCut.source(movement: nil, points: doc("points.json")), src.fromHits {
+            result = PeopleAnalysis.rebase(result, rallies: src.rallies)
+        }
+        let strokes = doc("strokes.json")?["strokes"]?.array ?? []
+        let spots = Spots.json(tracking: result.tracking, smoothed: result.smoothed.map(\.0), inPlay: result.inPlay, strokes: strokes)
+        let u = resultsDir.appendingPathComponent("\(stem).spots.json")
+        try Data(spots.serialized(indent: nil).utf8).write(to: u, options: .atomic)
+        return u
+    }
+
     func run(progress: @escaping (Progress) -> Void) async throws -> [URL] {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         cp.runs += 1
@@ -603,6 +628,10 @@ final class DeviceAnalysis {
                                      points: pointsDoc, technique: techniqueDoc, sigma: Findings.sigma(fromSummary: summary), source: stem)
         files["\(stem).findings.json"] = Data(findings.serialized(indent: 1).utf8)
         files["\(stem).coach.json"] = Data(CoachReport.document(findings).serialized(indent: 1).utf8)
+
+        // the layers of the 「跑位」 page's half court: stroke positions, ready positions, the 3 x 3 grid, the pair's formations
+        files["\(stem).spots.json"] = Data(Spots.json(tracking: result.tracking, smoothed: result.smoothed.map(\.0), inPlay: result.inPlay,
+                                                      strokes: strokesDoc?["strokes"]?.array ?? []).serialized(indent: nil).utf8)
 
         // pictures: cover (list), frame (the web's analysis-region editor), court, numbered players
         progress(Progress(step: .pictures, fraction: 0.2, detail: "封面和球员编号图"))

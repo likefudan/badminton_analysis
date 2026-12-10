@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 夜场风格的「AI 教练」标签。状态和请求都是 ReviewTab 的（run、prompt），这里只是排版：
+/// 「AI 教练」标签。状态和请求都是 ReviewTab 的（run、prompt），这里只是排版：
 /// 报告和追问各一张卡片；在 App 里写要登录并开通，不登录可以复制提示词拿去问自己的 AI。
 extension ReviewTab {
     var night: some View {
@@ -144,8 +144,8 @@ extension ReviewTab {
                     question = ""
                     run(question: q)
                 } label: {
-                    Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)).foregroundStyle(Night.onYellow)
-                        .frame(width: 44, height: 44).background(Night.yellow, in: Circle())
+                    Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)).foregroundStyle(Night.onAccent)
+                        .frame(width: 44, height: 44).background(Night.accent, in: Circle())
                 }
                 .disabled(q.isEmpty)
                 .opacity(q.isEmpty ? 0.4 : 1)

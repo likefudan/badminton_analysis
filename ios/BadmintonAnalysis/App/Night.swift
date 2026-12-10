@@ -1,32 +1,56 @@
 import SwiftUI
 
-/// 「夜场」风格（用户 2026-12-09 选的方向 A）：深色底、视频放最上面、黄色只留给「你这一边」和主要按钮。
-/// 设计稿在 Design 画布「iOS App 界面重新设计」。
+/// App 的深色界面：中性的深色底、视频放最上面，彩色只在小面积上出现。
+/// 设计稿在 Design 画布「iOS App 界面重新设计」和「App 界面打磨：配色、悬浮栏、「我」页」。
 enum Night {
     static func hex(_ v: UInt32, _ a: Double = 1) -> Color {
         Color(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255, opacity: a)
     }
 
-    static let bg = hex(0x0B100E)
-    static let surface = hex(0x151C19)
-    static let surface2 = hex(0x1D2622)
-    static let text = hex(0xF2F5F3)
-    static let secondary = hex(0x9BA8A1)
-    static let dim = hex(0x7E8B85)
-    static let muted = hex(0x2F3B36)
-    static let yellow = hex(0xFFD23F)
-    static let onYellow = hex(0x1A1708)
-    /// 远端一方。
-    static let blue = hex(0x7CC4FF)
-    static let red = hex(0xFF8A7A)
-    static let green = hex(0x4CD6A0)
+    // 底色和灰都不带色相。彩色只有三种用处：主按钮（accent）、小面积的强调（tint）、两边球员（near / far），都压低了饱和度。
+    static let bg = hex(0x0A0A0B)
+    static let surface = hex(0x151517)
+    static let surface2 = hex(0x1E1E21)
+    static let text = hex(0xF4F4F1)
+    /// 比正文暗一点的字（卡片上的说明、没选中的标签）。
+    static let soft = hex(0xCFCFCB)
+    static let secondary = hex(0x9D9DA2)
+    static let dim = hex(0x84848A)
+    /// 箭头这类很弱的图标。
+    static let faint = hex(0x5F5F65)
+    static let muted = hex(0x303034)
+    /// 进度条、圆环的底。
+    static let track = hex(0x242427)
+    static let chip = hex(0x2B2B2F)
+    /// 图表里的参考范围（职业选手的区间）。
+    static let band = hex(0x3F3F44)
+    /// 时间条上没判出胜负的回合。
+    static let unjudged = hex(0x48484D)
+    /// 示意图里的球场。
+    static let court = hex(0x1B2A25)
+    /// 主按钮、选中的标签：米白。
+    static let accent = hex(0xF1F0EA)
+    static let onAccent = hex(0x0E0E0F)
+    /// 小面积的强调：文字按钮、圆环、选中的描边。
+    static let tint = hex(0xF1F0EA)
+    /// 近端一方（一般是你这边）：淡金。
+    static let near = hex(0xE2D38C)
+    /// 远端一方：雾蓝。
+    static let far = hex(0x8FA9C8)
+    /// 压在 near / far 色块上的字。
+    static let onSide = hex(0x0E0E0F)
+    static let red = hex(0xE08E80)
+    static let green = hex(0x86C7A8)
     static let line = Color.white.opacity(0.08)
     static let outline = Color.white.opacity(0.16)
+
+    /// 启动参数 `-legacyBars 1`：在新系统的模拟器上看 iOS 26 之前的样子（悬浮栏用半透明材质，不用系统玻璃）。
+    static let legacyBars = UserDefaults.standard.bool(forKey: "legacyBars")
 
     /// 数字用圆体、等宽数字。
     static func num(_ size: CGFloat) -> Font { .system(size: size, weight: .bold, design: .rounded).monospacedDigit() }
 
-    static func side(_ s: String?) -> Color { s == "far" ? blue : yellow }
+    static func side(_ s: String?) -> Color { s == "far" ? far : near }
 }
 
 /// 深色卡片。
@@ -45,15 +69,15 @@ extension View {
     func nightCard(padding: CGFloat = 16, radius: CGFloat = 24) -> some View { modifier(NightCard(padding: padding, radius: radius)) }
 }
 
-/// 主要按钮：黄色胶囊。
+/// 主要按钮：米白胶囊。
 struct NightPrimaryButtonStyle: ButtonStyle {
     var height: CGFloat = 56
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 17, weight: .bold))
-            .foregroundStyle(Night.onYellow)
+            .foregroundStyle(Night.onAccent)
             .frame(maxWidth: .infinity, minHeight: height)
-            .background(Night.yellow.opacity(configuration.isPressed ? 0.8 : 1), in: Capsule())
+            .background(Night.accent.opacity(configuration.isPressed ? 0.8 : 1), in: Capsule())
     }
 }
 
@@ -97,11 +121,11 @@ struct NightRing: View {
     let progress: Double
     var size: CGFloat = 34
     var width: CGFloat = 4
-    var color: Color = Night.yellow
+    var color: Color = Night.tint
 
     var body: some View {
         ZStack {
-            Circle().stroke(Night.hex(0x2A3530), lineWidth: width)
+            Circle().stroke(Night.chip, lineWidth: width)
             Circle().trim(from: 0, to: max(0.02, min(1, progress)))
                 .stroke(color, style: StrokeStyle(lineWidth: width, lineCap: .round))
                 .rotationEffect(.degrees(-90))
@@ -145,7 +169,7 @@ extension NightRow where Trailing == NightChevron {
 
 struct NightChevron: View {
     var body: some View {
-        Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.hex(0x5E6B65))
+        Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.faint)
     }
 }
 
@@ -208,5 +232,88 @@ final class MatchSummary: ObservableObject {
             out.total = mv["rallies"].array.count
         }
         info[v.id] = out
+    }
+}
+
+// MARK: 悬浮的栏
+
+extension View {
+    /// 浮在内容上面的栏：内容从它下面滚过去。iOS 26 起系统会把栏后面的内容边缘变虚。
+    @ViewBuilder
+    func nightFloatingBar<Bar: View>(edge: VerticalEdge, @ViewBuilder _ bar: () -> Bar) -> some View {
+        if #available(iOS 26.0, *), !Night.legacyBars {
+            safeAreaBar(edge: edge, spacing: 0, content: bar)
+                .scrollEdgeEffectStyle(.soft, for: edge == .top ? .top : .bottom)
+        } else {
+            safeAreaInset(edge: edge, spacing: 0, content: bar)
+        }
+    }
+
+    /// 没有导航栏的页面：内容会滚到状态栏后面。iOS 26 起系统自己把那一段变虚；更早的系统在状态栏后面垫一块底色，免得字和时间叠在一起。
+    @ViewBuilder
+    func nightStatusBarScrim() -> some View {
+        if #available(iOS 26.0, *), !Night.legacyBars {
+            self
+        } else {
+            safeAreaInset(edge: .top, spacing: 0) {
+                Color.clear.frame(height: 0).background(Night.bg, ignoresSafeAreaEdges: .top)
+            }
+        }
+    }
+
+    /// 悬浮栏和悬浮按钮的底：iOS 26 起是系统的玻璃，更早的系统用半透明材质。
+    @ViewBuilder
+    func nightGlass<S: Shape>(in shape: S, interactive: Bool = false) -> some View {
+        if #available(iOS 26.0, *), !Night.legacyBars {
+            glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+        } else {
+            background(.ultraThinMaterial, in: shape).overlay(shape.stroke(Night.line, lineWidth: 1))
+        }
+    }
+}
+
+/// 悬浮的圆按钮（返回、更多、头像）。
+struct NightGlassCircle<Label: View>: View {
+    var size: CGFloat = 48
+    let action: () -> Void
+    @ViewBuilder var label: () -> Label
+
+    var body: some View {
+        Button(action: action) {
+            label()
+                .foregroundStyle(Night.text)
+                .frame(width: size, height: size)
+                .contentShape(Circle())
+                .nightGlass(in: Circle(), interactive: true)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// 导航栏藏起来以后，系统默认就不让从屏幕左边缘往右划返回了。把它垫在那一页后面，划回还能用。
+/// 只在不是最底下一页时放行（在最底下一页放行会把导航卡住）。
+struct SwipeBackEnabler: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> UIViewController { Probe() }
+    func updateUIViewController(_ vc: UIViewController, context: Context) {}
+
+    private final class Probe: UIViewController {
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            navigationController?.interactivePopGestureRecognizer?.delegate = Gate.shared
+            navigationController?.interactivePopGestureRecognizer?.isEnabled = true
+        }
+    }
+
+    private final class Gate: NSObject, UIGestureRecognizerDelegate {
+        static let shared = Gate()
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            var r: UIResponder? = gestureRecognizer.view
+            while let x = r {
+                if let nav = x as? UINavigationController { return nav.viewControllers.count > 1 }
+                r = x.next
+            }
+            return false
+        }
     }
 }

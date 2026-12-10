@@ -487,6 +487,22 @@ final class DeviceJobs: ObservableObject {
         }
     }
 
+    /// Recordings whose spots.json is being made now (the 「跑位」 page says so), and those it could not be made for.
+    @Published private(set) var spotting: Set<String> = []
+    private var spotsFailed: Set<String> = []
+
+    /// spots.json (the stroke and ready positions the 「跑位」 page draws) for a recording that was analysed
+    /// before the app wrote one: made from the logs when the page is opened. Nothing else in the results changes.
+    func ensureSpots(_ id: String) async {
+        guard DemoData.dir == nil, refinishing == nil, !spotting.contains(id), !spotsFailed.contains(id),
+              let job = job(id), canRefinish(id), resultURL(id, "spots.json") == nil else { return }
+        spotting.insert(id)
+        defer { spotting.remove(id) }
+        let a = analyser(job, video: "no-video")
+        let made = await Task.detached(priority: .utility) { (try? a.addSpots()) != nil }.value
+        if made { update(id) { $0.resultsVersion = ($0.resultsVersion ?? 0) + 1 } } else { spotsFailed.insert(id) }
+    }
+
     /// Names or rally winners changed since the results were made: bake them in (before an AI report, or when the page closes).
     func refinishIfNeeded(_ id: String) async {
         if job(id)?.needsRefinish == true { await refinish(id, why: "名字或回合胜负改了") }

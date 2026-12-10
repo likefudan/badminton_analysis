@@ -36,7 +36,6 @@ struct NightJobView: View {
         .background(Night.bg.ignoresSafeArea())
         .navigationTitle(job.displayTitle)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Night.bg, for: .navigationBar)
         .sheet(isPresented: $placingCourt) {
             ManualCourtView(dir: jobs.dir(job), stem: job.stem) { jobs.courtPlaced(job.id) }
         }
@@ -81,7 +80,7 @@ struct NightJobView: View {
                     }
                     .frame(maxWidth: .infinity)
                     ZStack {
-                        NightRing(progress: job.overall, size: 176, width: 12, color: job.state == .running ? Night.yellow : Night.dim)
+                        NightRing(progress: job.overall, size: 176, width: 12, color: job.state == .running ? Night.tint : Night.dim)
                         HStack(alignment: .firstTextBaseline, spacing: 2) {
                             Text("\(Int((job.overall * 100).rounded()))").font(Night.num(56)).foregroundStyle(Night.text)
                             Text("%").font(.system(size: 20, weight: .semibold)).foregroundStyle(Night.secondary)
@@ -180,7 +179,7 @@ struct NightJobView: View {
     private func icon(_ status: String) -> some View {
         switch status {
         case "done": Image(systemName: "checkmark.circle.fill").font(.system(size: 17)).foregroundStyle(Night.green).accessibilityLabel("做完了")
-        case "running": NightRing(progress: job.fraction, size: 17, width: 3, color: job.state == .running ? Night.yellow : Night.dim)
+        case "running": NightRing(progress: job.fraction, size: 17, width: 3, color: job.state == .running ? Night.tint : Night.dim)
         case "failed": Image(systemName: "xmark.circle.fill").font(.system(size: 17)).foregroundStyle(Night.red).accessibilityLabel("出错")
         case "skipped": Image(systemName: "minus.circle").font(.system(size: 17)).foregroundStyle(Night.dim)
         default: Image(systemName: "circle").font(.system(size: 17)).foregroundStyle(Night.muted).accessibilityLabel("还没开始")
@@ -199,7 +198,7 @@ struct NightJobView: View {
                 Text(title).font(.system(size: 26, weight: .bold)).foregroundStyle(Night.text)
                 Text(meta).font(.system(size: 13)).foregroundStyle(Night.dim)
             }
-            Text(text).font(.system(size: 16)).foregroundStyle(Night.hex(0xC9D3CE)).lineSpacing(3)
+            Text(text).font(.system(size: 16)).foregroundStyle(Night.soft).lineSpacing(3)
                 .textSelection(.enabled)
         }
     }
