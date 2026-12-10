@@ -110,7 +110,7 @@ final class OnDeviceAnalysis {
             deviceName(), reader.width, reader.height, reader.fps, p.frame, reader.durationS, reader.isHDR ? "，HDR" : "",
             processed, options.stride,
             total, total / 60, total / max(reader.durationS, 1),
-            readMs / Double(max(processed, 1)), models.prepMs / Double(max(processed, 1)), models.detMs / Double(max(processed, 1)),
+            readMs / Double(max(processed, 1)), models.allPrepMs / Double(max(processed, 1)), models.detMs / Double(max(processed, 1)),
             models.poseMs / Double(max(processed, 1)), Double(models.persons) / Double(max(processed, 1)),
             appearanceMs / Double(max(processed, 1)), finishMs / 1000, cardMs / 1000, thermalName())
         files["\(stem).device_timing.txt"] = Data(timing.utf8)

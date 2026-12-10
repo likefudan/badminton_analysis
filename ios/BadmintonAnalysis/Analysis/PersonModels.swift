@@ -13,6 +13,9 @@ final class PersonModels {
     let units: MLComputeUnits
     let detectorUnits: MLComputeUnits
     var detMs = 0.0, poseMs = 0.0, prepMs = 0.0, frames = 0, persons = 0
+    /// detector input (letterbox) and pose crops; detPrepMs is counted when the frame's detection runs
+    var detPrepMs = 0.0
+    var allPrepMs: Double { prepMs + detPrepMs }
 
     /// Where the detector runs: the Neural Engine unless the setting 「检测用 GPU」 (UserDefaults
     /// detectorOnGPU, launch argument -detectorOnGPU YES) moves it to the GPU, where it can run at the
@@ -52,8 +55,14 @@ final class PersonModels {
 
     /// Detect people inside `roi`, drop boxes `filter` rejects, then estimate their pose.
     func callAsFunction(_ img: PixelImage, roi: (Int, Int, Int, Int)?, filter: BoxFilter?) throws -> PoseResult {
+        try callAsFunction(img, prepared: prepareDetection(img, roi: roi), filter: filter)
+    }
+
+    /// The same with the detector's input made beforehand (`prepareDetection`, which may run on another
+    /// thread while this one runs the models of the frame before).
+    func callAsFunction(_ img: PixelImage, prepared: DetectionInput, filter: BoxFilter?) throws -> PoseResult {
         frames += 1
-        var boxes = try detect(img, roi: roi)
+        var boxes = try detect(prepared)
         if let filter, !boxes.isEmpty {
             let keep = filter(boxes)
             boxes = boxes.indices.filter { keep[$0] }.map { boxes[$0] }
@@ -65,16 +74,23 @@ final class PersonModels {
 
     // MARK: detector
 
-    private var detArray: MLMultiArray?
+    /// The detector's input for one frame: the letterboxed picture and where it came from.
+    struct DetectionInput {
+        let array: MLMultiArray
+        let letterbox: (ratio: Double, width: Int, height: Int)
+        let origin: (Int, Int)
+        let prepMs: Double
+    }
 
-    func detect(_ img: PixelImage, roi: (Int, Int, Int, Int)?) throws -> [Box] {
+    /// The letterbox, planes B, G, R in float16: only reads `img` and the detector's input size, so it
+    /// can run on any thread. Each call makes its own array (several frames are on the way at once).
+    func prepareDetection(_ img: PixelImage, roi: (Int, Int, Int, Int)?) throws -> DetectionInput {
         let t0 = now()
         let (x0, y0, x1, y1) = roi ?? (0, 0, img.width, img.height)
         let (iw, ih) = detInput
         let lb = Detector.letterbox(imageWidth: x1 - x0, imageHeight: y1 - y0, inputWidth: iw, inputHeight: ih)
         let resized = ImageOps.resizeLinear(img, roi: (x0, y0, x1, y1), width: lb.width, height: lb.height)
-        if detArray == nil { detArray = try MLMultiArray(shape: [1, 3, NSNumber(value: ih), NSNumber(value: iw)], dataType: .float16) }
-        let arr = detArray!
+        let arr = try MLMultiArray(shape: [1, 3, NSNumber(value: ih), NSNumber(value: iw)], dataType: .float16)
         // the letterbox: the resized picture top left, grey 114 elsewhere, planes B, G, R in float16
         arr.withUnsafeMutableBytes { raw, strides in
             let p = raw.bindMemory(to: Float16.self).baseAddress!
@@ -95,9 +111,15 @@ final class PersonModels {
                 }
             }
         }
+        return DetectionInput(array: arr, letterbox: lb, origin: (x0, y0), prepMs: now() - t0)
+    }
+
+    func detect(_ input: DetectionInput) throws -> [Box] {
+        let arr = input.array, lb = input.letterbox, (x0, y0) = input.origin
         let t1 = now()
         let out = try detector.prediction(from: MLDictionaryFeatureProvider(dictionary: ["input": arr]))
         let t2 = now()
+        detPrepMs += input.prepMs
         guard let b = out.featureValue(for: "boxes")?.multiArrayValue, let s = out.featureValue(for: "scores")?.multiArrayValue else {
             throw AnalysisError("检测模型的输出不对")
         }
@@ -117,7 +139,6 @@ final class PersonModels {
         }
         var found = Detector.personBoxes(boxes, scores, ratio: lb.ratio)
         for i in found.indices { found[i] += Box(Double(x0), Double(y0), Double(x0), Double(y0)) }
-        prepMs += t1 - t0
         detMs += t2 - t1
         return found
     }

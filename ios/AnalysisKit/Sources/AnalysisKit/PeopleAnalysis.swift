@@ -50,19 +50,40 @@ public final class PeopleAnalysis {
     /// One processed frame: everyone the pose model saw (after `boxFilter`). `image`, when
     /// given, is the full frame, used for the players' shirt colours and to find edit cuts.
     public func add(frameIndex i: Int, pose: PoseResult, image: PixelImage? = nil) {
+        if let job = select(frameIndex: i, pose: pose) { addAppearance(job, image: image) }
+    }
+
+    /// The players of one frame, as `add` records them, without the picture: what `addAppearance`
+    /// needs from this frame (nil when appearance is off).
+    public struct AppearanceJob {
+        let keypoints: [[Point]], scores: [[Double]], valid: [Bool]
+    }
+
+    /// The first half of `add`: pick the players and record them. The box filter of the next frame
+    /// depends on this (jumpers), so it must run before that frame's detections are filtered.
+    public func select(frameIndex i: Int, pose: PoseResult) -> AppearanceJob? {
         let players = selector(pose, timeS: Double(i) / fps)
         skeleton.record(frameIndex: i, players: players)
-        guard options.appearance else { return }
+        guard options.appearance else { return nil }
         let row = skeleton.count - 1
+        return AppearanceJob(keypoints: skeleton.keypoints[row], scores: skeleton.scores[row], valid: skeleton.valid[row])
+    }
+
+    /// The second half of `add`: shirt colours and thumbnail of the frame `select` recorded. Calls must
+    /// come in frame order, one at a time; they may run while `select` records later frames (they touch
+    /// nothing `select` does).
+    public func addAppearance(_ job: AppearanceJob, image: PixelImage?) {
         if let image {
-            features.append(Appearance.features(image, keypoints: skeleton.keypoints[row], scores: skeleton.scores[row],
-                                                valid: skeleton.valid[row]))
-            thumbs.append(Appearance.thumbnail(image))
+            let f = Appearance.features(image, keypoints: job.keypoints, scores: job.scores, valid: job.valid)
+            let t = Appearance.thumbnail(image)
+            appearanceLock.lock(); features.append(f); thumbs.append(t); appearanceLock.unlock()
         } else {
-            features.append(Array(repeating: nil, count: skeleton.slots))
-            thumbs.append([])
+            appearanceLock.lock()
+            features.append(Array(repeating: nil, count: job.valid.count)); thumbs.append([])
+            appearanceLock.unlock()
         }
     }
+    private let appearanceLock = NSLock()
 
     /// The shirt colours and thumbnail `add` took from the last frame's picture (for a checkpoint:
     /// `replay` puts them back without the picture).
