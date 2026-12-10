@@ -233,5 +233,32 @@ test("App 的 AI 报告：要登录，只交摘要和问题，服务器只记次
   assert.equal((await pat.get("/app/review")).status, 401); // 停用时登录会话也作废了
   // 超级管理员没有次数限制
   assert.equal((await boss.post("/app/review", { summary: "s" })).status, 200);
-  assert.equal((await (await boss.get("/app/review")).json()).quota, null);
+  const bossInfo = await (await boss.get("/app/review")).json();
+  assert.equal(bossInfo.quota, null);
+
+  // 选模型：只有超级管理员拿得到列表、交上来的 model 才算数
+  assert.equal(bossInfo.defaultModel, "claude-sonnet-5-5");
+  assert.ok(bossInfo.models.length >= 2);
+  assert.deepEqual(bossInfo.models[0], { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", provider: "Azure AI Foundry" });
+  assert.ok(bossInfo.models.every((m) => !m.id.startsWith("anthropic/")), "没有 key 的那一家不该出现"); // 测试里只配了 AI_API_KEY
+  aiCalls.length = 0;
+  res = await boss.post("/app/review", { summary: "s", model: "claude-opus-5-5" });
+  assert.equal(res.status, 200, await res.clone().text());
+  assert.equal((await res.json()).model, "Claude Opus 5.5");
+  assert.equal(aiCalls[0].body.model, "claude-opus-5-5");
+  res = await boss.post("/app/review", { summary: "s", question: "q", model: "claude-opus-5-5" }); // 追问也认
+  assert.equal(aiCalls[1].body.model, "claude-opus-5-5");
+  assert.equal((await boss.post("/app/review", { summary: "s", model: "nope" })).status, 400);
+  assert.equal((await boss.post("/app/review", { summary: "s", model: "anthropic/claude-opus-5-5" })).status, 503); // 那一家没配 key
+  // 开通了的普通账号：没有列表，交上来的 model 不算数，还是默认模型
+  const kim = as((await login("kim@example.com")).cookie);
+  assert.equal((await boss.post("/admin/users", { email: "kim@example.com", appAi: true })).status, 200);
+  const kimInfo = await (await kim.get("/app/review")).json();
+  assert.deepEqual(kimInfo.models, []);
+  assert.equal(kimInfo.defaultModel, null);
+  aiCalls.length = 0;
+  res = await kim.post("/app/review", { summary: "s", model: "claude-opus-5-5" });
+  assert.equal(res.status, 200, await res.clone().text());
+  assert.equal((await res.json()).model, "Claude Sonnet 5.5");
+  assert.equal(aiCalls[0].body.model, "claude-sonnet-5-5");
 });
