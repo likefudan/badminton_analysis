@@ -8,6 +8,7 @@ struct NightJobView: View {
     @State private var confirmRemove = false
     @State private var placingCourt = false
     @State private var showDetail = false
+    @ObservedObject private var perf = PerfMonitor.shared
 
     var body: some View {
         ScrollView {
@@ -47,6 +48,9 @@ struct NightJobView: View {
         .task {
             // 截图用
             if DemoData.arg("-demoSheet") == "court" { placingCourt = true }
+            #if DEBUG
+            if DemoData.arg("-demoPerf") == job.id { PerfMonitor.shared.fillDemo(job.id) }
+            #endif
         }
     }
 
@@ -79,6 +83,7 @@ struct NightJobView: View {
                 }
             }
             .frame(maxWidth: .infinity)
+            if job.state == .running, NightPerfPanel.has(job.id, perf.state) { NightPerfPanel() }
             steps
             Text("手机发热是正常的。被系统停下的话，回到 App 或者充电时会从停下的地方接着分析。")
                 .font(.system(size: 13)).foregroundStyle(Night.secondary)
