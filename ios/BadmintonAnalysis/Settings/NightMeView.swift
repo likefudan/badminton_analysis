@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// 「我」（从首页右上角头像进）。第一层只是一张短菜单，一屏放得下：账号、存储空间、默认打法、拍摄指南、帮助和反馈、关于。
-/// 细节都在第二层：账号和 AI 教练的额度、每段录像占多少空间、怎么拍、条款和版本、开发者工具。
+/// 「我」（从首页右上角头像进）。第一层只是一张短菜单，一屏放得下：账号、存储空间、分析模型、默认打法、拍摄指南、帮助和反馈、关于。
+/// 细节都在第二层：账号和 AI 教练的额度、每段录像占多少空间、模型装没装好和版本、怎么拍、条款和版本、开发者工具。
 struct NightMeView: View {
     #if DEBUG
     static let isDebugBuild = true
@@ -16,9 +16,10 @@ struct NightMeView: View {
     @AppStorage("uploadMode") private var mode = "doubles"
     @State private var usage: Usage?
     @State private var ai: AIInfo?
+    @ObservedObject private var models = ModelStore.shared
     @State private var path: [Page] = DemoData.arg("-demoMe").flatMap(Page.init(rawValue:)).map { [$0] } ?? []
 
-    enum Page: String, Hashable { case account, storage, filming, about, developer }
+    enum Page: String, Hashable { case account, storage, models, filming, about, developer }
 
     /// 头像里的字：登录了用名字的第一个字。
     static func initial(_ me: Me?) -> String? {
@@ -47,6 +48,9 @@ struct NightMeView: View {
                         NightGroup {
                             NavigationLink(value: Page.storage) {
                                 NightRow(icon: "internaldrive", title: "存储空间") { trailing(usage.map { Fmt.bytes(Int($0.total)) }) }
+                            }
+                            NavigationLink(value: Page.models) {
+                                NightRow(icon: "square.stack.3d.up", title: "分析模型") { trailing(modelsLine) }
                             }
                             NightRow(icon: "person.2", title: "默认打法") {
                                 Picker("默认打法", selection: $mode) {
@@ -89,6 +93,7 @@ struct NightMeView: View {
                     switch page {
                     case .account: NightAccountPage()
                     case .storage: NightStoragePage()
+                    case .models: NightModelsPage()
                     case .filming: filmingPage
                     case .about: second("关于") { about }
                     case .developer: NightDeveloperPage()
@@ -97,7 +102,7 @@ struct NightMeView: View {
                 .background(Night.bg.ignoresSafeArea())
                 .navigationBarTitleDisplayMode(.inline)
             }
-            .task(id: Self.key(jobs)) { usage = await Self.measure(jobs) }
+            .task(id: Self.key(jobs) + "\(models.phase)") { usage = await Self.measure(jobs) }
             .task(id: app.isSignedIn) {
                 if app.isSignedIn { ai = try? await APIClient.shared.get(AIInfo.self, "/app/review") } else { ai = nil }
             }
@@ -120,6 +125,15 @@ struct NightMeView: View {
         HStack(spacing: 8) {
             if let text { Text(text).font(.system(size: 15).monospacedDigit()).foregroundStyle(Night.secondary) }
             NightChevron()
+        }
+    }
+
+    /// 「分析模型」那一行右边的字。
+    private var modelsLine: String {
+        switch models.phase {
+        case .downloading: return "下载中 \(Int(models.fraction * 100))%"
+        case .installing: return "准备中"
+        default: return models.isReady ? (models.hasUpdate ? "有更新" : "已装好") : (usage?.models ?? 0) > 0 ? "没下完" : "没下载"
         }
     }
 
@@ -401,6 +415,114 @@ private struct NightDeveloperPage: View {
 }
 
 /// 「存储空间」：总共占多少、分成哪几类，下面每段录像占多少，从大到小，可以一段一段删。自己量、自己跟着录像的变化更新。
+/// 分析模型：装没装好、版本、占多少空间，可以在这里先下载或更新。
+/// 只说「分析模型」这一整套和它的版本号，不列里面有哪些模型。
+private struct NightModelsPage: View {
+    @EnvironmentObject var jobs: DeviceJobs
+    @ObservedObject private var models = ModelStore.shared
+    @State private var bytes: Int64?
+    @State private var note: String?
+
+    /// 有录像正在分析时不换模型：它用着现在这一套。
+    private var analysing: Bool { jobs.items.contains { $0.state == .running } }
+    private func mb(_ n: Int64?) -> String { n.map { $0 > 0 ? "约 \(max(1, $0 / 1_048_576)) MB" : "约 200 MB" } ?? "约 200 MB" }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                status.nightCard(padding: 18, radius: 20)
+                NightGroup {
+                    NightRow(title: "版本") { value(ModelStore.installedVersion ?? "—") }
+                    NightRow(title: "占用空间") { value(bytes.map { Fmt.bytes(Int($0)) } ?? "—") }
+                }
+                .padding(.top, 12)
+                Text("录像在这台 iPhone 上分析，用的就是这一套分析模型。它不在安装包里，第一次分析前要下载一次；以后有新版本，新的分析开始前会自动换上，也可以在这里先更新。")
+                    .font(.system(size: 13)).foregroundStyle(Night.secondary).padding(.horizontal, 4)
+            }
+            .padding(16)
+        }
+        .navigationTitle("分析模型")
+        .task(id: models.phase) {
+            bytes = await Self.measure()
+            // 刚进来、暂停或装好以后都问一次：现在是哪个版本、还差多少
+            if models.phase == .idle || models.phase == .ready { await models.check() }
+        }
+    }
+
+    private func value(_ text: String) -> some View {
+        Text(text).font(.system(size: 15).monospacedDigit()).foregroundStyle(Night.secondary).textSelection(.enabled)
+    }
+
+    @ViewBuilder private var status: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            switch models.phase {
+            case .downloading:
+                head("arrow.down.circle", Night.text, "正在下载", "已下载 \(models.received / 1_048_576) / \(models.total / 1_048_576) MB，断了会接着下")
+                ProgressView(value: models.fraction).tint(Night.tint)
+                Button("暂停下载") { models.cancel() }.buttonStyle(NightOutlineButtonStyle())
+            case .installing:
+                head("gearshape.2", Night.text, "正在手机上准备", "下载好了，还要一两分钟")
+                ProgressView().tint(Night.secondary)
+            case .checking:
+                head("arrow.triangle.2.circlepath", Night.text, "正在检查", nil)
+            case .failed(let message):
+                head("exclamationmark.triangle", Night.red, "没有下载成", message)
+                Button("再试一次") { get() }.buttonStyle(NightPrimaryButtonStyle(height: 50))
+            case .idle, .ready:
+                if !models.isReady, (bytes ?? 0) > 0 {
+                    head("arrow.down.circle", Night.text, "下载了一部分", "还差\(mb(models.pendingBytes))，会从停下的地方接着下。")
+                    Button("接着下载") { get() }.buttonStyle(NightPrimaryButtonStyle(height: 50))
+                } else if !models.isReady {
+                    head("arrow.down.circle", Night.text, "还没有下载", "\(mb(models.pendingBytes))，建议连 Wi‑Fi。")
+                    Button("下载分析模型") { get() }.buttonStyle(NightPrimaryButtonStyle(height: 50))
+                } else if models.hasUpdate {
+                    head("arrow.up.circle", Night.text, "有新版本", analysing ? "有录像正在分析，分析完再更新。" : "\(mb(models.pendingBytes))，建议连 Wi‑Fi。现在这一套可以照常用。")
+                    Button("更新分析模型") { get() }.buttonStyle(NightPrimaryButtonStyle(height: 50)).disabled(analysing).opacity(analysing ? 0.4 : 1)
+                } else {
+                    head("checkmark.circle.fill", Night.green, "已全部装好", models.latestVersion == nil ? "可以直接分析录像。" : "已经是最新版本，可以直接分析录像。")
+                    Button("检查更新") { Task { note = await models.check() ? nil : "现在连不上服务器，稍后再试。" } }
+                        .buttonStyle(NightOutlineButtonStyle())
+                }
+            }
+            if let note { Text(note).font(.system(size: 13)).foregroundStyle(Night.red) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func head(_ icon: String, _ color: Color, _ title: String, _ sub: String?) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: icon).font(.system(size: 30)).foregroundStyle(color).frame(width: 36)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.system(size: 20, weight: .bold)).foregroundStyle(Night.text)
+                if let sub { Text(sub).font(.system(size: 14)).foregroundStyle(Night.secondary).fixedSize(horizontal: false, vertical: true) }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func get() {
+        note = nil
+        Task {
+            do { try await models.ensureReady(update: true) } catch is CancellationError {} catch {
+                // 还没装过的时候，错误已经显示在上面那一块里
+                if models.isReady { note = error.localizedDescription }
+            }
+        }
+    }
+
+    static func measure() async -> Int64 {
+        let root = ModelStore.root
+        return await Task.detached(priority: .utility) { () -> Int64 in
+            var n: Int64 = 0
+            guard let e = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey]) else { return 0 }
+            for case let f as URL in e {
+                if let r = try? f.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]), r.isRegularFile == true { n += Int64(r.fileSize ?? 0) }
+            }
+            return n
+        }.value
+    }
+}
+
 private struct NightStoragePage: View {
     @EnvironmentObject var jobs: DeviceJobs
     @State private var usage: NightMeView.Usage?
