@@ -28,7 +28,24 @@ Every threshold below is a first value, tuned on the user's own recordings
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 from .court import NET_Y, WIDTH
+
+DRILLS_PATH = Path(__file__).with_name("coach_drills.json")
+
+
+def load_drills(path: str | Path | None = None) -> dict:
+    """The drill library (coach_drills.json): what to practise for each finding."""
+    return json.loads(Path(path or DRILLS_PATH).read_text(encoding="utf-8"))
+
+
+def drills_for(rule: str, fmt: str, library: dict) -> list[str]:
+    """Drill ids for a finding in a singles / doubles report: the default one first, then the others that fit."""
+    first = library.get("primary", {}).get(rule, {}).get(fmt)
+    rest = [d["id"] for d in library.get("drills", []) if rule in d["findings"] and fmt in d["formats"] and d["id"] != first]
+    return ([first] if first else []) + rest
 
 SCHEMA = "badminton.findings/1"
 
@@ -58,6 +75,7 @@ D5_SHARE_PCT, D5_MIN_HITS, D5_GOOD_BAND = 65.0, 30, (45.0, 55.0)
 S1_DOWN_PCT, S1_MIN, S1_GOOD_PCT = 35.0, 8, 60.0
 S_MIN_STROKES = 5  # S2-S4
 S_GOOD_SHARE_PCT = 70.0
+S3_BAD_SHARE_PCT = 66.7  # S3 at "more than half" fired for 9 of 14 near players of the sessions checked
 P_MIN_JUDGED = 10
 P1_MIN_UNFORCED, P1_SHARE, P1_GOOD_RATIO, P1_MIN_WINNERS = 3, 0.5, 2.0, 3
 P2_HITS, P2_LOST_PCT, P2_MIN = 3, 60.0, 6
@@ -79,7 +97,7 @@ RULES = {
     "M4": ("后半段跑不动", "体能保持到最后", "体能", "A", 0.6, 15.0),
     "M5": ("长回合吃亏", "长回合占优", "体能", "B", 0.6, 25.0),
     "D1": ("进攻时没有形成前后站位", "两人站位清楚", "配合", "A", 0.9, 15.0),
-    "D2": ("两人站得太近", "两人间距保持得好", "配合", "A", 1.0, 15.0),
+    "D2": ("两人站得太近", None, "配合", "A", 1.0, 15.0),
     "D3": ("固定有一块空当", None, "配合", "A", 0.8, 15.0),
     "D4": ("很少轮转，一人固定在后场", "轮转积极", "配合", "A", 0.9, 1.0),
     "D5": ("一个人包揽击球", "两人击球分工均衡", "配合", "B", 0.7, 15.0),
@@ -119,6 +137,7 @@ class Context:
         self.points = points if points and points.get("rallies") is not None else None
         self.technique = technique
         self.sigma = {int(k): v for k, v in (sigma or {}).items() if v}
+        self.library = load_drills()
         self.in_play_s = float(movement.get("in_play_s", 0.0))
         self.rallies = movement.get("rallies", [])
         self.lengths = [r["end_s"] - r["start_s"] for r in self.rallies]
@@ -616,22 +635,24 @@ def _technique(c: Context, p: dict, groups: tuple) -> list[dict]:
             and not s.get("type_needs_review") and s.get("group") in groups]
 
 
-def _share_rule(c: Context, rule: str, strokes: list[dict], bad, fine, numbers: dict, target: dict) -> dict | None:
-    """S2-S4: more than half of at least S_MIN_STROKES strokes are `bad` (improve), or
+def _share_rule(c: Context, rule: str, strokes: list[dict], bad, fine, numbers: dict, target: dict,
+                bad_share_pct: float = 50.0) -> dict | None:
+    """S2-S4: more than half (bad_share_pct) of at least S_MIN_STROKES strokes are `bad` (improve), or
     S_GOOD_SHARE_PCT of them are `fine` (strength)."""
     if not strokes:
         return None
     n = len(strokes)
     nb, nf = sum(1 for s in strokes if bad(s)), sum(1 for s in strokes if fine(s))
     share = _pct(nb, n)
-    fired, good = 2 * nb > n, _pct(nf, n) >= S_GOOD_SHARE_PCT
+    fired = share > bad_share_pct if bad_share_pct == 50.0 else share >= bad_share_pct
+    good = _pct(nf, n) >= S_GOOD_SHARE_PCT
     halves = []
     for first in (True, False):
         part = [s for s in strokes if (s["time_s"] < c.half_time_s) == first]
         halves.append([sum(1 for s in part if (bad(s) if fired else fine(s))), len(part)])
     ok = all(k >= 2 and 5 * a >= 2 * k for a, k in halves)  # at least 40% in each half
-    return _check(rule, share, 50.0, "%", fired=fired, good=good and not fired,
-                  excess=(share - 50.0) if fired else (_pct(nf, n) - S_GOOD_SHARE_PCT),
+    return _check(rule, share, bad_share_pct, "%", fired=fired, good=good and not fired,
+                  excess=(share - bad_share_pct) if fired else (_pct(nf, n) - S_GOOD_SHARE_PCT),
                   numbers={"strokes": n, "outside": nb, "outside_pct": share, "fine": nf, "fine_pct": _pct(nf, n),
                            "of_strokes_halves": halves} | numbers,
                   gates={"sample": n >= S_MIN_STROKES, "halves": ok if (fired or good) else True},
@@ -656,7 +677,7 @@ def rule_s3(c: Context, p: dict) -> dict | None:
     straight = sum(1 for s in strokes if _pctl(s, "knee_deg") > 90)
     return _share_rule(c, "S3", strokes, lambda s: _pctl(s, "stance") < 10 or _pctl(s, "knee_deg") > 90,
                        lambda s: 10 <= _pctl(s, "stance") and _pctl(s, "knee_deg") <= 90,
-                       {"narrow_stance": narrow, "straight_knee": straight}, {"outside_pct_below": 30.0})
+                       {"narrow_stance": narrow, "straight_knee": straight}, {"outside_pct_below": 50.0}, S3_BAD_SHARE_PCT)
 
 
 def rule_s4(c: Context, p: dict) -> dict | None:
@@ -712,7 +733,7 @@ def _settle(c: Context, p: dict, chk: dict) -> dict:
             "target": chk["target"] if kind == "improve" else None,
             "gates": gates, "failed_gates": failed, "notes": notes, "shown": shown,
             "severity": severity, "score": round(severity * TIER_WEIGHT.get(tier, 0.0) * trainable, 3),
-            "drills": []}  # filled from the drill library (step 2)
+            "drills": drills_for(rule, "双打" if c.doubles else "单打", c.library) if kind == "improve" else []}
 
 
 def _pick(rows: list[dict], kind: str, limit: int) -> list[dict]:

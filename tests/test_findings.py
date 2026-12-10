@@ -225,3 +225,27 @@ def test_cli_writes_findings(tmp_path, capsys):
     doc = json.loads((tmp_path / "a.findings.json").read_text())
     assert doc["schema"] == fd.SCHEMA and doc["players"][0]["improvements"] == ["M1"]
     assert "M1 回位不到位" in capsys.readouterr().out
+
+
+def test_drill_library_covers_every_finding():
+    lib = fd.load_drills()
+    by_id = {d["id"]: d for d in lib["drills"]}
+    assert len(by_id) == len(lib["drills"]) >= 40
+    for d in lib["drills"]:
+        assert 1 <= len(d["steps"]) <= 3 and 1 <= len(d["cues"]) <= 2, d["id"]
+        assert d["name"] and d["volume"] and d["standard"] and d["people"] and d["equipment"], d["id"]
+        assert set(d["findings"]) <= set(fd.RULES) and d["findings"], d["id"]
+        assert set(d["formats"]) <= {"单打", "双打"} and set(d["source"]) <= set(lib["sources"]), d["id"]
+    for rule in fd.RULES:
+        formats = ["双打"] if rule in fd.PAIR_RULES else ["单打"] if rule == "M2" else ["单打", "双打"]
+        assert sorted(lib["primary"][rule]) == sorted(formats), rule
+        for fmt in formats:
+            ids = fd.drills_for(rule, fmt, lib)
+            assert ids and ids[0] == lib["primary"][rule][fmt], (rule, fmt)
+            assert all(rule in by_id[i]["findings"] and fmt in by_id[i]["formats"] for i in ids), (rule, fmt)
+
+
+def test_improvements_carry_drills():
+    mv, pos = doubles(back=45.0, depth=5.5)
+    doc = fd.find(mv, pos, sigma=SIGMA)
+    assert check(doc, 1, "M1")["drills"][0] == "F07" and check(doc, 2, "M1")["drills"] == []
