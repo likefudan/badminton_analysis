@@ -378,7 +378,8 @@ test("AI 报告：网站拿节点传上来的统计摘要去问模型，存成�
   res = await post(`/videos/${v.id}/review/ask`, { question: "先练什么？" });
   const asked = await res.json();
   assert.equal(asked.answer, "先练步法。");
-  assert.deepEqual([aiCalls.at(-1).path, aiCalls.at(-1).model, aiCalls.at(-1).messages[0]], ["/openai/chat/completions", "gpt-6.1-sol", { role: "system", content: "你是教练" }]);
+  assert.deepEqual([aiCalls.at(-1).path, aiCalls.at(-1).model, aiCalls.at(-1).messages[0].role], ["/openai/chat/completions", "gpt-6.1-sol", "system"]);
+  assert.ok(aiCalls.at(-1).messages[0].content.startsWith("你是教练\n\n【训练库】")); // 追问带着训练库
   assert.deepEqual(aiCalls.at(-1).stream_options, { include_usage: true });
   // 思考 token 算在输出里：1500 - 900 = 600；价格按刚填的单价 (900×3 + 600×12) / 100 万
   const u = asked.video.ai.at(-1);
