@@ -619,12 +619,13 @@
       <section class="card">
         <h2>AI 报告</h2>
         <p class="quiet" id="aiState"></p>
-        <div class="field"><label for="aiDefault">默认模型（处理完自动出报告时用它）</label><select id="aiDefault"></select></div>
+        <div class="field"><label for="aiProvider">用哪里的模型</label><select id="aiProvider"></select></div>
+        <div class="field"><label for="aiDefault">默认模型（处理完自动出报告、App 里的 AI 报告都用它）</label><select id="aiDefault"></select></div>
         <h2 style="margin-top:16px">累计用量</h2>
         <div id="aiUsage" class="quiet">读取中</div>
         <h2 style="margin-top:16px">单价（美元 / 100 万 token）</h2>
         <table id="prices"></table>
-        <p class="quiet">价格是估算：token 数是模型接口返回的真实数字，单价默认是查到的公开价，你在 Azure 的实际账单可能不同。可以改成你账单上的单价，改完点保存；之后的调用按新单价算。</p>
+        <p class="quiet">价格是估算：token 数是模型接口返回的真实数字，单价默认是查到的公开价，你在 Azure 或 Anthropic 的实际账单可能不同。可以改成你账单上的单价，改完点保存；之后的调用按新单价算。</p>
         <button class="plain" id="aiSave">保存设置</button>
       </section>
       <section class="card">

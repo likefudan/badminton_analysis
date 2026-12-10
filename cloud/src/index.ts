@@ -14,11 +14,12 @@ export interface Env {
   ACCESS_TOKEN: string;
   NODE_TOKEN?: string; // Mac 处理节点自己的钥匙，和登录口令分开；没设置就只认登录口令
   // AI 报告用的模型。只有 key 是秘密（secret），其余写在 wrangler.toml 的 [vars] 里。没有 key 就不出报告。
-  AI_API_KEY?: string;
-  ANTHROPIC_API_KEY?: string; // 旧名字，等同于 AI_API_KEY
-  AI_ENDPOINT_ANTHROPIC?: string; // Claude 走的地址（后面补 /v1/messages），默认 https://api.anthropic.com
-  AI_ENDPOINT_OPENAI?: string; // 其它模型走的地址（后面补 /chat/completions）
-  AI_MODELS?: string; // 可选：JSON 数组 [{id, label, format}]，替换内置的模型列表
+  AI_API_KEY?: string; // Azure AI Foundry 的 key：只发给下面两个 AI_ENDPOINT_ 地址
+  ANTHROPIC_API_KEY?: string; // Anthropic 自己的 key：只发给 api.anthropic.com（或 ANTHROPIC_BASE_URL）
+  ANTHROPIC_BASE_URL?: string; // 可选，默认 https://api.anthropic.com（测试时指到假的服务）
+  AI_ENDPOINT_ANTHROPIC?: string; // Azure 上的 Claude 走的地址（后面补 /v1/messages）
+  AI_ENDPOINT_OPENAI?: string; // Azure 上其它模型走的地址（后面补 /chat/completions）
+  AI_MODELS?: string; // 可选：JSON 数组 [{id, label, format, provider?, api?}]，替换内置的模型列表
   LABEL_SYNC_DELAY_S?: string;
   // Google 登录（OAuth 客户端的 ID 和密钥）。没有设置时网站只能用口令登录。
   GOOGLE_CLIENT_ID?: string;
@@ -860,24 +861,39 @@ interface ReviewRequest {
   title?: string;
 }
 
-// 可以选的模型：id 是部署名。Claude 走 Anthropic 的 Messages 接口，其余走 OpenAI 的 Chat Completions 接口。
+// 可以选的模型，来自两家：
+//   azure      Azure AI Foundry 上的部署（key 是 AI_API_KEY）。Claude 走 Anthropic 的 Messages 接口，其余走 OpenAI 的 Chat Completions 接口
+//   anthropic  直接调 Anthropic 的接口（key 是 ANTHROPIC_API_KEY）
+// 两个 key 各发各的地址，不会串。id 在设置、单价、用量里用，两家不能重名：Anthropic 直连的 id 带 "anthropic/" 前缀，发给接口的名字是 api。
+type Provider = "azure" | "anthropic";
+const PROVIDERS: { id: Provider; label: string; secret: string }[] = [
+  { id: "azure", label: "Azure AI Foundry", secret: "AI_API_KEY" },
+  { id: "anthropic", label: "Anthropic", secret: "ANTHROPIC_API_KEY" },
+];
 interface Model {
   id: string;
   label: string;
   format: "anthropic" | "openai";
+  provider: Provider;
+  api?: string; // 发给接口的模型名，默认就是 id
   in?: number; // 默认单价，美元 / 100 万 token；设置里填了就用设置里的
   out?: number;
 }
-// 默认单价是 2026 年 11 月从第三方价格汇总网站查到的公开价，不是 Azure 账单上的实际价格；查不到的留空。
+// 默认单价：Claude 是 Anthropic 的公开价（2026 年 12 月；Azure 上的 Claude 按同样的价格计费），其余是 2026 年 11 月从第三方价格汇总网站
+// 查到的公开价，都不是账单上的实际价格；查不到的留空。Haiku 5.5 的价格是 10 万 token 以内的提示（更长的更贵，这里用不到）。
 const DEFAULT_MODELS: Model[] = [
-  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", format: "anthropic", in: 2, out: 10 },
-  { id: "claude-opus-5-5", label: "Claude Opus 5.5", format: "anthropic", in: 4, out: 20 },
-  { id: "claude-haiku-5-5-2", label: "Claude Haiku 5.5", format: "anthropic", in: 0.1, out: 0.5 },
-  { id: "claude-fable-5-1", label: "Claude Fable 5.1", format: "anthropic", in: 10, out: 50 },
-  { id: "gpt-6.1-sol", label: "GPT-6.1 Sol", format: "openai", in: 2, out: 10 },
-  { id: "gpt-6.1-terra", label: "GPT-6.1 Terra", format: "openai" },
-  { id: "gpt-6-luna", label: "GPT-6 Luna", format: "openai", in: 0.1, out: 0.5 },
-  { id: "grok-4.6", label: "Grok 4.6", format: "openai" },
+  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", format: "anthropic", provider: "azure", in: 2, out: 10 },
+  { id: "claude-opus-5-5", label: "Claude Opus 5.5", format: "anthropic", provider: "azure", in: 4, out: 20 },
+  { id: "claude-haiku-5-5-2", label: "Claude Haiku 5.5", format: "anthropic", provider: "azure", in: 0.1, out: 0.5 },
+  { id: "claude-fable-5-1", label: "Claude Fable 5.1", format: "anthropic", provider: "azure", in: 10, out: 50 },
+  { id: "gpt-6.1-sol", label: "GPT-6.1 Sol", format: "openai", provider: "azure", in: 2, out: 10 },
+  { id: "gpt-6.1-terra", label: "GPT-6.1 Terra", format: "openai", provider: "azure" },
+  { id: "gpt-6-luna", label: "GPT-6 Luna", format: "openai", provider: "azure", in: 0.1, out: 0.5 },
+  { id: "grok-4.6", label: "Grok 4.6", format: "openai", provider: "azure" },
+  { id: "anthropic/claude-sonnet-5-5", api: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", format: "anthropic", provider: "anthropic", in: 2, out: 10 },
+  { id: "anthropic/claude-opus-5-5", api: "claude-opus-5-5", label: "Claude Opus 5.5", format: "anthropic", provider: "anthropic", in: 4, out: 20 },
+  { id: "anthropic/claude-fable-5-2", api: "claude-fable-5-2", label: "Claude Fable 5.2", format: "anthropic", provider: "anthropic", in: 8, out: 40 },
+  { id: "anthropic/claude-haiku-5-5", api: "claude-haiku-5-5", label: "Claude Haiku 5.5", format: "anthropic", provider: "anthropic", in: 0.1, out: 0.5 },
 ];
 
 function models(env: Env): Model[] {
@@ -885,17 +901,31 @@ function models(env: Env): Model[] {
   try {
     const list = JSON.parse(env.AI_MODELS) as Model[];
     if (Array.isArray(list) && list.every((m) => m && typeof m.id === "string")) {
-      return list.map((m) => ({ id: m.id, label: m.label || m.id, format: m.format === "openai" ? "openai" : "anthropic", in: price(m.in), out: price(m.out) }));
+      return list.map((m) => {
+        const provider: Provider = m.provider === "anthropic" ? "anthropic" : "azure";
+        return {
+          id: m.id, label: m.label || m.id, provider, api: typeof m.api === "string" && m.api ? m.api : undefined,
+          format: provider === "azure" && m.format === "openai" ? "openai" : "anthropic", in: price(m.in), out: price(m.out),
+        };
+      });
     }
   } catch {}
   return DEFAULT_MODELS;
 }
 
-const aiKey = (env: Env) => env.AI_API_KEY || env.ANTHROPIC_API_KEY || "";
+const providerKey = (env: Env, p: Provider) => (p === "anthropic" ? env.ANTHROPIC_API_KEY : env.AI_API_KEY) || "";
+// 至少有一家的 key，才出得了 AI 报告
+const aiKey = (env: Env) => providerKey(env, "azure") || providerKey(env, "anthropic");
+// 有 key 的那些模型
+const usableModels = (env: Env) => models(env).filter((m) => providerKey(env, m.provider));
 
 function modelUrl(env: Env, m: Model): string {
-  const base = (m.format === "openai" ? env.AI_ENDPOINT_OPENAI || "https://api.openai.com/v1" : env.AI_ENDPOINT_ANTHROPIC || "https://api.anthropic.com").replace(/\/+$/, "");
-  return base + (m.format === "openai" ? "/chat/completions" : "/v1/messages");
+  const base =
+    m.provider === "anthropic" ? env.ANTHROPIC_BASE_URL || "https://api.anthropic.com"
+    : m.format === "openai" ? env.AI_ENDPOINT_OPENAI || ""
+    : env.AI_ENDPOINT_ANTHROPIC || "";
+  if (!base) throw new HttpError(503, "网站还没有配置 Azure 的模型地址");
+  return base.replace(/\/+$/, "") + (m.format === "openai" ? "/chat/completions" : "/v1/messages");
 }
 
 type Prices = Record<string, { in?: number; out?: number }>; // 美元 / 100 万 token
@@ -910,7 +940,9 @@ async function aiSettings(env: Env): Promise<AiSettings> {
   try {
     saved = row ? (JSON.parse(row.value) as Partial<AiSettings>) : {};
   } catch {}
-  const list = models(env);
+  // 默认模型那一家的 key 没了（或者还没选过）：用第一个有 key 的模型
+  const usable = usableModels(env);
+  const list = usable.length ? usable : models(env);
   const defaultModel = list.some((m) => m.id === saved.defaultModel) ? saved.defaultModel! : (list[0]?.id ?? "");
   return { defaultModel, prices: saved.prices && typeof saved.prices === "object" ? saved.prices : {} };
 }
@@ -928,7 +960,9 @@ async function saveAiSettings(req: Request, env: Env): Promise<Response> {
   const now = await aiSettings(env);
   const list = models(env);
   if (typeof body?.defaultModel === "string") {
-    if (!list.some((m) => m.id === body.defaultModel)) throw new HttpError(400, "没有这个模型");
+    const m = list.find((x) => x.id === body.defaultModel);
+    if (!m) throw new HttpError(400, "没有这个模型");
+    requireProviderKey(env, m);
     now.defaultModel = body.defaultModel;
   }
   if (body?.prices && typeof body.prices === "object") {
@@ -944,6 +978,12 @@ async function saveAiSettings(req: Request, env: Env): Promise<Response> {
     .bind(USER_ID, JSON.stringify(now))
     .run();
   return aiInfo(env);
+}
+
+function requireProviderKey(env: Env, m: Model): void {
+  if (providerKey(env, m.provider)) return;
+  const p = PROVIDERS.find((x) => x.id === m.provider)!;
+  throw new HttpError(503, `网站还没有配置 ${p.label} 的 API key（${p.secret}），用不了 ${m.label}`);
 }
 
 type UsageRow = { video_id: string; kind: string; model: string; input_tokens: number; output_tokens: number; cost_usd: number | null; created_at: string };
@@ -963,7 +1003,8 @@ async function aiInfo(env: Env): Promise<Response> {
     .all<{ model: string; calls: number; input: number; output: number; cost: number | null; unpriced: number; since: string }>();
   return json({
     available: Boolean(aiKey(env)),
-    models: models(env).map((m) => ({ id: m.id, label: m.label, priceIn: modelPrice(m, settings.prices).in, priceOut: modelPrice(m, settings.prices).out })),
+    providers: PROVIDERS.map((p) => ({ id: p.id, label: p.label, available: Boolean(providerKey(env, p.id)) })),
+    models: models(env).map((m) => ({ id: m.id, label: m.label, provider: m.provider, priceIn: modelPrice(m, settings.prices).in, priceOut: modelPrice(m, settings.prices).out })),
     defaultModel: settings.defaultModel,
     usage: totals.results.map((t) => ({
       model: t.model, calls: t.calls, inputTokens: t.input, outputTokens: t.output, costUsd: t.cost, unpricedCalls: t.unpriced, since: t.since,
@@ -982,7 +1023,7 @@ async function saveResultText(env: Env, id: string, name: string, text: string):
 }
 
 async function reviewRequest(env: Env, id: string): Promise<ReviewRequest> {
-  if (!aiKey(env)) throw new HttpError(503, "网站还没有配置模型的 API key（AI_API_KEY），出不了 AI 报告");
+  if (!aiKey(env)) throw new HttpError(503, "网站还没有配置模型的 API key（AI_API_KEY 或 ANTHROPIC_API_KEY），出不了 AI 报告");
   const text = await resultText(env, id, "review.request.json");
   let r: ReviewRequest | null = null;
   try {
@@ -998,6 +1039,7 @@ async function pickModel(env: Env, wanted: unknown): Promise<Model> {
   const id = typeof wanted === "string" && wanted ? wanted : (await aiSettings(env)).defaultModel;
   const m = list.find((x) => x.id === id);
   if (!m) throw new HttpError(400, "没有这个模型：" + String(id).slice(0, 60));
+  requireProviderKey(env, m);
   return m;
 }
 
@@ -1010,7 +1052,7 @@ interface Answer {
 
 // 流式读取：长回答不会因为连接长时间没有数据被掐断
 async function askModel(env: Env, m: Model, r: ReviewRequest, messages: Message[]): Promise<Answer> {
-  const key = aiKey(env);
+  const key = providerKey(env, m.provider);
   const maxTokens = Math.min(Math.max(Number(r.max_tokens) || 8000, 256), 16000);
   const openai = m.format === "openai";
   const res = await fetch(modelUrl(env, m), {
@@ -1021,10 +1063,10 @@ async function askModel(env: Env, m: Model, r: ReviewRequest, messages: Message[
     body: JSON.stringify(
       openai
         ? {
-            model: m.id, max_completion_tokens: maxTokens, stream: true, stream_options: { include_usage: true },
+            model: m.api ?? m.id, max_completion_tokens: maxTokens, stream: true, stream_options: { include_usage: true },
             messages: [{ role: "system", content: r.system }, ...messages],
           }
-        : { model: m.id, max_tokens: maxTokens, system: r.system, messages, stream: true },
+        : { model: m.api ?? m.id, max_tokens: maxTokens, system: r.system, messages, stream: true },
     ),
   });
   if (!res.ok || !res.body) {

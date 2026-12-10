@@ -1248,19 +1248,30 @@ function fmtCost(usd) {
   if (usd == null) return "价格未知（没有单价）";
   return usd < 0.01 ? `约 $${usd.toFixed(4)}` : `约 $${usd.toFixed(2)}`;
 }
-const modelLabel = (id) => ((ai && ai.models.find((m) => m.id === id)) || { label: id }).label;
+// 同一个模型两家都有（Azure 上的部署、Anthropic 直连）：直连的在名字后面注明
+function modelLabel(id) {
+  const m = ai && ai.models.find((x) => x.id === id);
+  return m ? m.label + (m.provider === "anthropic" ? "（Anthropic 直连）" : "") : id;
+}
+const providerUsable = (id) => !ai || !ai.providers || ai.providers.some((p) => p.id === id && p.available);
 function usageLine(u) {
   return `${modelLabel(u.model)} · 输入 ${fmtTokens(u.inputTokens)} + 输出 ${fmtTokens(u.outputTokens)} token · ${fmtCost(u.costUsd)}`;
 }
 
 function modelSelect() {
   const sel = document.createElement("select");
+  // 按来源分组；没有配置 key 的那一家不列
+  const groups = {};
   for (const m of (ai && ai.models) || []) {
+    if (!providerUsable(m.provider)) continue;
     const o = document.createElement("option");
     o.value = m.id;
     const price = m.priceIn != null && m.priceOut != null ? `（$${m.priceIn} / $${m.priceOut} 每百万 token）` : "（没有单价）";
     o.textContent = m.label + (ai.defaultModel === m.id ? " · 默认" : "") + price;
-    sel.append(o);
+    const p = ai.providers && ai.providers.find((x) => x.id === m.provider);
+    if (!p) { sel.append(o); continue; }
+    if (!groups[p.id]) { groups[p.id] = document.createElement("optgroup"); groups[p.id].label = p.label; sel.append(groups[p.id]); }
+    groups[p.id].append(o);
   }
   sel.value = reviewModel || (ai && ai.defaultModel) || "";
   sel.onchange = () => { reviewModel = sel.value; };
@@ -1807,9 +1818,22 @@ async function loadAi() {
 function renderAi() {
   $("aiState").textContent = ai.available ? "每段录像处理完会自动出一份报告。模型只读程序算出的统计数字，不看视频。"
     : "网站还没有配置模型的 API key，暂时出不了 AI 报告。";
+  // 先选用哪一家的模型，再在这一家里选默认模型
+  const current = (ai.models.find((m) => m.id === ai.defaultModel) || {}).provider;
+  const prov = $("aiProvider");
+  prov.textContent = "";
+  for (const p of ai.providers) {
+    const o = document.createElement("option");
+    o.value = p.id;
+    o.textContent = p.label + (p.available ? "" : "（还没有配置 key）");
+    o.disabled = !p.available;
+    prov.append(o);
+  }
+  prov.value = current || "";
   const sel = $("aiDefault");
   sel.textContent = "";
   for (const m of ai.models) {
+    if (m.provider !== current) continue;
     const o = document.createElement("option");
     o.value = m.id;
     o.textContent = m.label;
@@ -1843,7 +1867,7 @@ function renderAi() {
   for (const t of ["模型", "输入", "输出"]) head.append(el("th", "", t));
   for (const m of ai.models) {
     const row = prices.insertRow();
-    row.insertCell().textContent = m.label;
+    row.insertCell().textContent = modelLabel(m.id);
     for (const [field, value] of [["in", m.priceIn], ["out", m.priceOut]]) {
       const input = document.createElement("input");
       input.type = "number";
@@ -1866,6 +1890,11 @@ async function saveAi(body, done) {
     log(done);
   } catch (e) { log("保存设置失败：" + e.message); $("aiState").textContent = "保存失败：" + e.message; }
 }
+$("aiProvider").onchange = () => {
+  const p = ai.providers.find((x) => x.id === $("aiProvider").value);
+  const first = ai.models.find((m) => m.provider === p.id);
+  if (first) saveAi({ defaultModel: first.id }, `改用 ${p.label} 的模型，默认 ${first.label}`);
+};
 $("aiDefault").onchange = () => saveAi({ defaultModel: $("aiDefault").value }, "默认模型已改成 " + modelLabel($("aiDefault").value));
 $("aiSave").onclick = () => {
   const prices = {};
