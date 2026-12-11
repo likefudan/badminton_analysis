@@ -1373,8 +1373,118 @@
         }
       }
     },
+    "court.edge.back" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后场"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "後場"
+          }
+        }
+      }
+    },
+    "court.edge.front" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Front"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前场"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前場"
+          }
+        }
+      }
+    },
+    "court.edge.mid" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mid"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中场"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中場"
+          }
+        }
+      }
+    },
     "court.json" : {
       "shouldTranslate" : false
+    },
+    "court.layer.hits" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hits"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "击球点"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "擊球點"
+          }
+        }
+      }
+    },
+    "court.layer.ready" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recovery"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回位点"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回位點"
+          }
+        }
+      }
     },
     "iOS 不提供 GPU、神经引擎占用率和温度度数" : {
       "localizations" : {
@@ -1436,6 +1546,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "iPhone 還剩 %@"
+          }
+        }
+      }
+    },
+    "tab.cards" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Court"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跑位"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跑位"
           }
         }
       }
@@ -1925,6 +2058,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "從「檔案」選 court.json"
+          }
+        }
+      }
+    },
+    "从下一段新分析起生效" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applies from the next new analysis"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "從下一段新分析起生效"
           }
         }
       }
@@ -2866,7 +3015,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Share of shots"
+            "value" : "By shots"
           }
         },
         "zh-Hant" : {
@@ -3710,7 +3859,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hot"
+            "value" : "Heat"
           }
         },
         "zh-Hant" : {
@@ -4250,29 +4399,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Recovery share"
+            "value" : "By recovery"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "回位佔比"
-          }
-        }
-      }
-    },
-    "回位点" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recovery point"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "回位點"
           }
         }
       }
@@ -6664,7 +6797,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Share of time"
+            "value" : "By time"
           }
         },
         "zh-Hant" : {
@@ -9935,22 +10068,6 @@
         }
       }
     },
-    "跑位" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Positioning"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "跑位"
-          }
-        }
-      }
-    },
     "跑动" : {
       "localizations" : {
         "en" : {
@@ -10807,6 +10924,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "選的錄影長 %1$lld 秒，這段是 %2$lld 秒：好像不是同一段"
+          }
+        }
+      }
+    },
+    "逐个模型、解码" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each model, decoding"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "逐個模型、解碼"
           }
         }
       }

@@ -18,8 +18,8 @@ struct CourtMap: View {
         var title: String {
             switch self {
             case .range: return String(localized: "活动范围")
-            case .hits: return String(localized: "击球点")
-            case .ready: return String(localized: "回位点")
+            case .hits: return String(localized: "court.layer.hits", defaultValue: "击球点")  // short key: English "Hits", not "Contact point"
+            case .ready: return String(localized: "court.layer.ready", defaultValue: "回位点")
             case .grid: return String(localized: "九宫格")
             }
         }
@@ -316,14 +316,24 @@ struct CourtMap: View {
         // 两种点一起开（没有时间图层）或者全关时没有一个说得清的数，不写。
         guard let basis = Self.basis(layers) else { return }
         let edge = Self.shares(spots, heat: heat, side: side, basis: basis)
-        ctx.draw(Text(basis.label).font(.system(size: 12, weight: .semibold)).foregroundStyle(Night.secondary),
+        // The column right of the court is narrow; English words are longer, so shrink a label until it fits.
+        let room = max(size.width - court.width - 16, 20)
+        func fitted(_ str: String, _ pt: CGFloat, _ weight: Font.Weight) -> Text {
+            var f = pt
+            while f > 8, ctx.resolve(Text(verbatim: str).font(.system(size: f, weight: weight))).measure(in: CGSize(width: 1000, height: 50)).width > room { f -= 0.5 }
+            return Text(verbatim: str).font(.system(size: f, weight: weight))
+        }
+        ctx.draw(fitted(basis.label, 12, .semibold).foregroundStyle(Night.secondary),
                  at: CGPoint(x: court.width + 14, y: court.height + 15), anchor: .leading)
-        for (k, name) in [String(localized: "前场"), String(localized: "中场"), String(localized: "后场")].enumerated() {
+        // Own keys for this narrow column: English "Front", not "Front court".
+        let edgeNames = [String(localized: "court.edge.front", defaultValue: "前场"), String(localized: "court.edge.mid", defaultValue: "中场"),
+                         String(localized: "court.edge.back", defaultValue: "后场")]
+        for (k, name) in edgeNames.enumerated() {
             let y = pt(0, (Double(k) + 0.5) * third, s).y
             let v = Text("\(Int(edge[k].reduce(0, +).rounded()))").font(Night.num(20)).foregroundStyle(Night.text)
                 + Text("%").font(.system(size: 12)).foregroundStyle(Night.secondary)
             ctx.draw(v, at: CGPoint(x: court.width + 14, y: y - 9), anchor: .leading)
-            ctx.draw(Text(verbatim: name).font(.system(size: 12)).foregroundStyle(Night.secondary), at: CGPoint(x: court.width + 14, y: y + 11), anchor: .leading)
+            ctx.draw(fitted(name, 12, .regular).foregroundStyle(Night.secondary), at: CGPoint(x: court.width + 14, y: y + 11), anchor: .leading)
         }
         for (j, name) in [String(localized: "左"), String(localized: "中"), String(localized: "右")].enumerated() {
             let x = pt((Double(j) + 0.5) * col, 0, s).x

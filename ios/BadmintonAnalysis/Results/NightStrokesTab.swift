@@ -74,7 +74,7 @@ struct NightStrokesTab: View {
                 ForEach(groups, id: \.self) { g in
                     let s = sure[g] ?? 0, q = guess[g] ?? 0
                     HStack(spacing: 10) {
-                        Text(L10n.term(g)).font(.system(size: 14)).foregroundStyle(Night.text).frame(width: 84, alignment: .leading).lineLimit(1).minimumScaleFactor(0.8)
+                        Text(L10n.termLabel(g)).font(.system(size: 14)).foregroundStyle(Night.text).frame(width: L10n.lang == "en" ? 96 : 84, alignment: .leading).lineLimit(1).minimumScaleFactor(0.8)
                         GeometryReader { geo in
                             HStack(spacing: 0) {
                                 Rectangle().fill(color).frame(width: geo.size.width * CGFloat(s) / most)
@@ -133,7 +133,7 @@ struct NightStrokesTab: View {
                     ForEach(gs, id: \.0) { item in
                         let on = item.0 == g.0
                         Button { group = item.0 } label: {
-                            Text(verbatim: "\(L10n.term(item.0)) \(item.1.count)").font(.system(size: 13, weight: .semibold))
+                            Text(verbatim: "\(L10n.termLabel(item.0)) \(item.1.count)").font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(on ? Night.bg : Night.soft)
                                 .padding(.horizontal, 12).frame(height: 36)
                                 .background(on ? Night.text : Night.surface2, in: Capsule())
@@ -324,7 +324,7 @@ private struct NightShot: View {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Button { model.seek(video, t) } label: {
-                        Text(verbatim: "\(Fmt.clock(t)) · \(L10n.term(stroke["type"].string ?? ""))").font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.text)
+                        Text(verbatim: "\(Fmt.clock(t)) · \(L10n.termLabel(stroke["type"].string ?? ""))").font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.text)
                     }
                     .buttonStyle(.plain)
                     Text(hint).font(.system(size: 13)).foregroundStyle(Night.red).lineLimit(2)

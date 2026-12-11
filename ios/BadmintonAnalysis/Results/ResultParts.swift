@@ -68,8 +68,8 @@ struct PlayersBox: View {
             ForEach(list.indices, id: \.self) { i in
                 let id = list[i]["id"].string ?? "?"
                 HStack {
-                    Text(String(localized: "\(id) 号") + (side(list[i]).isEmpty ? "" : " · " + side(list[i]))).frame(width: 90, alignment: .leading)
-                    TextField(baked[id] ?? L10n.player(id), text: Binding(get: { inputs[id] ?? "" }, set: { inputs[id] = String($0.prefix(20)) }))
+                    Text(String(localized: "\(id) 号") + (side(list[i]).isEmpty ? "" : " · " + side(list[i]))).lineLimit(1).minimumScaleFactor(0.75).frame(width: L10n.lang == "en" ? 124 : 90, alignment: .leading)
+                    TextField(baked[id].map(L10n.name) ?? L10n.player(id), text: Binding(get: { inputs[id] ?? "" }, set: { inputs[id] = String($0.prefix(20)) }))
                         .textFieldStyle(.roundedBorder)
                 }
             }

@@ -154,7 +154,7 @@ struct NightMeView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(app.isSignedIn ? (app.me?.name?.isEmpty == false ? app.me!.name! : app.me?.email ?? String(localized: "已登录")) : String(localized: "没有登录"))
                     .font(.system(size: 18, weight: .bold)).foregroundStyle(Night.text).lineLimit(1)
-                Text(accountLine).font(.system(size: 13)).foregroundStyle(Night.secondary).lineLimit(1)
+                Text(accountLine).font(.system(size: 13)).foregroundStyle(Night.secondary).lineLimit(2)
             }
             Spacer(minLength: 8)
             NightChevron()
@@ -411,8 +411,8 @@ private struct NightDeveloperPage: View {
     @ViewBuilder
     private var developer: some View {
         NightGroup {
-            Button { showBench = true } label: { NightRow(icon: "speedometer", title: "详细测速", sub: "逐个模型、解码") }
-            NightRow(icon: "cpu", title: "试验：人体检测用 GPU", sub: "从下一段新分析起生效") {
+            Button { showBench = true } label: { NightRow(icon: "speedometer", title: "详细测速", sub: String(localized: "逐个模型、解码")) }
+            NightRow(icon: "cpu", title: "试验：人体检测用 GPU", sub: String(localized: "从下一段新分析起生效")) {
                 Toggle("人体检测用 GPU", isOn: $detectorOnGPU).labelsHidden().tint(Night.green)
             }
         }

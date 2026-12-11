@@ -17,7 +17,7 @@ struct NightResultView: View {
     @Environment(\.dismiss) private var dismiss
 
     static let tabs: [(ResultModel.Tab, String)] = [(.overview, String(localized: "概览")), (.strokes, String(localized: "击球")),
-                                                    (.cards, String(localized: "跑位")), (.review, String(localized: "AI 教练"))]
+                                                    (.cards, String(localized: "tab.cards", defaultValue: "跑位")), (.review, String(localized: "AI 教练"))]
 
     init(videoId: String) {
         self.videoId = videoId
@@ -153,7 +153,8 @@ struct NightResultView: View {
                             Text(label)
                                 .font(.system(size: 14, weight: on ? .bold : .medium))
                                 .foregroundStyle(on ? Night.onAccent : Night.soft)
-                                .lineLimit(1).fixedSize()
+                                .lineLimit(1).minimumScaleFactor(0.7)  // English labels are longer
+                                .padding(.horizontal, 6)
                                 .frame(maxWidth: .infinity, minHeight: 44)
                                 .background(on ? Night.accent : Color.clear, in: Capsule())
                                 .contentShape(Capsule())

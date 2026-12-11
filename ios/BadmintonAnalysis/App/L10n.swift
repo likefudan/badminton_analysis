@@ -20,6 +20,12 @@ enum L10n {
         return Bundle.main.localizedString(forKey: s, value: s, table: "Terms")
     }
 
+    /// A term shown on its own (a bar label, a heading): English starts with a capital ("Lift", not "lift").
+    static func termLabel(_ s: String) -> String {
+        let t = term(s)
+        return lang == "en" ? t.prefix(1).uppercased() + t.dropFirst() : t
+    }
+
     /// The default name of a player that has none ("球员 3").
     static func player(_ id: String) -> String { String(localized: "球员 \(id)") }
     static func player(_ id: Int) -> String { player(String(id)) }
