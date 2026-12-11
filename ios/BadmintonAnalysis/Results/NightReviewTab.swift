@@ -56,7 +56,7 @@ extension ReviewTab {
                     .padding(.horizontal, 7).padding(.vertical, 2).overlay(Capsule().stroke(Night.outline, lineWidth: 1))
             }
             if !app.isSignedIn {
-                Text("要登录（Apple 或 Google），并且要管理员给你的账号开通。生成时 App 只把这场比赛的统计摘要（文字）、你填的球员名字和你的提问发给服务器，录像和其他结果不出手机；服务器不保存摘要和报告，只记你这个月用了几次。")
+                Text("要登录（Apple 或 Google），并且要管理员给你的账号开通。生成时 App 只把这场比赛的统计摘要（文字）、你填的球员名字和你的提问发给服务器，服务器再转给第三方 AI 模型服务（\(AIConsent.providers)）来写；录像和其他结果不出手机。服务器不保存摘要和报告，只记用量。")
                     .font(.system(size: 14)).foregroundStyle(Night.secondary)
                 Button("登录") { showLogin = true }.buttonStyle(NightOutlineButtonStyle())
             } else if model.ai?.approved == false {
@@ -159,6 +159,8 @@ extension ReviewTab {
         if model.report != nil {
             Button("重新写一份报告") { run(question: nil) }.buttonStyle(NightOutlineButtonStyle())
         }
+        Text("统计摘要、球员名字和提问会经我们的服务器发给第三方 AI 模型服务（\(AIConsent.providers)），录像不会发送。")
+            .font(.system(size: 12)).foregroundStyle(Night.dim)
     }
 
     /// 不用登录：同样的提示词，拿去问自己的 AI。

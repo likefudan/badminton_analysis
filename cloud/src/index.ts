@@ -1894,12 +1894,12 @@ async function analystAiInfo(env: Env, who: Who): Promise<Response> {
   });
 }
 
-// 所有批准过的成员（包括普通用户和 App 审核员的演示账号）都能在自己手机上分析：建 source = device 的录像、传结果、
-// 管自己的这些录像（和上面一样的权限，AI 报告也按每月次数）。传原片给 Mac 仍然只给开了「能用 Mac 分析」的人。
-// 2026-12-08 为了上架加的（审核员要能用到核心功能）；2026-12-09 用户定：登录就能分析，等批准（pending）的账号也行，
-// 它们只看得到自己的录像。停用的不行。想收回就让 deviceUser 返回 false。
+// 以前（2026-12-08 / 12-09）所有登录的账号（包括等批准的）都能建 source = device 的录像、往云端传手机分析的结果。
+// 2026-12-09 起 App 是独立使用的，结果只留在手机上、不再上传，这组接口对 App 用户没有用了，留着只是一个对公众敞开的写入口，
+// 所以 2026-12-10 关掉（用户定）：deviceUser 一律返回 false。开了「能用 Mac 分析」的成员不受影响（他们是超级管理员批准过的）。
+// 想重新放开就改回 `!who.owner && who.status !== "disabled" && Boolean(who.email)`。
 const DEVICE_VIDEOS_PER_USER = 30; // 没开「能用 Mac 分析」的人最多保留这么多段手机分析的录像
-const deviceUser = (who: Who) => !who.owner && who.status !== "disabled" && Boolean(who.email);
+const deviceUser = (_who: Who) => false;
 
 async function analystApi(req: Request, env: Env, path: string, who: Who): Promise<Response | null> {
   if (!isAnalyst(who) && !deviceUser(who)) return null;

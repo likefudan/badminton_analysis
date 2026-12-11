@@ -19,7 +19,7 @@ struct LoginView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 22))
             Text("Badminton Analysis").font(.title.bold())
                 .foregroundStyle(Color.primary)
-            Text("登录只用来在 App 里生成 AI 报告（测试功能，要管理员给账号开通）。App 只把统计摘要（文字）、球员名字和你的提问发给服务器，录像和结果不出手机。")
+            Text("登录只用来在 App 里生成 AI 报告（测试功能，要管理员给账号开通）。生成时 App 把统计摘要（文字）、球员名字和你的提问发给服务器，服务器再转给第三方 AI 模型服务（\(AIConsent.providers)）；录像和结果不出手机。")
                 .font(.subheadline)
                 .foregroundStyle(Color.secondary)
                 .multilineTextAlignment(.center)
