@@ -22,7 +22,7 @@ struct NightCardsTab: View {
     }
 
     private var names: [String: String] { model.names(video) }
-    private func name(_ id: String) -> String { names[id] ?? "球员 \(id)" }
+    private func name(_ id: String) -> String { names[id] ?? L10n.player(id) }
     private var players: [JSONValue] { model.movement?["players"].array ?? [] }
     private var current: JSONValue? {
         players.first { $0["id"].string == picked } ?? players.first
@@ -80,7 +80,7 @@ struct NightCardsTab: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("站在哪").font(.system(size: 18, weight: .bold)).foregroundStyle(Night.text)
                 Spacer()
-                Text("回合内 " + Fmt.dur(p["in_play_s"].double ?? 0)).font(.system(size: 13)).foregroundStyle(Night.secondary)
+                Text("回合内 \(Fmt.dur(p["in_play_s"].double ?? 0))").font(.system(size: 13)).foregroundStyle(Night.secondary)
             }
             Text(CourtMap.headline(mine, heat: p["heatmap"], side: side, layers: shown))
                 .font(.system(size: 15, weight: .semibold)).foregroundStyle(color)
@@ -126,7 +126,7 @@ struct NightCardsTab: View {
         .nightCard(padding: 16)
     }
 
-    private func key<Mark: View>(_ mark: Mark, _ text: String) -> some View {
+    private func key<Mark: View>(_ mark: Mark, _ text: LocalizedStringKey) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             mark.frame(width: 16)
             Text(text).font(.system(size: 12)).foregroundStyle(Night.secondary).fixedSize(horizontal: false, vertical: true)
@@ -154,7 +154,7 @@ struct NightCardsTab: View {
         let cover = ids.indices.compactMap { i -> String? in
             pair["coverage_pct"][pair["names"][i].string ?? ""].double.map { "\(name(ids[i])) \(Int($0.rounded()))%" }
         }.joined(separator: " / ")
-        func block(_ title: String, _ f: JSONValue, _ a: String, _ b: String, _ meFirst: Bool, _ note: String) -> some View {
+        func block(_ title: LocalizedStringKey, _ f: JSONValue, _ a: String, _ b: String, _ meFirst: Bool, _ note: String) -> some View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.text)
@@ -178,16 +178,16 @@ struct NightCardsTab: View {
         return VStack(alignment: .leading, spacing: 14) {
             Text("和\(name(mate))的配合").font(.system(size: 18, weight: .bold)).foregroundStyle(Night.text)
             HStack(alignment: .top, spacing: 14) {
-                block("左右站", sb, "left_xy", "right_xy", meLeft, "\(name(leftOne))多在左边（\(Int((sb["left_share"][leftOne].double ?? 0).rounded()))%）")
-                block("前后站", fb, "front_xy", "back_xy", meFront, "\(name(frontOne))多在前面（\(Int((fb["front_share"][frontOne].double ?? 0).rounded()))%）")
+                block("左右站", sb, "left_xy", "right_xy", meLeft, String(localized: "\(name(leftOne))多在左边（\(Int((sb["left_share"][leftOne].double ?? 0).rounded()))%）"))
+                block("前后站", fb, "front_xy", "back_xy", meFront, String(localized: "\(name(frontOne))多在前面（\(Int((fb["front_share"][frontOne].double ?? 0).rounded()))%）"))
             }
             Text("圆点是这种站位下两个人各自的平均位置；剩下 \(Int((pair["formation_pct"]["transition"].double ?? 0).rounded()))% 的时间在换位。")
                 .font(.system(size: 12)).foregroundStyle(Night.secondary)
             VStack(spacing: 0) {
                 if let gap, let parts = Optional(gap.split(separator: "_").map(String.init)), parts.count == 2 {
-                    stat("最大的空当", "\(Self.zoneZH[parts[0]] ?? "")\(Self.zoneZH[parts[1]] ?? "") · 离人 \(Fmt.num(pair["open_court"]["mean_gap_m"].double, 1)) 米")
+                    stat("最大的空当", String(localized: "\(L10n.zone(parts[0], parts[1])) · 离人 \(Fmt.num(pair["open_court"]["mean_gap_m"].double, 1)) 米"))
                 }
-                stat("轮转", "\(swaps) 次", last: cover.isEmpty)
+                stat("轮转", String(localized: "\(swaps) 次"), last: cover.isEmpty)
                 if !cover.isEmpty { stat("各自覆盖", cover, last: true) }
             }
         }
@@ -199,7 +199,7 @@ struct NightCardsTab: View {
         positioning?.array.first { $0["ids"].array.contains { $0.string == id } }
     }
 
-    static let zoneZH = ["front": "前场", "mid": "中场", "back": "后场", "left": "左侧", "right": "右侧"]
+
 
     private func together(_ pair: JSONValue, me: String) -> some View {
         let side = pair["side"].string ?? "near"
@@ -228,7 +228,7 @@ struct NightCardsTab: View {
                     if let gap, let parts = Optional(gap.split(separator: "_").map(String.init)), parts.count == 2 {
                         HStack(alignment: .top, spacing: 6) {
                             Rectangle().stroke(Night.red, style: StrokeStyle(lineWidth: 1.5, dash: [3, 2])).frame(width: 10, height: 10).padding(.top, 4)
-                            Text("最大的空当常在\(Self.zoneZH[parts[0]] ?? "")\(Self.zoneZH[parts[1]] ?? "")，离最近的人平均 \(Fmt.num(pair["open_court"]["mean_gap_m"].double, 1)) 米")
+                            Text("最大的空当常在\(L10n.zone(parts[0], parts[1]))，离最近的人平均 \(Fmt.num(pair["open_court"]["mean_gap_m"].double, 1)) 米")
                                 .font(.system(size: 13)).foregroundStyle(Night.red)
                         }
                     }
@@ -238,8 +238,8 @@ struct NightCardsTab: View {
             VStack(spacing: 0) {
                 stat("前后站位的时间", pct(pair["formation_pct"]["front_back"].double))
                 stat("左右站位的时间", pct(pair["formation_pct"]["side_by_side"].double))
-                stat("两人间距", Fmt.num(pair["spacing_m"]["mean"].double, 1) + " 米")
-                stat("轮转", "\(swaps) 次")
+                stat("两人间距", String(localized: "\(Fmt.num(pair["spacing_m"]["mean"].double, 1)) 米"))
+                stat("轮转", String(localized: "\(swaps) 次"))
                 if !coverText.isEmpty { stat("各自覆盖", coverText, last: true) }
             }
         }
@@ -252,7 +252,7 @@ struct NightCardsTab: View {
         HStack(spacing: 6) { Circle().fill(c).frame(width: 10, height: 10); Text(t).font(.system(size: 13)).foregroundStyle(Night.text).lineLimit(1) }
     }
 
-    private func stat(_ label: String, _ value: String, last: Bool = false) -> some View {
+    private func stat(_ label: LocalizedStringKey, _ value: String, last: Bool = false) -> some View {
         HStack {
             Text(label).font(.system(size: 15)).foregroundStyle(Night.text)
             Spacer(minLength: 8)

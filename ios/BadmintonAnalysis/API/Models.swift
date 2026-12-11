@@ -24,13 +24,13 @@ struct Me: Codable, Equatable {
     var canUpload: Bool { isOwner || isAnalyst }
     /// Same words as the website's account menu (project memory site-roles).
     var roleLabel: String {
-        if status == "pending" { return "等管理员批准" }
-        if status == "disabled" { return "已停用" }
-        if owner == true { return "超级管理员" }
+        if status == "pending" { return String(localized: "等管理员批准") }
+        if status == "disabled" { return String(localized: "已停用") }
+        if owner == true { return String(localized: "超级管理员") }
         switch role {
-        case "admin": return "管理员"
-        case "annotator": return "标注员"
-        default: return "普通用户"
+        case "admin": return String(localized: "管理员")
+        case "annotator": return String(localized: "标注员")
+        default: return String(localized: "普通用户")
         }
     }
 }

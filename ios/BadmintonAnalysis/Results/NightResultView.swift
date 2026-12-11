@@ -19,7 +19,8 @@ struct NightResultView: View {
     @State private var scroll = ScrollPosition()
     @Environment(\.dismiss) private var dismiss
 
-    static let tabs: [(ResultModel.Tab, String)] = [(.overview, "概览"), (.strokes, "击球"), (.cards, "跑位"), (.review, "AI 教练")]
+    static let tabs: [(ResultModel.Tab, String)] = [(.overview, String(localized: "概览")), (.strokes, String(localized: "击球")),
+                                                    (.cards, String(localized: "tab.cards", defaultValue: "跑位")), (.review, String(localized: "AI 教练"))]
 
     init(videoId: String) {
         self.videoId = videoId
@@ -191,7 +192,7 @@ struct NightResultView: View {
     }
 
     private func metaLine(_ v: Video) -> String {
-        var parts = [Fmt.short(v.shotAt), v.isDoubles ? "双打" : "单打"]
+        var parts = [Fmt.short(v.shotAt), L10n.singles(!v.isDoubles)]
         if let d = v.meta?["duration"].double { parts.append(Fmt.dur(d)) }
         return parts.joined(separator: " · ")
     }
@@ -211,7 +212,8 @@ struct NightResultView: View {
                             Text(label)
                                 .font(.system(size: 14, weight: on ? .bold : .medium))
                                 .foregroundStyle(on ? Night.onAccent : Night.soft)
-                                .lineLimit(1).fixedSize()
+                                .lineLimit(1).minimumScaleFactor(0.7)  // English labels are longer
+                                .padding(.horizontal, 6)
                                 .frame(maxWidth: .infinity, minHeight: 44)
                                 .background(on ? Night.accent : Color.clear, in: Capsule())
                                 .contentShape(Capsule())
@@ -359,7 +361,7 @@ struct RallyStrip: View {
         }
     }
 
-    private func dot(_ c: Color, _ t: String) -> some View {
+    private func dot(_ c: Color, _ t: LocalizedStringKey) -> some View {
         HStack(spacing: 5) { Circle().fill(c).frame(width: 8, height: 8); Text(t).fixedSize() }
     }
 }
@@ -374,7 +376,7 @@ struct NightOverview: View {
     @EnvironmentObject var model: ResultModel
 
     private var who: [String: String] { model.names(video) }
-    private func name(_ id: String) -> String { who[id] ?? "球员 \(id)" }
+    private func name(_ id: String) -> String { who[id] ?? L10n.player(id) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -424,7 +426,7 @@ struct NightOverview: View {
         .nightCard(padding: 16)
     }
 
-    private func sideBlock(_ title: String, _ names: [String], _ color: Color, _ align: HorizontalAlignment) -> some View {
+    private func sideBlock(_ title: LocalizedStringKey, _ names: [String], _ color: Color, _ align: HorizontalAlignment) -> some View {
         VStack(alignment: align, spacing: 3) {
             Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(color)
             ForEach(names, id: \.self) { Text($0).font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.text).lineLimit(1) }
@@ -478,7 +480,7 @@ struct NightOverview: View {
             Grid(alignment: .trailing, horizontalSpacing: 8, verticalSpacing: 0) {
                 GridRow {
                     Text("").gridColumnAlignment(.leading)
-                    ForEach(["制胜球", "主动失误", "受迫失误"], id: \.self) {
+                    ForEach([String(localized: "制胜球"), String(localized: "主动失误"), String(localized: "受迫失误")], id: \.self) {
                         Text($0).font(.system(size: 12)).foregroundStyle(Night.secondary)
                             .frame(maxWidth: .infinity, minHeight: 28, alignment: .trailing)
                     }
@@ -513,7 +515,7 @@ struct NightOverview: View {
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("球员名字").font(.system(size: 16, weight: .semibold)).foregroundStyle(Night.text)
-                Text(list.joined(separator: "、")).font(.system(size: 13)).foregroundStyle(Night.secondary).lineLimit(1)
+                Text(L10n.list(list)).font(.system(size: 13)).foregroundStyle(Night.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
             if edit { Button("改名字", action: names).buttonStyle(NightOutlineButtonStyle()) }

@@ -42,10 +42,10 @@ struct NightPerfPanel: View {
             }
 
             HStack(spacing: 8) {
-                tile("发热", Self.thermalName(s.thermal), "第 \(s.thermal.rawValue + 1) 档 / 共 4 档", color: Self.thermalColor(s.thermal))
-                tile("CPU（本 App）", s.cpuCores.map { String(format: "%.1f 核", $0) } ?? "—",
-                     "共 \(ProcessInfo.processInfo.activeProcessorCount) 核" + (s.cpuWatts.map { String(format: " · %.1f 瓦", $0) } ?? ""))
-                tile("内存", s.memoryMB.map(Self.size) ?? "—", s.availableMB.map { "还可用 " + Self.size($0) } ?? " ")
+                tile("发热", Self.thermalName(s.thermal), String(localized: "第 \(s.thermal.rawValue + 1) 档 / 共 4 档"), color: Self.thermalColor(s.thermal))
+                tile("CPU（本 App）", s.cpuCores.map { String(localized: "\(String(format: "%.1f", $0)) 核") } ?? "—",
+                     String(localized: "共 \(ProcessInfo.processInfo.activeProcessorCount) 核") + (s.cpuWatts.map { String(localized: " · \(String(format: "%.1f", $0)) 瓦") } ?? ""))
+                tile("内存", s.memoryMB.map(Self.size) ?? "—", s.availableMB.map { String(localized: "还可用 \(Self.size($0))") } ?? " ")
             }
 
             if s.thermal == .critical {
@@ -54,7 +54,7 @@ struct NightPerfPanel: View {
 
             if live, !s.stages.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("各模型单次耗时" + (s.startFps == nil ? "" : "（和开头比）")).font(.system(size: 12)).foregroundStyle(Night.secondary)
+                    Text(s.startFps == nil ? "各模型单次耗时" : "各模型单次耗时（和开头比）").font(.system(size: 12)).foregroundStyle(Night.secondary)
                     ForEach(s.stages) { st in
                         HStack(spacing: 10) {
                             (Text(st.name).foregroundStyle(Night.text) + Text(" · \(st.chip)").foregroundStyle(Night.dim))
@@ -80,13 +80,16 @@ struct NightPerfPanel: View {
     private func num(_ v: Double?) -> String { v.map { String(format: "%.1f", $0) } ?? "—" }
 
     private var footer: String {
-        var parts = ["低电量模式 " + (s.lowPower ? "开（会变慢）" : "关")]
-        if let b = s.battery { parts.append((s.charging ? "充电中 " : "电量 ") + "\(Int((b * 100).rounded()))%") }
-        parts.append("iOS 不提供 GPU、神经引擎占用率和温度度数")
+        var parts = [s.lowPower ? String(localized: "低电量模式 开（会变慢）") : String(localized: "低电量模式 关")]
+        if let b = s.battery {
+            let pct = Int((b * 100).rounded())
+            parts.append(s.charging ? String(localized: "充电中 \(pct)%") : String(localized: "电量 \(pct)%"))
+        }
+        parts.append(String(localized: "iOS 不提供 GPU、神经引擎占用率和温度度数"))
         return parts.joined(separator: " · ")
     }
 
-    private func tile(_ title: String, _ value: String, _ note: String, color: Color = Night.text) -> some View {
+    private func tile(_ title: LocalizedStringKey, _ value: String, _ note: String, color: Color = Night.text) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.system(size: 11)).foregroundStyle(Night.secondary)
             Text(value).font(.system(size: 15, weight: .semibold).monospacedDigit()).foregroundStyle(color)
@@ -144,11 +147,11 @@ struct NightPerfPanel: View {
 
     static func thermalName(_ t: ProcessInfo.ThermalState) -> String {
         switch t {
-        case .nominal: return "正常"
-        case .fair: return "偏热"
-        case .serious: return "很热"
-        case .critical: return "过热"
-        @unknown default: return "—"
+        case .nominal: return String(localized: "正常")
+        case .fair: return String(localized: "偏热")
+        case .serious: return String(localized: "很热")
+        case .critical: return String(localized: "过热")
+        @unknown default: return String(localized: "—")
         }
     }
 
@@ -195,19 +198,19 @@ struct NightPerfDial: View {
     private func value(_ s: PerfMonitor.State) -> (text: String, label: String, progress: Double, color: Color) {
         switch kind {
         case .speed:
-            guard s.jobId == jobId, let r = s.recentFps else { return ("—", "帧/秒", 0, Night.dim) }
+            guard s.jobId == jobId, let r = s.recentFps else { return ("—", String(localized: "帧/秒"), 0, Night.dim) }
             let share = s.startFps.map { $0 > 0 ? r / $0 : 1 } ?? 1
-            return (String(format: r < 10 ? "%.1f" : "%.0f", r), "帧/秒", share, share < 0.8 ? Night.red : Night.green)
+            return (String(format: r < 10 ? "%.1f" : "%.0f", r), String(localized: "帧/秒"), share, share < 0.8 ? Night.red : Night.green)
         case .thermal:
-            return (NightPerfPanel.thermalName(s.thermal), "发热", Double(s.thermal.rawValue + 1) / 4, NightPerfPanel.thermalColor(s.thermal))
+            return (NightPerfPanel.thermalName(s.thermal), String(localized: "发热"), Double(s.thermal.rawValue + 1) / 4, NightPerfPanel.thermalColor(s.thermal))
         case .cpu:
-            guard let c = s.cpuCores else { return ("—", "CPU 核", 0, Night.dim) }
-            return (String(format: "%.1f", c), "CPU 核", c / Double(max(ProcessInfo.processInfo.activeProcessorCount, 1)), Night.text)
+            guard let c = s.cpuCores else { return ("—", String(localized: "CPU 核"), 0, Night.dim) }
+            return (String(format: "%.1f", c), String(localized: "CPU 核"), c / Double(max(ProcessInfo.processInfo.activeProcessorCount, 1)), Night.text)
         case .memory:
-            guard let m = s.memoryMB else { return ("—", "内存", 0, Night.dim) }
+            guard let m = s.memoryMB else { return ("—", String(localized: "内存"), 0, Night.dim) }
             let share = s.availableMB.map { m / (m + $0) } ?? 0
-            return m >= 1000 ? (String(format: "%.1f", m / 1024), "内存 GB", share, share > 0.8 ? Night.red : Night.text)
-                : (String(format: "%.0f", m), "内存 MB", share, share > 0.8 ? Night.red : Night.text)
+            return m >= 1000 ? (String(format: "%.1f", m / 1024), String(localized: "内存 GB"), share, share > 0.8 ? Night.red : Night.text)
+                : (String(format: "%.0f", m), String(localized: "内存 MB"), share, share > 0.8 ? Night.red : Night.text)
         }
     }
 }

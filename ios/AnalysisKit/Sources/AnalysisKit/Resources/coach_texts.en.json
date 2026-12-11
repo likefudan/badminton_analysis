@@ -1,0 +1,370 @@
+{
+ "schema": "badminton.coach_texts/1",
+ "note": "English wording of the coach report (the app's English localization). Same keys and numbers as coach_texts.json; only the words differ. \"ui\" holds the sentences CoachReport.swift writes in code.",
+ "rules": {
+  "M1": [
+   "Not recovering, staying at the back",
+   "Gets back to mid-court after each shot",
+   "Footwork",
+   "A",
+   1.0,
+   15.0
+  ],
+  "M2": [
+   "Standing off to one side",
+   null,
+   "Footwork",
+   "A",
+   0.9,
+   15.0
+  ],
+  "M3": [
+   "Rarely moving up to the net",
+   "Moves up to the net readily",
+   "Footwork",
+   "A",
+   0.9,
+   10.0
+  ],
+  "M4": [
+   "Slowing down in the second half",
+   "Kept the pace up to the end",
+   "Fitness",
+   "A",
+   0.6,
+   15.0
+  ],
+  "M5": [
+   "Losing the long rallies",
+   "Winning the long rallies",
+   "Fitness",
+   "B",
+   0.6,
+   25.0
+  ],
+  "D1": [
+   "No front-and-back formation when attacking",
+   "Clear formations as a pair",
+   "Teamwork",
+   "A",
+   0.9,
+   15.0
+  ],
+  "D2": [
+   "Standing too close together",
+   null,
+   "Teamwork",
+   "A",
+   1.0,
+   15.0
+  ],
+  "D3": [
+   "The same gap keeps opening up",
+   null,
+   "Teamwork",
+   "A",
+   0.8,
+   15.0
+  ],
+  "D4": [
+   "Little rotation, one player stuck at the back",
+   "Rotating actively",
+   "Teamwork",
+   "A",
+   0.9,
+   1.0
+  ],
+  "D5": [
+   "One player takes most of the shots",
+   "Shots shared evenly between partners",
+   "Teamwork",
+   "B",
+   0.7,
+   15.0
+  ],
+  "S1": [
+   "Too many defensive clears from the back, too few downward shots",
+   "Hits down a lot from the back, attacking",
+   "Tactics",
+   "B",
+   1.0,
+   20.0
+  ],
+  "S2": [
+   "Low contact point",
+   "High contact point",
+   "Hitting",
+   "B",
+   1.0,
+   30.0
+  ],
+  "S3": [
+   "Short step or straight knee at the net",
+   "Good lunge at the net",
+   "Posture",
+   "B",
+   0.9,
+   30.0
+  ],
+  "S4": [
+   "Drops are easy to read",
+   "Drops look like smashes",
+   "Hitting",
+   "B",
+   0.8,
+   30.0
+  ],
+  "P1": [
+   "Too many unforced errors",
+   "Many winners, few unforced errors",
+   "Tactics",
+   "B",
+   0.8,
+   0.5
+  ],
+  "P2": [
+   "Losing points within three shots of the serve",
+   "Winning points within three shots of the serve",
+   "Tactics",
+   "B",
+   0.9,
+   25.0
+  ]
+ },
+ "saw": {
+  "M1/doubles": "During rallies you spent {back_pct}% of the time in the back third, while your partner {partner} spent only {partner_back_pct}%, {diff_pct} percentage points less.",
+  "M1/singles": "During rallies you spent {back_pct}% of the time in the back third.",
+  "M2/": "During rallies you spent {side_pct}% of the time on the {side_zh} half.",
+  "M3/doubles": "During rallies you spent only {front_pct}% of the time in the front third, while your partner {partner} spent {partner_front_pct}%.",
+  "M3/singles": "During rallies you spent only {front_pct}% of the time in the front third.",
+  "M4/": "Your movement speed in rallies dropped from {speed_first_mps} m/s in the first third to {speed_last_mps} m/s in the last third, {drop_pct}% slower.",
+  "M5/": "Of the rallies with a known winner, you won {long_won} of {long_judged} long rallies (over {long_over_s} s, {long_win_pct}%), and {short_win_pct}% of the others.",
+  "D1/": "During rallies you and your partner spent {transition_pct}% of the time in neither a front-and-back nor a side-by-side formation.",
+  "D2/": "During rallies you and your partner were less than {close_m} m apart {too_close_pct}% of the time; the area left open most often was the {gap_zone_zh}.",
+  "D3/": "For {gap_zone_pct}% of the rally time, the biggest gap on your side was in the {gap_zone_zh}.",
+  "D4/": "You swapped front and back {swaps_per_min} times per minute on average, and {back_player} spent {back_player_back_pct}% of the time at the back.",
+  "D5/": "{leader} hit {leader_share_pct}% of your side's shots.",
+  "S1/": "Of the {overhead} overhead shots from the back court the program recognised, only {downward} went down (smashes {smashes}, drops {drops}); the other {clears} were lifted back high.",
+  "S2/": "Of the {strokes} overhead shots the program recognised, {outside} had a contact point lower than the usual range of professionals.",
+  "S3/": "Of the {strokes} net shots the program recognised, {outside} had a short step or a fairly straight knee (short step {narrow_stance}, straight knee {straight_knee}).",
+  "S4/": "Of the {strokes} drops the program recognised, {outside} had a preparation clearly different from your smash.",
+  "P1/": "In the {rallies_judged} rallies with a known winner you made {unforced_errors} unforced errors, and your side lost {side_points_lost} points in all.",
+  "P2/": "Of the {short_rallies} rallies that ended within three shots, your side lost {short_lost} ({short_lost_pct}%)."
+ },
+ "why": {
+  "M1": "If you stay where you hit a rear-court shot, the front and mid court are left open for your opponent.",
+  "M2": "Standing off to one side means an extra step for every shot to the other side.",
+  "M3": "If you don't move up to the net, your opponent's net shots and drops put you under no pressure.",
+  "M4": "When your feet slow down late in the game you arrive late, and your contact point drops.",
+  "M5": "Long rallies test patience and fitness; losing many of them means the quality of the later shots drops.",
+  "D1": "In doubles you attack front and back and defend side by side; stuck in between, you cover neither.",
+  "D2": "Two players squeezed together are like one player defending.",
+  "D3": "A gap that is always in the same place will soon be targeted by your opponents.",
+  "D4": "With one player always at the back the attack has no variety, and one player does all the running.",
+  "D5": "When one player takes every shot, the opponents only need to watch that player, and the other never gets into the rhythm.",
+  "S1": "From the back, hit down whenever you can; a clear hands the attack back to your opponent.",
+  "S2": "With a low contact point the shuttle can only go up, so neither smashes nor drops go down steeply.",
+  "S3": "If the last step to the net falls short, you have to reach with your arm; the contact point is low and recovery is slow.",
+  "S4": "If your drop is read early, your opponent can move to the net early.",
+  "P1": "Unforced errors are free points; in amateur games, fewer errors win more than extra winners.",
+  "P2": "The serve, the return and the third shot decide who gets the initiative."
+ },
+ "target": {
+  "diff_pct_below": "bring your extra back-court time over your partner below {v} percentage points",
+  "back_pct_below": "bring your share of time at the back below {v}%",
+  "side_pct_below": "bring your time on one side below {v}%",
+  "front_pct_above": "raise your share of time at the front above {v}%",
+  "drop_pct_below": "keep the late slowdown within {v}%",
+  "long_win_pct_above": "win more than {v}% of the long rallies",
+  "transition_pct_below": "bring the time in between formations below {v}%",
+  "too_close_pct_below": "bring the time standing too close below {v}%",
+  "gap_zone_pct_below": "bring the time with the gap in the same zone below {v}%",
+  "swaps_per_min_above": "swap front and back at least {v} times per minute",
+  "leader_share_pct_below": "bring one player's share of the shots below {v}%",
+  "downward_pct_above": "raise the share of downward overhead shots from the back above {v}%",
+  "outside_pct_below": "bring the share of these shots with the problem below {v}%",
+  "unforced_errors_below": "keep unforced errors within {v}",
+  "short_lost_pct_below": "bring the share of points lost within three shots below {v}%"
+ },
+ "good": {
+  "M1": "During rallies you spent only {back_pct}% of the time at the back, so you get back to mid-court after your shots.",
+  "M3": "During rallies you spent {front_pct}% of the time in the front third, moving up to the net readily.",
+  "M4": "Your movement speed was {speed_first_mps} m/s in the first third of the rallies and {speed_last_mps} m/s in the last third: you kept the pace up to the end.",
+  "M5": "You won {long_win_pct}% of the long rallies (over {long_over_s} s), more than the others ({short_win_pct}%).",
+  "D1": "You and your partner spent only {transition_pct}% of the time in between formations, switching clearly between front-and-back and side-by-side.",
+  "D4": "You swapped front and back {swaps_per_min} times per minute on average, rotating actively.",
+  "D5": "You and your partner hit {hits} and {partner_hits} shots, a balanced share.",
+  "S1": "Of the {overhead} overhead shots from the back court the program recognised, {downward} went down (smashes {smashes}, drops {drops}): a good attacking mindset.",
+  "S2": "Of the {strokes} overhead shots the program recognised, {fine} had a contact point at least as high as the professional median.",
+  "S3": "Of the {strokes} net shots the program recognised, {fine} had a full lunge.",
+  "S4": "Of the {strokes} drops the program recognised, {fine} had a preparation that looks much like your smash.",
+  "P1": "In the rallies with a known winner you hit {winners} winners and made {unforced_errors} unforced errors.",
+  "P2": "Of the {short_rallies} rallies that ended within three shots, your side won {short_won}."
+ },
+ "maybe": [
+  [
+   "only {downward} went",
+   "probably only {downward} went"
+  ],
+  [
+   "{outside} had",
+   "probably {outside} had"
+  ],
+  [
+   "{fine} had",
+   "probably {fine} had"
+  ],
+  [
+   "{downward} went",
+   "probably {downward} went"
+  ]
+ ],
+ "causes_note": "Common causes of each finding and one check you can do yourself. Not used in the report; only given to the model for follow-up questions.",
+ "causes": {
+  "M1": [
+   "Watching the shuttle after a rear-court shot",
+   "Leaning back at contact so the landing step goes backwards and you can't recover",
+   "Skipping the recovery once tired"
+  ],
+  "M2": [
+   "Unsure of the backhand, so shifting to that side to protect it",
+   "Staying on whichever side the last shot was played",
+   "In doubles, no clear agreement on who covers which area"
+  ],
+  "M3": [
+   "Afraid of being pushed to the back after moving up",
+   "Your own shots are high, so the opponent keeps hitting down and there is no chance to move up",
+   "Starting late and giving up when out of reach"
+  ],
+  "M4": [
+   "Starting too fast and using up energy early",
+   "No rest between points, serving as soon as the shuttle is picked up",
+   "Rarely playing this long in one go"
+  ],
+  "M5": [
+   "In long rallies, rushing to finish and making unforced errors",
+   "Returns getting shorter so the opponent takes control",
+   "Breathing goes irregular, holding the breath while playing"
+  ],
+  "D1": [
+   "Watching while your partner hits down instead of moving to the front middle",
+   "Afraid of missing at the front, so staying in mid-court",
+   "No agreement on who hits down and who covers the net"
+  ],
+  "D2": [
+   "Both chasing the shuttle wherever it goes",
+   "Both closing in to the middle when defending",
+   "One player doesn't trust the partner and covers their area"
+  ],
+  "D3": [
+   "Both leaning to the same side",
+   "One player habitually stands too far forward or back",
+   "Nobody fills the position just left after rotating"
+  ],
+  "D4": [
+   "The back player doesn't follow the smash in, and the front player doesn't move back",
+   "A level gap between partners, so one player plays the back by default",
+   "Never practiced rotating, afraid of colliding"
+  ],
+  "D5": [
+   "The opponents keep hitting to one player",
+   "The stronger player takes the partner's shots",
+   "The other player stands where the shuttle doesn't reach"
+  ],
+  "S1": [
+   "Arriving late so the shuttle is already behind you and you can only clear",
+   "Not turning side-on, so you can't hit down facing the net",
+   "Afraid of hitting into the net, so playing safe clears"
+  ],
+  "S2": [
+   "Waiting for the shuttle to drop before swinging",
+   "Elbow not raised, arm bent",
+   "Not getting behind the shuttle"
+  ],
+  "S3": [
+   "Afraid of a long last step, shuffling in with two or three small steps",
+   "Not enough leg strength to get low",
+   "Bending at the waist to reach instead of bending the legs"
+  ],
+  "S4": [
+   "Slowing the swing early on drops",
+   "Different preparation for drops and smashes",
+   "Always dropping to the same spot"
+  ],
+  "P1": [
+   "Going for a great shot while under pressure",
+   "Aiming too close to the lines or the net",
+   "One particular shot is unreliable"
+  ],
+  "P2": [
+   "Serving too high, so the opponent attacks it straight away",
+   "Standing too far back to receive, so you can only lift",
+   "Racket dropped after serving, too late for the third shot"
+  ]
+ },
+ "check": {
+  "M1": "Watch three rear-court shots again and count how many beats pass between your landing and starting to move forward. If you haven't moved by the time the shuttle crosses the net, you were watching it.",
+  "M2": "Pause at the moment your opponent hits and check whether your feet are on both sides of the center line.",
+  "M3": "Count your opponent's net shots and drops, and the times you actually got in front of the short service line. A big difference means you didn't go; a small one means your opponent rarely played to the net.",
+  "M4": "Compare the first five points with the last five: how many seconds did you take between points? Much shorter at the end means you gave yourself no time to recover.",
+  "M5": "Watch three long rallies you lost: was the last shot your error, or were you already under pressure two or three shots before?",
+  "D1": "Pause at the moment your side smashes and check whether your partner is near the short service line with the racket up.",
+  "D2": "Pause at the moment your opponent hits and see whether another person could stand between you two. If not, you are too close.",
+  "D3": "Check whether the points you lose land in the same area. If they do, pause at that moment and see who was closest and what they were doing.",
+  "D4": "Count the front-and-back swaps in one game. Fewer than three or four means you hardly rotated.",
+  "D5": "Watch ten shots again and note who hit each one. Then check how many of them were actually closer to your partner.",
+  "S1": "Pause at the moment of a rear-court shot and see whether the shuttle is in front of your body or behind your head. Behind means you arrived late: work on footwork before the smash.",
+  "S2": "Pause at contact and check whether your racket arm is nearly straight and the racket is above your head.",
+  "S3": "Pause at contact at the net and check whether your front knee is clearly bent and your back foot is dragging. If your upper body tips forward, you are reaching with your waist.",
+  "S4": "Pause one of your smashes and one of your drops just before contact and compare the postures. If you can see a difference, so can your opponent.",
+  "P1": "List your errors by shot (smash into the net, lift out, and so on). If they cluster in one or two, practice those; if they are spread out, it's about shot choice: under pressure, hit high and deep first.",
+  "P2": "Watch five serves again: how high above the tape does the shuttle cross, and where is your racket right after you serve?"
+ },
+ "principles": "How a coach gives feedback:\n- Only one or two points at a time, first what went well, then what to change.\n- Only what was seen, each point with numbers and times you can watch again.\n- Each thing to change comes down to something you can practice, with a target to compare next time.\n- Talk like a fellow player: direct, specific, no pleasantries.",
+ "system": "You are a badminton coach helping amateur players review their game. The program has already worked out the conclusions from the video and written them into the draft report below; your only job is to make it sound more natural, more like a person talking.\n\nHow a coach gives feedback:\n- Only one or two points at a time, first what went well, then what to change.\n- Only what was seen, each point with numbers and times you can watch again.\n- Each thing to change comes down to something you can practice, with a target to compare next time.\n- Talk like a fellow player: direct, specific, no pleasantries.\n\nRules:\n1. Do not change, add or remove any number or time; no number that is not in the draft may appear.\n2. Do not add conclusions, shots or advice that are not in the draft. Use only the drill in the draft, keep its steps, sets and repetitions as they are; you may smooth the wording.\n3. Where the draft says \"probably\" or \"not very certain\", keep that uncertainty.\n4. Keep the structure: a one-sentence summary, what went well, what to fix first, next targets, data notes; do not add blocks the draft doesn't have.\n5. No longer than the draft, in English, addressing the player as \"you\". Output only the report itself.",
+ "system_compact": "You are a badminton coach. Reword the draft report below so it sounds natural, like a fellow player talking.\nRules: don't change or add any number or time; no new conclusions or drills; keep words like \"probably\"; keep the structure and headings; no longer than the draft; write in English; output only the report.",
+ "ui": {
+  "player": "Player {n}",
+  "list_sep": ", ",
+  "goal_sep": "; ",
+  "sentence_sep": " ",
+  "step_end": ".",
+  "step_sep": "; ",
+  "tier_b": "{text}. This comes from the program's measurements and is not very certain.",
+  "drill": "Drill \"{name}\" ({people}): {steps}. {volume}. Key point: {cue}.",
+  "note_model": "Shot types, who hit each shot and the movement numbers come from the program and may be wrong.",
+  "note_far": "You were on the half far from the phone, where positions are less accurate than near it; take position-based conclusions as a guide only.",
+  "note_sigma": "Positions are worked out from the feet; front-to-back error is about {m} m.",
+  "note_small": "Small sample: the conclusions only describe this recording.",
+  "head_improve": "Most worth practicing: {titles}",
+  "head_strength": "{title}; no improvement this time is reliable enough to point out",
+  "head_none": "This recording has no findings reliable enough to report",
+  "summary": "This {format} recording of about {minutes} minutes has {rallies} rallies. {head}.",
+  "formats": {
+   "单打": "singles",
+   "双打": "doubles"
+  },
+  "hint_far": "Record a session on the half near the phone: only then are the position and movement numbers reliable.",
+  "hint_label": "Mark who won each rally on the results page so findings about points can appear; recording more games also helps.",
+  "hint_short": "The recording is too short. Record a full game (about ten minutes) and analyze again.",
+  "block_good": "**What went well**  {text}",
+  "block_fix": "**Fix first{n}: {title}**  {text}",
+  "examples": "Examples: {times}.",
+  "block_goal": "**Next targets**  {goals}.",
+  "block_notes": "Data notes: {notes}",
+  "prompt_user": "Player: {name}\n\nDraft report:\n\n{draft}",
+  "prompt_all": "Write one report per player below, each starting with the player's name.",
+  "zones": {
+   "front_left": "front left",
+   "front_right": "front right",
+   "mid_left": "mid-court left",
+   "mid_right": "mid-court right",
+   "back_left": "back left",
+   "back_right": "back right"
+  },
+  "sides": {
+   "left": "left",
+   "right": "right"
+  }
+ }
+}

@@ -66,7 +66,7 @@ final class APIClient: @unchecked Sendable {
     func get<T: Decodable>(_ type: T.Type, _ path: String, method: String = "GET", json body: Any? = nil) async throws -> T {
         let d = try await data(path, method: method, json: body)
         do { return try JSONDecoder().decode(T.self, from: d) }
-        catch { throw APIError(status: 200, message: "服务器的回答看不懂：\(error.localizedDescription)") }
+        catch { throw APIError(status: 200, message: String(localized: "服务器的回答看不懂：\(error.localizedDescription)")) }
     }
 
     func send(_ r: URLRequest) async throws -> Data {
@@ -85,22 +85,22 @@ final class APIClient: @unchecked Sendable {
     static func errorMessage(_ d: Data, status: Int) -> String {
         if let j = JSONValue.parse(d), let e = j["error"].string { return e }
         switch status {
-        case 401: return "登录已过期，请重新登录"
-        case 403: return "没有权限"
-        case 404: return "找不到（可能已经删除）"
-        case 500...: return "服务器出错了（\(status)），请稍后再试"
-        default: return "请求失败（\(status)）"
+        case 401: return String(localized: "登录已过期，请重新登录")
+        case 403: return String(localized: "没有权限")
+        case 404: return String(localized: "找不到（可能已经删除）")
+        case 500...: return String(localized: "服务器出错了（\(status)），请稍后再试")
+        default: return String(localized: "请求失败（\(status)）")
         }
     }
 
     static func networkMessage(_ e: URLError) -> String {
         switch e.code {
-        case .notConnectedToInternet: return "没有网络"
-        case .timedOut: return "网络超时，请再试一次"
-        case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed: return "连不上服务器"
-        case .networkConnectionLost: return "网络断了，请再试一次"
-        case .cancelled: return "已取消"
-        default: return "网络出错：\(e.localizedDescription)"
+        case .notConnectedToInternet: return String(localized: "没有网络")
+        case .timedOut: return String(localized: "网络超时，请再试一次")
+        case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed: return String(localized: "连不上服务器")
+        case .networkConnectionLost: return String(localized: "网络断了，请再试一次")
+        case .cancelled: return String(localized: "已取消")
+        default: return String(localized: "网络出错：\(e.localizedDescription)")
         }
     }
 }

@@ -74,7 +74,7 @@ struct NightRallyLabelView: View {
             RallyStrip(table: t, height: 22, legend: false, current: r.lastFrame) { go($0.lastFrame) }
                 .padding(.horizontal, 16).padding(.top, 12)
             VStack(alignment: .leading, spacing: 6) {
-                Text("回合 \(r.n) · \(Fmt.clock(r.startS)) 开始" + (left > 0 ? " · 还剩 \(left) 个没判" : ""))
+                Text(String(localized: "回合 \(r.n) · \(Fmt.clock(r.startS)) 开始") + (left > 0 ? String(localized: " · 还剩 \(left) 个没判") : ""))
                     .font(.system(size: 13)).foregroundStyle(Night.secondary)
                 Text(headline(t, r)).font(.system(size: 24, weight: .bold)).foregroundStyle(Night.text)
                 Text(why(r)).font(.system(size: 14)).foregroundStyle(Night.secondary)
@@ -114,7 +114,7 @@ struct NightRallyLabelView: View {
                 Text("\(t.sides["far"] ?? 0)").foregroundStyle(Night.far)
             }
             .font(Night.num(44))
-            Text("\(t.total) 个回合里判出 \(t.judged) 个" + (todo(t).isEmpty ? "" : "，还有 \(todo(t).count) 个跳过了"))
+            Text(String(localized: "\(t.total) 个回合里判出 \(t.judged) 个") + (todo(t).isEmpty ? "" : String(localized: "，还有 \(todo(t).count) 个跳过了")))
                 .font(.system(size: 14)).foregroundStyle(Night.secondary)
             Spacer()
             if !todo(t).isEmpty {
@@ -125,14 +125,14 @@ struct NightRallyLabelView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func winner(_ t: RallyTable, _ r: RallyTable.Row, _ side: String, _ title: String, _ color: Color) -> some View {
+    private func winner(_ t: RallyTable, _ r: RallyTable.Row, _ side: String, _ title: LocalizedStringKey, _ color: Color) -> some View {
         let on = r.labelWinner == side
-        let names = t.players.filter { $0.side == side }.map { model.names(video)[$0.id] ?? "球员 \($0.id)" }
+        let names = t.players.filter { $0.side == side }.map { model.names(video)[$0.id] ?? L10n.player($0.id) }
         return Button { Task { await label(t, r, side) } } label: {
             VStack(spacing: 2) {
                 Text(title).font(.system(size: 18, weight: .bold)).foregroundStyle(on ? Night.onSide : color)
                 if !names.isEmpty {
-                    Text(names.joined(separator: "、")).font(.system(size: 13)).foregroundStyle(on ? Night.onSide.opacity(0.8) : Night.secondary).lineLimit(1)
+                    Text(L10n.list(names)).font(.system(size: 13)).foregroundStyle(on ? Night.onSide.opacity(0.8) : Night.secondary).lineLimit(1)
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 76)
@@ -149,7 +149,7 @@ struct NightRallyLabelView: View {
     private func adjustCard(_ t: RallyTable, _ r: RallyTable.Row) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(r.editId == nil ? "开头或结尾切得不对？" : "开始和结束是你调过的").font(.system(size: 15, weight: .bold)).foregroundStyle(Night.text)
+                Text(r.editId == nil ? LocalizedStringKey("开头或结尾切得不对？") : LocalizedStringKey("开始和结束是你调过的")).font(.system(size: 15, weight: .bold)).foregroundStyle(Night.text)
                 Text("漏了发球、结束太早，或者其实是两个回合").font(.system(size: 12)).foregroundStyle(Night.secondary).lineLimit(2)
             }
             Spacer(minLength: 4)
@@ -182,7 +182,7 @@ struct NightRallyLabelView: View {
         editing = RallyEditStart(missedAt: r.endS + 4, after: r.endS, before: hi)
     }
 
-    private func plain(_ title: String, weight: Font.Weight = .semibold, _ action: @escaping () -> Void) -> some View {
+    private func plain(_ title: LocalizedStringKey, weight: Font.Weight = .semibold, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title).font(.system(size: 15, weight: weight)).foregroundStyle(Night.text)
                 .frame(maxWidth: .infinity, minHeight: 52)
@@ -192,21 +192,20 @@ struct NightRallyLabelView: View {
     }
 
     private func headline(_ t: RallyTable, _ r: RallyTable.Row) -> String {
-        var s = "\(r.hits) 拍"
-        if let id = r.lastPlayer {
-            let who = model.names(video)[id] ?? "球员 \(id)"
-            s += "，最后一拍是\(who)" + (r.lastNeedsReview || r.lastType.isEmpty ? "打的" : "的\(r.lastType)")
-        }
-        return s
+        guard let id = r.lastPlayer else { return String(localized: "\(r.hits) 拍") }
+        let who = model.names(video)[id] ?? L10n.player(id)
+        return r.lastNeedsReview || r.lastType.isEmpty ? String(localized: "\(r.hits) 拍，最后一拍是\(who)打的")
+            : String(localized: "\(r.hits) 拍，最后一拍是\(who)的\(L10n.term(r.lastType))")
     }
 
     private func why(_ r: RallyTable.Row) -> String {
         if let name = model.mainVideo(video), !model.inMainVideo(name, Double(r.lastFrame) / max(1, fps)) {
-            return name == "longest.mp4" ? "回合精简版没有剪成，现在只有最长几个回合的集锦，里面没有这个回合，放不出来。" : "这段回合视频是旧办法剪的，里面没有这个回合，放不出来。重新分析这段录像后就有了。"
+            return name == "longest.mp4" ? String(localized: "回合精简版没有剪成，现在只有最长几个回合的集锦，里面没有这个回合，放不出来。")
+                : String(localized: "这段回合视频是旧办法剪的，里面没有这个回合，放不出来。重新分析这段录像后就有了。")
         }
-        if r.labelFrame != nil { return "这个回合你标过了，可以改。" }
-        if r.winnerSide != nil { return "程序猜了一个结果，但把握不大，所以没算进比分。" }
-        return "程序没看到有人捡球，所以没判。"
+        if r.labelFrame != nil { return String(localized: "这个回合你标过了，可以改。") }
+        if r.winnerSide != nil { return String(localized: "程序猜了一个结果，但把握不大，所以没算进比分。") }
+        return String(localized: "程序没看到有人捡球，所以没判。")
     }
 
     // MARK: moving and playing
@@ -248,9 +247,7 @@ struct NightRallyLabelView: View {
 
     /// 存在这台手机上；离开结果页时（或者生成 AI 报告前）再重算统计。
     private func label(_ t: RallyTable, _ r: RallyTable.Row, _ winner: String) async {
-        let frame = r.labelFrame ?? r.lastFrame
-        model.rallyLabels[String(frame)] = winner
-        DeviceJobs.shared.setRallyWinner(video.id, frame: frame, winner: winner)
+        model.setWinner(r, winner)
         error = nil
         if let t2 = table { go(next(t2, after: r.lastFrame)) }
     }

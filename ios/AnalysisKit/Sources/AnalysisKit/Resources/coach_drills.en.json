@@ -1,0 +1,1269 @@
+{
+ "schema": "badminton.coach_drills/1",
+ "note": "English wording of coach_drills.json (the app's English localization): the same ids, findings, formats and numbers. The \"primary\" table and the format keys stay as in the Chinese file.",
+ "sources": {
+  "bwf_l1": "BWF Coach Education Coaches' Manual Level 1（第二版，2017）：只参考训练思路",
+  "uga": "UGA 羽毛球公开教材（CC BY 4.0）",
+  "lam2020": "Lam、Wong、Lee 2020，Biomechanics of lower limb in badminton lunge，PeerJ",
+  "laffaye2015": "Laffaye、Phomsoupha、Dor 2015，JSSM 14:584",
+  "common": "业余球友常用的练法"
+ },
+ "primary": {
+  "M1": {
+   "单打": "F01",
+   "双打": "F07"
+  },
+  "M2": {
+   "单打": "F05"
+  },
+  "M3": {
+   "单打": "N03",
+   "双打": "N04"
+  },
+  "M4": {
+   "单打": "C01",
+   "双打": "C01"
+  },
+  "M5": {
+   "单打": "C03",
+   "双打": "C03"
+  },
+  "D1": {
+   "双打": "R02"
+  },
+  "D2": {
+   "双打": "R01"
+  },
+  "D3": {
+   "双打": "R04"
+  },
+  "D4": {
+   "双打": "R03"
+  },
+  "D5": {
+   "双打": "R05"
+  },
+  "S1": {
+   "单打": "O01",
+   "双打": "O01"
+  },
+  "S2": {
+   "单打": "O03",
+   "双打": "O03"
+  },
+  "S3": {
+   "单打": "N01",
+   "双打": "N01"
+  },
+  "S4": {
+   "单打": "O04",
+   "双打": "O04"
+  },
+  "P1": {
+   "单打": "D04",
+   "双打": "D04"
+  },
+  "P2": {
+   "单打": "S05",
+   "双打": "S03"
+  }
+ },
+ "drills": [
+  {
+   "id": "F01",
+   "name": "Two rear-court corners, back to the middle",
+   "category": "Starting and recovering",
+   "findings": [
+    "M1"
+   ],
+   "formats": [
+    "单打",
+    "双打"
+   ],
+   "people": "2 people",
+   "equipment": "shuttles, a strip of tape on the center line",
+   "steps": [
+    "your partner alternately serves high to your forehand and your round-the-head rear corner",
+    "after each shot you must step on the center tape before setting off for the next one",
+    "any return is fine, clear or drop"
+   ],
+   "volume": "4 sets of 10 shuttles, 1 minute rest between sets",
+   "cues": [
+    "step forward with the landing step after the shot",
+    "have the racket up by the time you step on the tape"
+   ],
+   "standard": "at least 8 of 10 shuttles with a step on the tape",
+   "source": [
+    "bwf_l1",
+    "uga"
+   ]
+  },
+  {
+   "id": "F02",
+   "name": "Split step, then one step off",
+   "category": "Starting and recovering",
+   "findings": [
+    "M1",
+    "M2"
+   ],
+   "formats": [
+    "单打",
+    "双打"
+   ],
+   "people": "2 people",
+   "equipment": "no shuttle",
+   "steps": [
+    "you stand ready in mid-court; your partner on the other side points in a random direction (front, back, left or right)",
+    "as soon as your partner's hand moves, do a split step, then step that way and swing",
+    "go straight back and wait for the next one"
+   ],
+   "volume": "3 sets of 20",
+   "cues": [
+    "land the split step with feet a little wider than the shoulders and knees slightly bent",
+    "push off only once you see the direction; don't guess"
+   ],
+   "standard": "not once in 20 starting from standing straight",
+   "source": [
+    "bwf_l1"
+   ]
+  },
+  {
+   "id": "F03",
+   "name": "Six-point footwork with a pause",
+   "category": "Starting and recovering",
+   "findings": [
+    "M1",
+    "M2"
+   ],
+   "formats": [
+    "单打"
+   ],
+   "people": "1 person",
+   "equipment": "no shuttle, a marker on each of the six points",
+   "steps": [
+    "start from the center and go once to each point: the two front, the two mid and the two back",
+    "do a full swing at each point, then return to the center and pause 1 second before the next",
+    "after a round, go in the reverse order"
+   ],
+   "volume": "6 rounds of the 6 points, 30 seconds rest between rounds",
+   "cues": [
+    "come back to the same center spot every time",
+    "hold the ready position during the 1-second pause"
+   ],
+   "standard": "back on the center marker every time in all 6 rounds",
+   "source": [
+    "bwf_l1",
+    "common"
+   ]
+  },
+  {
+   "id": "F04",
+   "name": "Half-court rallies, recovering after each shot",
+   "category": "Starting and recovering",
+   "findings": [
+    "M1"
+   ],
+   "formats": [
+    "单打",
+    "双打"
+   ],
+   "people": "2 people",
+   "equipment": "half court, a marker in mid-court",
+   "steps": [
+    "play half-court rallies with clears and drops only",
+    "after each shot, one foot must come back near the mid-court marker",
+    "whoever fails to get back loses the point"
+   ],
+   "volume": "2 games to 11 points",
+   "cues": [
+    "start recovering as soon as the shuttle leaves the racket",
+    "face the net while recovering; don't turn and run"
+   ],
+   "standard": "no more than 3 missed recoveries in a game",
+   "source": [
+    "uga",
+    "common"
+   ]
+  },
+  {
+   "id": "F05",
+   "name": "Side-to-side chassé steps",
+   "category": "Starting and recovering",
+   "findings": [
+    "M2"
+   ],
+   "formats": [
+    "单打"
+   ],
+   "people": "2 people",
+   "equipment": "shuttles",
+   "steps": [
+    "your partner alternately throws or drives to your mid-court left and right",
+    "chassé across to hit, then come back to the center line",
+    "rest after every 10 shuttles"
+   ],
+   "volume": "4 sets of 10 shuttles",
+   "cues": [
+    "come back to the center line from both sides, not just to your usual side",
+    "make the last step with the foot on your racket side"
+   ],
+   "standard": "back on the center line at least 8 times in 10",
+   "source": [
+    "bwf_l1"
+   ]
+  },
+  {
+   "id": "F06",
+   "name": "Shadow footwork: the diagonals",
+   "category": "Starting and recovering",
+   "findings": [
+    "M1",
+    "M2"
+   ],
+   "formats": [
+    "单打"
+   ],
+   "people": "1 person",
+   "equipment": "no shuttle",
+   "steps": [
+    "from the center, go to the forehand front and play a net shot, then back to the center",
+    "then move back to the backhand rear corner and play a clear, then back to the center",
+    "then do the other diagonal"
+   ],
+   "volume": "3 sets of 8 round trips on each diagonal",
+   "cues": [
+    "move back side-on with chassé or crossover steps, not backwards facing the net",
+    "do a small split step every time you pass the center"
+   ],
+   "standard": "an even rhythm through all 3 sets",
+   "source": [
+    "bwf_l1",
+    "common"
+   ]
+  },
+  {
+   "id": "F07",
+   "name": "Follow a rear-court shot into mid-court",
+   "category": "Starting and recovering",
+   "findings": [
+    "M1"
+   ],
+   "formats": [
+    "双打"
+   ],
+   "people": "2 people",
+   "equipment": "shuttles",
+   "steps": [
+    "your partner serves high to your back court",
+    "after your smash or drop, immediately take two steps forward to mid-court",
+    "your partner throws the second shuttle to mid-court and you drive or push it"
+   ],
+   "volume": "4 rounds of 8 pairs (2 shots each)",
+   "cues": [
+    "let your weight carry forward after hitting down",
+    "take the second shot in front of your body"
+   ],
+   "standard": "at least 6 of 8 second shots taken in mid-court",
+   "source": [
+    "bwf_l1",
+    "uga"
+   ]
+  },
+  {
+   "id": "N01",
+   "name": "Chassé to the net and net shot",
+   "category": "Moving to the net and lunging",
+   "findings": [
+    "M3",
+    "S3"
+   ],
+   "formats": [
+    "单打",
+    "双打"
+   ],
+   "people": "2 people",
+   "equipment": "shuttles",
+   "steps": [
+    "you stand in mid-court; your partner on the other side throws the shuttle to your net area",
+    "chassé to the net, lunge on the last step to play a net shot, then go back to mid-court",
+    "alternate forehand and backhand"
+   ],
+   "volume": "3 sets of 10 shuttles on each side",
+   "cues": [
+    "land the last step heel first, toes pointing at the shuttle",
+    "bend the front knee without letting it pass the toes"
+   ],
+   "standard": "at least 7 of 10 shuttles met near the height of the net tape",
+   "source": [
+    "bwf_l1",
+    "lam2020"
+   ]
+  },
+  {
+   "id": "N02",
+   "name": "Holding the lunge",
+   "category": "Moving to the net and lunging",
+   "findings": [
+    "S3"
+   ],
+   "formats": [
+    "单打",
+    "双打"
+   ],
+   "people": "1 person",
+   "equipment": "no shuttle; two lines on the floor about one and a half of your strides apart",
+   "steps": [
+    "from the back line, take one big step forward with your racket-side foot onto the front line",
+    "hold for 2 seconds: front leg bent, back leg straight and dragging, upper body upright, racket reaching out",
+    "push off the front foot to come back"
+   ],
+   "volume": "3 sets of 10 on each side; cut to 2 sets if your knee is uncomfortable",
+   "cues": [
+    "front thigh nearly parallel to the floor",
+    "no wobbling while you hold it"
+   ],
+   "standard": "reaching the front line and holding steady for 2 seconds every time",
+   "source": [
+    "lam2020",
+    "bwf_l1"
+   ]
+  },
+  {
+   "id": "N03",
+   "name": "Alternating the two net corners",
+   "category": "Moving to the net and lunging",
+   "findings": [
+    "M3",
+    "S3"
+   ],
+   "formats": [
+    "单打",
+    "双打"
+   ],
+   "people": "2 people",
+   "equipment": "multiple shuttles",
+   "steps": [
+    "your partner alternately throws to your forehand and backhand net corners",
+    "start from mid-court each time, lunge to hit (net shot or lift), then go back to mid-court",
+    "your partner sets the pace, slow at first, then faster"
+   ],
+   "volume": "4 sets of 12 shuttles, 1 minute rest between sets",
+   "cues": [
+    "rather too long a step than too short: one big step beats two small ones",
+    "push back with the front foot to recover"
+   ],
+   "standard": "at least 9 of 12 reached with a single lunge",
+   "source": [
+    "bwf_l1",
+    "lam2020"
+   ]
+  },
+  {
+   "id": "N04",
+   "name": "Following the serve in to cover the net",
+   "category": "Moving to the net and lunging",
+   "findings": [
+    "M3"
+   ],
+   "formats": [
+    "双打"
+   ],
+   "people": "2 people",
+   "equipment": "shuttles",
+   "steps": [
+    "you play a short serve",
+    "right after serving, lift the racket and follow in half a step, watching the return",
+    "your partner returns with a net shot or a push and you intercept it at the net"
+   ],
+   "volume": "3 sets of 10 serves",
+   "cues": [
+    "don't drop the racket after serving; hold it at tape height",
+    "leave what you can't reach to your partner behind; don't turn round"
+   ],
+   "standard": "at least 5 of 10 net returns intercepted",
+   "source": [
+    "bwf_l1",
+    "uga"
+   ]
+  },
+  {
+   "id": "N05",
+   "name": "Taking the net from mid-court",
+   "category": "Moving to the net and lunging",
+   "findings": [
+    "M3"
+   ],
+   "formats": [
+    "单打",
+    "双打"
+   ],
+   "people": "2 people",
+   "equipment": "multiple shuttles",
+   "steps": [
+    "you stand in mid-court; your partner throws shuttles just above the net to the net area",
+    "step in and push or kill the shuttle at its highest point",
+    "go back to mid-court after each shot"
+   ],
+   "volume": "3 sets of 10 shuttles",
+   "cues": [
+    "get the racket up before stepping in",
+    "keep the stroke short, no big swing, so you don't touch the net"
+   ],
+   "standard": "at least 7 of 10 met above the tape",
+   "source": [
+    "bwf_l1"
+   ]
+  },
+  {
+   "id": "O01",
+   "name": "Half-court game: only downward shots",
+   "category": "Overhead shots from the back",
+   "findings": [
+    "S1"
+   ],
+   "formats": [
+    "单打",
+    "双打"
+   ],
+   "people": "2 people",
+   "equipment": "half court",
+   "steps": [
+    "your partner only lifts to your back court",
+    "every rear-court shot of yours must be a smash or a drop, no clears",
+    "your partner keeps lifting until someone makes an error"
+   ],
+   "volume": "10 rallies of at most 8 shots each, then swap",
+   "cues": [
+    "get behind the shuttle first, then hit",
+    "if you can't smash it, drop it; don't clear"
+   ],
+   "standard": "no more than 2 clears in 10 rallies",
+   "source": [
+    "bwf_l1",
+    "common"
+   ]
+  },
+  {
+   "id": "O02",
+   "name": "Clear, drop, smash",
+   "category": "Overhead shots from the back",
+   "findings": [
+    "S1",
+    "S4"
+   ],
+   "formats": [
+    "单打",
+    "双打"
+   ],
+   "people": "2 people",
+   "equipment": "shuttles",
+   "steps": [
+    "your partner keeps lifting to the same rear corner",
+    "you cycle through clear, drop and smash in that order",
+    "make the preparation for all three look as alike as you can"
+   ],
+   "volume": "5 sets of 9 shots (3 cycles)",
+   "cues": [
+    "hit all three from the same contact point",
+    "the only difference is the final push and the racket face"
+   ],
+   "standard": "your partner can't tell which shot comes next",
+   "source": [
+    "bwf_l1"
+   ]
+  },
+  {
+   "id": "O03",
+   "name": "Clears from one spot at the highest contact point",
+   "category": "Overhead shots from the back",
+   "findings": [
+    "S2"
+   ],
+   "formats": [
+    "单打",
+    "双打"
+   ],
+   "people": "2 people",
+   "equipment": "shuttles",
+   "steps": [
+    "your partner serves high to your back court",
+    "turn side-on, raise the elbow and hit at the highest point with the arm nearly straight, back to a clear",
+    "after each shot, say \"high\" or \"low\" yourself"
+   ],
+   "volume": "4 sets of 10 shuttles",
+   "cues": [
+    "the shuttle is above and in front of your racket shoulder",
+    "push off and go up to meet it before it drops"
+   ],
+   "standard": "at least 7 of 10 judged \"high\" by yourself",
+   "source": [
+    "bwf_l1"
+   ]
+  },
+  {
+   "id": "O04",
+   "name": "Same preparation for smash and drop",
+   "category": "Overhead shots from the back",
+   "findings": [
+    "S4"
+   ],
+   "formats": [
+    "单打",
+    "双打"
+   ],
+   "people": "2 people",
+   "equipment": "shuttles",
+   "steps": [
+    "your partner lifts to your back court",
+    "every time, turn and prepare as for a smash, and decide smash or drop only at the last moment",
+    "your partner calls out the shot they expect before you hit"
+   ],
+   "volume": "3 sets of 10 shuttles (half smashes, half drops, in your own order)",
+   "cues": [
+    "keep the swing speed up to contact on drops",
+    "make the drop with the racket face and holding back at the end, not by slowing the arm"
+   ],
+   "standard": "your partner guesses right no more than 6 times in 10",
+   "source": [
+    "bwf_l1"
+   ]
+  },
+  {
+   "id": "O05",
+   "name": "Overhead swings against a wall",
+   "category": "Overhead shots from the back",
+   "findings": [
+    "S2"
+   ],
+   "formats": [
+    "单打",
+    "双打"
+   ],
+   "people": "1 person",
+   "equipment": "a wall with a strip of tape about 2.5 m high",
+   "steps": [
+    "stand 2 to 3 m from the wall and toss the shuttle up",
+    "at the highest point, hit it flat at the wall above the tape",
+    "catch the rebound and start again"
+   ],
+   "volume": "3 sets of 20",
+   "cues": [
+    "raise the elbow first, then swing the forearm",
+    "arm nearly straight at contact"
+   ],
+   "standard": "at least 15 of 20 above the tape",
+   "source": [
+    "common"
+   ]
+  },
+  {
+   "id": "O06",
+   "name": "Rear-court smash, then to the net",
+   "category": "Overhead shots from the back",
+   "findings": [
+    "S1"
+   ],
+   "formats": [
+    "单打"
+   ],
+   "people": "2 people",
+   "equipment": "shuttles",
+   "steps": [
+    "your partner serves high and you smash straight from the back",
+    "your partner blocks the smash to the net",
+    "you move in to play a net shot or push, which ends the point"
+   ],
+   "volume": "4 sets of 8",
+   "cues": [
+    "move forward straight after the smash without watching where it went",
+    "aim the smash one racket face inside the sideline; don't go for full power"
+   ],
+   "standard": "at least 5 of 8 times in time for the net shot",
+   "source": [
+    "bwf_l1"
+   ]
+  },
+  {
+   "id": "O07",
+   "name": "Cross-court drop from round the head",
+   "category": "Overhead shots from the back",
+   "findings": [
+    "S1",
+    "S2"
+   ],
+   "formats": [
+    "单打",
+    "双打"
+   ],
+   "people": "2 people",
+   "equipment": "shuttles",
+   "steps": [
+    "your partner serves to your round-the-head rear corner (the corner on your backhand side)",
+    "you drop cross-court to the net from round the head",
+    "go back to mid-court after each shot"
+   ],
+   "volume": "4 sets of 8 shuttles",
+   "cues": [
+    "get your feet back into position before leaning back",
+    "contact just above and slightly left of your head (right-handed)"
+   ],
+   "standard": "at least 5 of 8 landing inside the opponent's short service line",
+   "source": [
+    "bwf_l1"
+   ]
+  },
+  {
+   "id": "S01",
+   "name": "Backhand low serve: the height over the net",
+   "category": "Serve and return",
+   "findings": [
+    "P2"
+   ],
+   "formats": [
+    "双打"
+   ],
+   "people": "1 person",
+   "equipment": "20 shuttles, a string about 15 cm above the net tape",
+   "steps": [
+    "stand behind the short service line and play a backhand low serve",
+    "the shuttle must pass between the tape and the string",
+    "land it near the opponent's short service line"
+   ],
+   "volume": "3 sets of 20",
+   "cues": [
+    "push the racket out with a small movement; don't flick the wrist",
+    "pause 1 second before each serve"
+   ],
+   "standard": "at least 14 of 20 under the string and in",
+   "source": [
+    "bwf_l1",
+    "common"
+   ]
+  },
+  {
+   "id": "S02",
+   "name": "Return of serve to three targets",
+   "category": "Serve and return",
+   "findings": [
+    "P2"
+   ],
+   "formats": [
+    "双打"
+   ],
+   "people": "2 people",
+   "equipment": "shuttles",
+   "steps": [
+    "your partner plays low serves",
+    "step in to return and push in turn to three targets: straight to the back, down the middle (between the two), cross-court to the net",
+    "move on to the next target after each"
+   ],
+   "volume": "3 rounds of 6 shuttles to each target",
+   "cues": [
+    "stand as far forward as you can with the racket at tape height",
+    "meet the shuttle at its highest point after it crosses the net"
+   ],
+   "standard": "at least 4 of 6 on target for each target",
+   "source": [
+    "bwf_l1"
+   ]
+  },
+  {
+   "id": "S03",
+   "name": "The third shot after serving",
+   "category": "Serve and return",
+   "findings": [
+    "P2"
+   ],
+   "formats": [
+    "双打"
+   ],
+   "people": "2 people",
+   "equipment": "shuttles",
+   "steps": [
+    "you serve and your partner returns any way (push, net shot or lift)",
+    "you or your partner plays the third shot, aiming to put it somewhere awkward without an error",
+    "stop the point after the third shot and serve again"
+   ],
+   "volume": "2 sets of 15 serves, then swap",
+   "cues": [
+    "the first thing after serving is to get the racket up",
+    "on the third shot, get it over and placed first; don't try to win it outright"
+   ],
+   "standard": "no more than 3 errors on the third shot in 15",
+   "source": [
+    "bwf_l1",
+    "uga"
+   ]
+  },
+  {
+   "id": "S04",
+   "name": "Two serve targets",
+   "category": "Serve and return",
+   "findings": [
+    "P2"
+   ],
+   "formats": [
+    "单打",
+    "双打"
+   ],
+   "people": "1 person",
+   "equipment": "20 shuttles, a target (a towel or a tube) in the front inside corner and the back outside corner of the opponent's service court",
+   "steps": [
+    "before each serve, decide: low serve to the front inside corner or high serve (flick) to the back outside corner",
+    "use the same preparation for both",
+    "count the serves landing within one step of the target"
+   ],
+   "volume": "2 sets of 20 (half low serves, half to the back)",
+   "cues": [
+    "serves to the back must be high and deep enough to pass over the opponent's head",
+    "same stance and grip for both"
+   ],
+   "standard": "at least 12 of 20 within one step of the target",
+   "source": [
+    "bwf_l1"
+   ]
+  },
+  {
+   "id": "S05",
+   "name": "Scoring game for the first three shots",
+   "category": "Serve and return",
+   "findings": [
+    "P2"
+   ],
+   "formats": [
+    "单打",
+    "双打"
+   ],
+   "people": "2 to 4 people",
+   "equipment": "full or half court",
+   "steps": [
+    "start the game with a normal serve",
+    "an error within the first three shots (serve, return, third shot) loses 2 points; after that a point is 1",
+    "take turns serving"
+   ],
+   "volume": "2 games to 15 points",
+   "cues": [
+    "in the first three shots, only play shots you are sure of",
+    "decide where to put the return before the serve"
+   ],
+   "standard": "no more than 2 of your own errors in the first three shots per game",
+   "source": [
+    "bwf_l1",
+    "common"
+   ]
+  },
+  {
+   "id": "D01",
+   "name": "Drives against a wall",
+   "category": "Defence and drives",
+   "findings": [
+    "P1"
+   ],
+   "formats": [
+    "单打",
+    "双打"
+   ],
+   "people": "1 person",
+   "equipment": "a wall",
+   "steps": [
+    "stand about 2 m from the wall and drive the shuttle flat at it",
+    "keep driving the rebound in front of your body, switching forehand and backhand as it comes",
+    "start again when it drops"
+   ],
+   "volume": "5 sets of 30 seconds non-stop, 30 seconds rest between sets",
+   "cues": [
+    "keep the racket up in front of your chest",
+    "use the forearm and fingers, small movements"
+   ],
+   "standard": "20 drives in a row without dropping it",
+   "source": [
+    "common"
+   ]
+  },
+  {
+   "id": "D02",
+   "name": "Blocking smashes to the net",
+   "category": "Defence and drives",
+   "findings": [
+    "P1"
+   ],
+   "formats": [
+    "单打",
+    "双打"
+   ],
+   "people": "2 people",
+   "equipment": "shuttles",
+   "steps": [
+    "from the back, your partner smashes at about 70% power at both sides of your body",
+    "you block it softly back to their net area",
+    "your partner moves in, lifts it to themselves and smashes again"
+   ],
+   "volume": "4 sets of 10, then swap",
+   "cues": [
+    "stay low with the racket in front of you at waist height",
+    "tilt the racket face up a little and use the smash's pace"
+   ],
+   "standard": "at least 7 of 10 blocked over and landing in the front court",
+   "source": [
+    "bwf_l1"
+   ]
+  },
+  {
+   "id": "D03",
+   "name": "Fast drives and blocks in pairs",
+   "category": "Defence and drives",
+   "findings": [
+    "P1",
+    "D2"
+   ],
+   "formats": [
+    "双打"
+   ],
+   "people": "2 people",
+   "equipment": "half court",
+   "steps": [
+    "both stand in mid-court and drive to each other",
+    "speed up from slow to fast, keeping the shuttle just above the tape",
+    "when you can't drive, block softly and carry on"
+   ],
+   "volume": "4 sets of 1 minute non-stop",
+   "cues": [
+    "contact in front of your body",
+    "bring the racket back in front of your chest after every drive"
+   ],
+   "standard": "no more than 3 drops in a set",
+   "source": [
+    "bwf_l1",
+    "common"
+   ]
+  },
+  {
+   "id": "D04",
+   "name": "Counting for consistency",
+   "category": "Defence and drives",
+   "findings": [
+    "P1"
+   ],
+   "formats": [
+    "单打",
+    "双打"
+   ],
+   "people": "2 people",
+   "equipment": "half court",
+   "steps": [
+    "play half-court rallies with any shots, but neither tries to win the point",
+    "the goal is 20 shots in a row without an error",
+    "whoever makes an error says which shot it was"
+   ],
+   "volume": "5 rallies of 20, or 10 minutes",
+   "cues": [
+    "when unsure, hit high and deep to give yourself time",
+    "practice the shot you miss most separately with multiple shuttles"
+   ],
+   "standard": "5 rallies of 20 in a row within 10 minutes",
+   "source": [
+    "laffaye2015",
+    "common"
+   ]
+  },
+  {
+   "id": "T01",
+   "name": "Moving the opponent to four corners",
+   "category": "Singles tactics",
+   "findings": [
+    "S1"
+   ],
+   "formats": [
+    "单打"
+   ],
+   "people": "2 people",
+   "equipment": "the full singles court",
+   "steps": [
+    "you play only two shots: straight clears and cross-court drops",
+    "your partner returns every shuttle to your back court",
+    "move your partner to all four corners and recover to the center after each shot"
+   ],
+   "volume": "3 sets of 2 minutes non-stop, then swap",
+   "cues": [
+    "clears to the baseline, drops tight to the net",
+    "if your opponent recovers slowly, play the next shot to the corner they just left"
+   ],
+   "standard": "no more than 3 of your own errors in 2 minutes",
+   "source": [
+    "bwf_l1",
+    "uga"
+   ]
+  },
+  {
+   "id": "T02",
+   "name": "Half-court attack and defence",
+   "category": "Singles tactics",
+   "findings": [
+    "S1",
+    "P1"
+   ],
+   "formats": [
+    "单打"
+   ],
+   "people": "2 people",
+   "equipment": "half court",
+   "steps": [
+    "one player only attacks (smash, drop, push), the other only defends (lift, block)",
+    "the defender lifts to the back so the attack can continue",
+    "swap when the attacker makes an error or the defender wins the point on a counter"
+   ],
+   "volume": "10 attacking rallies each",
+   "cues": [
+    "vary the pace of the attack; not every shot at full power",
+    "if three attacking shots in a row haven't won it, drop to the net"
+   ],
+   "standard": "no more than 3 of the attacker's own errors in 10 rallies",
+   "source": [
+    "bwf_l1"
+   ]
+  },
+  {
+   "id": "T03",
+   "name": "High and deep when under pressure",
+   "category": "Singles tactics",
+   "findings": [
+    "P1"
+   ],
+   "formats": [
+    "单打"
+   ],
+   "people": "2 people",
+   "equipment": "the full singles court",
+   "steps": [
+    "your partner moves you around freely",
+    "whenever you feel under pressure (barely reaching, off balance), return a high, deep shot to their baseline",
+    "you may hit down only when you are in control"
+   ],
+   "volume": "3 sets of 2 minutes non-stop",
+   "cues": [
+    "a pressured shot has one target only: a step in front of the baseline",
+    "after a high shot, get back to the center and settle"
+   ],
+   "standard": "80% of your returns under pressure pass the opponent's long service line",
+   "source": [
+    "bwf_l1",
+    "uga"
+   ]
+  },
+  {
+   "id": "T04",
+   "name": "First to 5 winners",
+   "category": "Singles tactics",
+   "findings": [
+    "P1"
+   ],
+   "formats": [
+    "单打",
+    "双打"
+   ],
+   "people": "2 to 4 people",
+   "equipment": "full court",
+   "steps": [
+    "play a normal game, but you score 1 point only with a shot your opponent can't reach or can't return",
+    "each unforced error of yours (into the net, out) takes 1 point off",
+    "the first to 5 points wins"
+   ],
+   "volume": "3 games",
+   "cues": [
+    "be patient and play neutral shots when there's no opening",
+    "on an opening, aim one racket face inside the line, not on it"
+   ],
+   "standard": "no more than 2 points taken off you in a game",
+   "source": [
+    "laffaye2015",
+    "common"
+   ]
+  },
+  {
+   "id": "R01",
+   "name": "Side-by-side defence",
+   "category": "Doubles rotation and teamwork",
+   "findings": [
+    "D2",
+    "D1"
+   ],
+   "formats": [
+    "双打"
+   ],
+   "people": "3 to 4 people",
+   "equipment": "full court",
+   "steps": [
+    "you and your partner stand side by side, each covering half the court",
+    "the players opposite take turns smashing and dropping to both sides",
+    "you lift back to the back court and keep defending"
+   ],
+   "volume": "3 sets of 2 minutes",
+   "cues": [
+    "split before the opponent jumps, each in the middle of your own half",
+    "agree beforehand: the player with the forehand in the middle takes shots down the middle"
+   ],
+   "standard": "in 2 minutes, never both going for the same shuttle",
+   "source": [
+    "bwf_l1",
+    "uga"
+   ]
+  },
+  {
+   "id": "R02",
+   "name": "Lift and split, hit down and go front and back",
+   "category": "Doubles rotation and teamwork",
+   "findings": [
+    "D1"
+   ],
+   "formats": [
+    "双打"
+   ],
+   "people": "4 people",
+   "equipment": "full court",
+   "steps": [
+    "play normally, but whenever your side lifts, you two must switch to side by side at once",
+    "whenever your side hits down, the player not hitting must go straight to the front middle",
+    "someone at the side or the video checks whether the formation changed"
+   ],
+   "volume": "15 rallies, each played out",
+   "cues": [
+    "the formation follows your own side's shot: up means split, down means front and back",
+    "finish the change before the shuttle crosses the net"
+   ],
+   "standard": "no more than 3 wrong formations in 15 rallies",
+   "source": [
+    "bwf_l1",
+    "uga"
+   ]
+  },
+  {
+   "id": "R03",
+   "name": "Rotating after a smash: front player covers the net",
+   "category": "Doubles rotation and teamwork",
+   "findings": [
+    "D4",
+    "D1"
+   ],
+   "formats": [
+    "双打"
+   ],
+   "people": "3 to 4 people",
+   "equipment": "full court",
+   "steps": [
+    "the back player keeps smashing and the front player covers the net",
+    "when the back player smashes straight and follows in, they call \"swap\" and the front player moves back to take over the back",
+    "carry on attacking after the rotation"
+   ],
+   "volume": "4 sets of 4 swaps",
+   "cues": [
+    "the player moving forward goes in a straight line; the one moving back goes round them",
+    "both keep the racket up while swapping"
+   ],
+   "standard": "in 4 swaps, never both at the front or both at the back",
+   "source": [
+    "bwf_l1"
+   ]
+  },
+  {
+   "id": "R04",
+   "name": "One attacking two",
+   "category": "Doubles rotation and teamwork",
+   "findings": [
+    "D2",
+    "D3"
+   ],
+   "formats": [
+    "双打"
+   ],
+   "people": "3 people",
+   "equipment": "full court",
+   "steps": [
+    "one player attacks from the other side (smash, drop, drive); you and your partner defend",
+    "the attacker aims between you and at the open corners",
+    "the defenders return to the attacker's back court"
+   ],
+   "volume": "6 sets of 2 minutes, the three taking turns",
+   "cues": [
+    "when defending, stand about one and a half racket lengths plus an arm apart",
+    "when one is pulled to the sideline, the other moves half a step to the middle"
+   ],
+   "standard": "no more than 2 shuttles left between you two in 2 minutes",
+   "source": [
+    "bwf_l1"
+   ]
+  },
+  {
+   "id": "R05",
+   "name": "Calling the shot",
+   "category": "Doubles rotation and teamwork",
+   "findings": [
+    "D5",
+    "D2"
+   ],
+   "formats": [
+    "双打"
+   ],
+   "people": "4 people",
+   "equipment": "full court",
+   "steps": [
+    "play normally",
+    "whoever hits each shot calls \"mine\" before hitting",
+    "after a shot that neither or both called, stop and agree whose it is next time"
+   ],
+   "volume": "one game to 15 points",
+   "cues": [
+    "shots down the middle go to the player with the forehand in the middle by default",
+    "calling early matters more than calling right"
+   ],
+   "standard": "no more than 3 uncalled shots in a game",
+   "source": [
+    "uga",
+    "common"
+   ]
+  },
+  {
+   "id": "R06",
+   "name": "Two against two, hitting in turn",
+   "category": "Doubles rotation and teamwork",
+   "findings": [
+    "D5",
+    "D4"
+   ],
+   "formats": [
+    "双打"
+   ],
+   "people": "4 people",
+   "equipment": "full court",
+   "steps": [
+    "play normally, but the two players on a side must hit in turn",
+    "if the same player hits twice in a row, the point is lost",
+    "the player not hitting moves to fill the gap"
+   ],
+   "volume": "2 games to 11 points",
+   "cues": [
+    "move out of the way right after your shot to make room for your partner",
+    "keep moving when not hitting too"
+   ],
+   "standard": "no more than 2 points lost to hitting twice in a game",
+   "source": [
+    "common"
+   ]
+  },
+  {
+   "id": "C01",
+   "name": "20 seconds fast, 20 seconds rest",
+   "category": "Fitness and pacing",
+   "findings": [
+    "M4",
+    "M5"
+   ],
+   "formats": [
+    "单打",
+    "双打"
+   ],
+   "people": "2 people",
+   "equipment": "multiple shuttles",
+   "steps": [
+    "your partner keeps throwing or serving to every part of the court and you try to reach each one",
+    "play for 20 seconds, rest for 20 seconds",
+    "walk around while resting; don't sit down"
+   ],
+   "volume": "2 sets of 8, 3 minutes rest between sets",
+   "cues": [
+    "keep recovering even in the last few",
+    "when tired, get your feet in place first, then think about the quality of the shot"
+   ],
+   "standard": "still reaching 80% of the shuttles on the 8th",
+   "source": [
+    "laffaye2015",
+    "common"
+   ]
+  },
+  {
+   "id": "C02",
+   "name": "Breathing and getting ready between points",
+   "category": "Fitness and pacing",
+   "findings": [
+    "M4",
+    "M5"
+   ],
+   "formats": [
+    "单打",
+    "双打"
+   ],
+   "people": "1 person (during a match)",
+   "equipment": "none",
+   "steps": [
+    "after each point, first breathe out slowly twice",
+    "on the way back to the serve or return position, decide on your first shot of the next point",
+    "settle, raise the racket, then signal you are ready"
+   ],
+   "volume": "every point of a whole match",
+   "cues": [
+    "don't serve as soon as you've picked up the shuttle",
+    "after losing a long rally, finish the routine all the more"
+   ],
+   "standard": "the full routine on at least 80% of the points in a game",
+   "source": [
+    "laffaye2015"
+   ]
+  },
+  {
+   "id": "C03",
+   "name": "Long rallies with multiple shuttles",
+   "category": "Fitness and pacing",
+   "findings": [
+    "M5"
+   ],
+   "formats": [
+    "单打",
+    "双打"
+   ],
+   "people": "2 people",
+   "equipment": "multiple shuttles",
+   "steps": [
+    "your partner feeds non-stop at a medium pace to every part of the court",
+    "you hit 25 shots in a row, recovering after each",
+    "your partner speeds up for the last 5"
+   ],
+   "volume": "5 sets of 25 shots, 90 seconds rest between sets",
+   "cues": [
+    "control your breathing for the first 20; don't hold your breath",
+    "no poor returns in the last 5"
+   ],
+   "standard": "no more than 5 errors in the last 5 shots of all 5 sets together",
+   "source": [
+    "laffaye2015",
+    "common"
+   ]
+  },
+  {
+   "id": "C04",
+   "name": "Skipping intervals",
+   "category": "Fitness and pacing",
+   "findings": [
+    "M4"
+   ],
+   "formats": [
+    "单打",
+    "双打"
+   ],
+   "people": "1 person",
+   "equipment": "a skipping rope",
+   "steps": [
+    "skip fast for 30 seconds",
+    "rest for 30 seconds",
+    "once comfortable, make half of them double-unders"
+   ],
+   "volume": "sets of 10, 2 to 3 times a week",
+   "cues": [
+    "land on the balls of your feet, knees slightly bent",
+    "land softly"
+   ],
+   "standard": "30 seconds without a break every time in 10",
+   "source": [
+    "common"
+   ]
+  }
+ ]
+}

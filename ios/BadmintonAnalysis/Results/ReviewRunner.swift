@@ -40,9 +40,11 @@ final class ReviewRunner: ObservableObject {
         func text(_ name: String) -> String? { jobs.resultURL(id, name).flatMap { try? String(contentsOf: $0, encoding: .utf8) } }
         guard let u = jobs.resultURL(id, "review.request.json"), let d = try? Data(contentsOf: u),
               let summary = JSONValue.parse(d)?["user"].string, !summary.isEmpty else {
-            return "这段录像没有可以写报告的统计摘要"
+            return String(localized: "这段录像没有可以写报告的统计摘要")
         }
         var body: [String: Any] = ["summary": summary]
+        // the language the report and answers are written in (the server tells the model); zh-Hans when left out
+        if L10n.lang != "zh-Hans" { body["lang"] = L10n.lang }
         if let question { body["question"] = question }
         // the short report for each player: the server has the model reword these drafts and checks its numbers
         else if let coach = CoachPrompt.players({ jobs.resultURL(id, $0) }) { body["coach"] = coach }
@@ -55,14 +57,14 @@ final class ReviewRunner: ObservableObject {
                 let earlier = text("review.qa.md") ?? ""
                 let oneLine = question.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
                 let t = answer.text.replacingOccurrences(of: #"(?m)^## "#, with: "### ", options: .regularExpression)
-                jobs.writeResult(id, "review.qa.md", text: "\(earlier)## 问：\(oneLine)\n\n\(t)\n\n")
+                jobs.writeResult(id, "review.qa.md", text: "\(earlier)## \(String(localized: "问：\(oneLine)"))\n\n\(t)\n\n")
             } else {
                 jobs.writeResult(id, "review.md", text: answer.text + (answer.note.map { "\n\n> \($0)\n" } ?? "\n"))
                 jobs.writeResult(id, "review.qa.md", text: nil)   // the answers followed the old report
             }
             return nil
         } catch {
-            return "AI 报告没有成功：" + error.localizedDescription
+            return String(localized: "AI 报告没有成功：\(error.localizedDescription)")
         }
     }
 }

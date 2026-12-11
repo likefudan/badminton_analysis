@@ -61,7 +61,7 @@ final class AppState: ObservableObject {
             await refreshMe()
             if me != nil { phase = .signedIn }
         } catch {
-            self.error = "登录没有成功：" + error.localizedDescription
+            self.error = String(localized: "登录没有成功：\(error.localizedDescription)")
         }
     }
 

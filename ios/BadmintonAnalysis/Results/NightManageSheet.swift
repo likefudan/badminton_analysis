@@ -25,8 +25,8 @@ struct NightManageSheet: View {
     private var files: [(ResultFile, String)] { SaveVideoButton.order.compactMap { name, title in video.result(name).map { ($0, title) } } }
     private var courtPictures: [(ResultFile, String)] {
         video.results.compactMap { r in
-            if r.name == "court.png" || r.name == "court.jpg" { return (r, "绿线应该压在球场的白线上。压得不准的话，位置和距离都会偏，可以「重新分析」。") }
-            if r.name == "court.rejected.png" || r.name == "court.rejected.jpg" { return (r, "自动标定找到的最好结果（红线），没有采用。") }
+            if r.name == "court.png" || r.name == "court.jpg" { return (r, String(localized: "绿线应该压在球场的白线上。压得不准的话，位置和距离都会偏，可以「重新分析」。")) }
+            if r.name == "court.rejected.png" || r.name == "court.rejected.jpg" { return (r, String(localized: "自动标定找到的最好结果（红线），没有采用。")) }
             return nil
         }
     }
@@ -49,17 +49,17 @@ struct NightManageSheet: View {
                     NightGroup {
                         if !files.isEmpty {
                             NavigationLink(value: Page.save) {
-                                NightRow(icon: "square.and.arrow.down", title: "存视频到相册", sub: files.map(\.1).joined(separator: "、"))
+                                NightRow(icon: "square.and.arrow.down", title: "存视频到相册", sub: L10n.list(files.map(\.1)))
                             }
                         }
                         Button { redoing = true } label: {
-                            NightRow(icon: "arrow.clockwise", title: "重新分析", sub: redoRunning ? "正在重新分析，进度在首页" : "改单双打，或者只分析画面的一部分")
+                            NightRow(icon: "arrow.clockwise", title: "重新分析", sub: redoRunning ? String(localized: "正在重新分析，进度在首页") : String(localized: "改单双打，或者只分析画面的一部分"))
                         }
                         .disabled(redoRunning)
                         if jobs.canRefinish(video.id) {
                             Button { Task { await jobs.refinish(video.id) } } label: {
                                 NightRow(icon: "function", title: jobs.refinishing == video.id ? "正在重算…" : "重算统计",
-                                         sub: jobs.refinishStatus[video.id] ?? "用新名字和你标的回合胜负重算，不用原片") {
+                                         sub: jobs.refinishStatus[video.id] ?? String(localized: "用新名字和你标的回合胜负重算，不用原片")) {
                                     if jobs.refinishing == video.id { ProgressView().tint(Night.secondary) }
                                 }
                             }
@@ -118,23 +118,23 @@ struct NightManageSheet: View {
     private var meta: String {
         let m = video.meta ?? .null
         var parts = [video.filename]
-        if let h = m["height"].int { parts.append((h >= 2160 ? "4K" : "\(h)p") + (m["fps"].double.map { " \(Int($0.rounded())) 帧" } ?? "")) }
-        parts.append(video.isDoubles ? "双打" : "单打")
-        if video.options?["region"].truthy == true { parts.append("有分析区域") }
+        if let h = m["height"].int { parts.append((h >= 2160 ? "4K" : "\(h)p") + (m["fps"].double.map { String(localized: " \(Int($0.rounded())) 帧") } ?? "")) }
+        parts.append(L10n.singles(!video.isDoubles))
+        if video.options?["region"].truthy == true { parts.append(String(localized: "有分析区域")) }
         return parts.joined(separator: " · ")
     }
 
     private var names: String {
         let who = model.names(video)
-        return (model.movement?["players"].array ?? []).compactMap { $0["id"].string }.map { who[$0] ?? "球员 \($0)" }.joined(separator: "、")
+        return L10n.list((model.movement?["players"].array ?? []).compactMap { $0["id"].string }.map { who[$0] ?? L10n.player($0) })
     }
 
     private func title(_ page: Page) -> String {
         switch page {
-        case .names: return "球员名字"
-        case .save: return "存视频到相册"
-        case .court: return "球场标定"
-        case .timing: return "分析用了多久"
+        case .names: return String(localized: "球员名字")
+        case .save: return String(localized: "存视频到相册")
+        case .court: return String(localized: "球场标定")
+        case .timing: return String(localized: "分析用了多久")
         }
     }
 

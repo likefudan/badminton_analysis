@@ -192,9 +192,9 @@ struct FullTimeline: View {
     private var statusText: (String, String) {
         if let i = current {
             let s = spans[i]
-            return ("回合 \(s.n) · \(s.hits) 拍", "\(Fmt.clockTenths(s.start)) 到 \(Fmt.clockTenths(s.end)) · \(Int((s.end - s.start).rounded())) 秒")
+            return (String(localized: "回合 \(s.n) · \(s.hits) 拍"), String(localized: "\(Fmt.clockTenths(s.start)) 到 \(Fmt.clockTenths(s.end)) · \(Int((s.end - s.start).rounded())) 秒"))
         }
-        return ("不在回合里", "\(Fmt.clock(now)) / \(Fmt.clock(duration))")
+        return (String(localized: "不在回合里"), "\(Fmt.clock(now)) / \(Fmt.clock(duration))")
     }
 
     private var status: some View {
@@ -224,7 +224,7 @@ struct FullTimeline: View {
         }
     }
 
-    private func stepButton(_ title: String, _ d: Int) -> some View {
+    private func stepButton(_ title: LocalizedStringKey, _ d: Int) -> some View {
         Button { step(d) } label: {
             Text(title).font(.system(size: 13)).foregroundStyle(Night.soft)
                 .frame(maxWidth: .infinity, minHeight: 44)
@@ -338,7 +338,7 @@ struct RallyEditView: View {
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .background(Color.black)
                     .overlay(alignment: .topLeading) {
-                        Text("画面：\(showing) \(Fmt.clockTenths(showing == "开始" ? a : b))")
+                        Text(showing == "开始" ? LocalizedStringKey("画面：开始 \(Fmt.clockTenths(a))") : LocalizedStringKey("画面：结束 \(Fmt.clockTenths(b))"))
                             .font(.system(size: 12)).foregroundStyle(Night.soft)
                             .padding(.horizontal, 9).padding(.vertical, 4)
                             .background(Night.bg.opacity(0.72), in: Capsule())
@@ -378,9 +378,8 @@ struct RallyEditView: View {
                     }
                     if start.lastFrame != nil {
                         wide("这一段不是回合", Night.red) {
-                            if let f = start.lastFrame {
-                                model.rallyLabels[String(f)] = "none"
-                                DeviceJobs.shared.setRallyWinner(video.id, frame: f, winner: "none")
+                            if let r = model.table?.rows.first(where: { ($0.editId != nil && $0.editId == start.editId) || $0.lastFrame == start.lastFrame }) {
+                                model.setWinner(r, "none")
                             }
                             dismiss()
                         }
@@ -391,7 +390,7 @@ struct RallyEditView: View {
             .padding(.bottom, 30)
         }
         .background(Night.bg.ignoresSafeArea())
-        .navigationTitle(start.n.map { "调整回合 \($0)" } ?? "加一个回合")
+        .navigationTitle(start.n.map { String(localized: "调整回合 \($0)") } ?? String(localized: "加一个回合"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .toolbar {
@@ -418,8 +417,8 @@ struct RallyEditView: View {
     }
 
     private var note: String {
-        var s = "拖两边的把手，或点「早/晚 0.5 秒」，画面停在把手的位置。下面的小竖线是认到的击球，这一段里有 \(hitsIn) 拍。"
-        s += hitsIn == 0 ? "这一段里没认到击球，保存后会记下来当标注，但统计里没有这个回合。" : "保存后这一分的拍数、谁赢和跑动按新起止重算。"
+        var s = String(localized: "拖两边的把手，或点「早/晚 0.5 秒」，画面停在把手的位置。下面的小竖线是认到的击球，这一段里有 \(hitsIn) 拍。")
+        s += hitsIn == 0 ? String(localized: "这一段里没认到击球，保存后会记下来当标注，但统计里没有这个回合。") : String(localized: "保存后这一分的拍数、谁赢和跑动按新起止重算。")
         return s
     }
 
@@ -492,12 +491,13 @@ struct RallyEditView: View {
         .contentShape(Rectangle())
     }
 
-    private func endCard(_ title: String, value: Double, program: Double?, isStart: Bool) -> some View {
+    private func endCard(_ title: LocalizedStringKey, value: Double, program: Double?, isStart: Bool) -> some View {
         let d = program.map { value - $0 }
         let delta: String = {
-            guard let d else { return "程序没找到这个回合" }
-            if abs(d) < 0.05 { return "和程序一样" }
-            return (d < 0 ? "提前 " : "推后 ") + String(format: "%.1f 秒", abs(d))
+            guard let d else { return String(localized: "程序没找到这个回合") }
+            if abs(d) < 0.05 { return String(localized: "和程序一样") }
+            let v = String(format: "%.1f", abs(d))
+            return d < 0 ? String(localized: "提前 \(v) 秒") : String(localized: "推后 \(v) 秒")
         }()
         return VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.system(size: 12)).foregroundStyle(Night.secondary)
@@ -513,7 +513,7 @@ struct RallyEditView: View {
         .nightCard(padding: 12, radius: 18)
     }
 
-    private func nudge(_ title: String, _ action: @escaping () -> Void) -> some View {
+    private func nudge(_ title: LocalizedStringKey, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title).font(.system(size: 14)).foregroundStyle(Night.text).lineLimit(1).minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity, minHeight: 44)
@@ -522,7 +522,7 @@ struct RallyEditView: View {
         .buttonStyle(.plain)
     }
 
-    private func wide(_ title: String, _ color: Color, _ action: @escaping () -> Void) -> some View {
+    private func wide(_ title: LocalizedStringKey, _ color: Color, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(color)
                 .frame(maxWidth: .infinity, minHeight: 46)

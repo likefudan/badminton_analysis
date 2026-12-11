@@ -25,15 +25,15 @@ enum Fmt {
     /// 1 小时 2 分 / 3 分 4 秒 / 5 秒
     static func dur(_ s: Double) -> String {
         let t = Int(max(0, s).rounded())
-        if t >= 3600 { return "\(t / 3600) 小时 \(t % 3600 / 60) 分" }
-        if t >= 60 { return "\(t / 60) 分 \(t % 60) 秒" }
-        return "\(t) 秒"
+        if t >= 3600 { return String(localized: "\(t / 3600) 小时 \(t % 3600 / 60) 分") }
+        if t >= 60 { return String(localized: "\(t / 60) 分 \(t % 60) 秒") }
+        return String(localized: "\(t) 秒")
     }
 
     /// 约 30 秒 / 约 5 分钟
     static func about(_ s: Double) -> String {
-        if s < 50 { return "约 \(max(5, Int((s / 5).rounded()) * 5)) 秒" }
-        return "约 \(max(1, Int((s / 60).rounded()))) 分钟"
+        if s < 50 { return String(localized: "约 \(max(5, Int((s / 5).rounded()) * 5)) 秒") }
+        return String(localized: "约 \(max(1, Int((s / 60).rounded()))) 分钟")
     }
 
     /// 1:05
@@ -51,7 +51,8 @@ enum Fmt {
 
     private static let shortDate: DateFormatter = {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "zh_CN")
+        // the date in the app's language (zh_CN, zh_TW or en)
+        f.locale = Locale(identifier: L10n.lang == "en" ? "en_US" : L10n.lang == "zh-Hant" ? "zh_TW" : "zh_CN")
         f.setLocalizedDateFormatFromTemplate("MMMd HH:mm")
         return f
     }()
@@ -65,7 +66,7 @@ enum Fmt {
     static func tokens(_ n: Int) -> String { n >= 10000 ? String(format: "%.1fk", Double(n) / 1000) : String(n) }
 
     static func cost(_ usd: Double?) -> String {
-        guard let usd else { return "价格未知（没有单价）" }
-        return usd < 0.01 ? String(format: "约 $%.4f", usd) : String(format: "约 $%.2f", usd)
+        guard let usd else { return String(localized: "价格未知（没有单价）") }
+        return String(localized: "约 \(String(format: usd < 0.01 ? "$%.4f" : "$%.2f", usd))")
     }
 }

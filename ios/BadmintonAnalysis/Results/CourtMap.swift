@@ -17,10 +17,10 @@ struct CourtMap: View {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .range: return "活动范围"
-            case .hits: return "击球点"
-            case .ready: return "回位点"
-            case .grid: return "九宫格"
+            case .range: return String(localized: "活动范围")
+            case .hits: return String(localized: "court.layer.hits", defaultValue: "击球点")  // short key: English "Hits", not "Contact point"
+            case .ready: return String(localized: "court.layer.ready", defaultValue: "回位点")
+            case .grid: return String(localized: "九宫格")
             }
         }
     }
@@ -90,9 +90,9 @@ struct CourtMap: View {
         case time, hits, ready
         var label: String {
             switch self {
-            case .time: return "时间占比"
-            case .hits: return "击球占比"
-            case .ready: return "回位占比"
+            case .time: return String(localized: "时间占比")
+            case .hits: return String(localized: "击球占比")
+            case .ready: return String(localized: "回位占比")
             }
         }
     }
@@ -151,22 +151,22 @@ struct CourtMap: View {
         for k in 0..<3 { for j in 0..<3 where grid[k][j] > grid[best.0][best.1] { best = (k, j) } }
         guard grid[best.0][best.1] > 0 else {
             switch basis {
-            case .time: return "回合内没有拍到站位"
-            case .hits: return "没有找到这个人的击球"
-            case .ready: return "没有找到对手的击球"
+            case .time: return String(localized: "回合内没有拍到站位")
+            case .hits: return String(localized: "没有找到这个人的击球")
+            case .ready: return String(localized: "没有找到对手的击球")
             }
         }
-        let name = ["前场", "中场", "后场"][best.0] + ["左侧", "中路", "右侧"][best.1]
+        let name = L10n.zone(["front", "mid", "back"][best.0], ["left", "center", "right"][best.1])
         let pct = Int(grid[best.0][best.1].rounded())
         switch basis {
-        case .time: return "最常在\(name)，占 \(pct)% 的时间"
-        case .hits: return "最常在\(name)击球，占 \(pct)% 的球"
-        case .ready: return "对手击球时最常在\(name)，占 \(pct)%"
+        case .time: return String(localized: "最常在\(name)，占 \(pct)% 的时间")
+        case .hits: return String(localized: "最常在\(name)击球，占 \(pct)% 的球")
+        case .ready: return String(localized: "对手击球时最常在\(name)，占 \(pct)%")
         }
     }
 
     /// 什么图层都没开时图上的那句话。
-    static let emptyHint = "点上面选要看的内容"
+    static var emptyHint: String { String(localized: "点上面选要看的内容") }
 
     private var hitList: [Hit] { Self.hits(spots) }
 
@@ -316,18 +316,28 @@ struct CourtMap: View {
         // 两种点一起开（没有时间图层）或者全关时没有一个说得清的数，不写。
         guard let basis = Self.basis(layers) else { return }
         let edge = Self.shares(spots, heat: heat, side: side, basis: basis)
-        ctx.draw(Text(basis.label).font(.system(size: 12, weight: .semibold)).foregroundStyle(Night.secondary),
+        // The column right of the court is narrow; English words are longer, so shrink a label until it fits.
+        let room = max(size.width - court.width - 16, 20)
+        func fitted(_ str: String, _ pt: CGFloat, _ weight: Font.Weight) -> Text {
+            var f = pt
+            while f > 8, ctx.resolve(Text(verbatim: str).font(.system(size: f, weight: weight))).measure(in: CGSize(width: 1000, height: 50)).width > room { f -= 0.5 }
+            return Text(verbatim: str).font(.system(size: f, weight: weight))
+        }
+        ctx.draw(fitted(basis.label, 12, .semibold).foregroundStyle(Night.secondary),
                  at: CGPoint(x: court.width + 14, y: court.height + 15), anchor: .leading)
-        for (k, name) in ["前场", "中场", "后场"].enumerated() {
+        // Own keys for this narrow column: English "Front", not "Front court".
+        let edgeNames = [String(localized: "court.edge.front", defaultValue: "前场"), String(localized: "court.edge.mid", defaultValue: "中场"),
+                         String(localized: "court.edge.back", defaultValue: "后场")]
+        for (k, name) in edgeNames.enumerated() {
             let y = pt(0, (Double(k) + 0.5) * third, s).y
             let v = Text("\(Int(edge[k].reduce(0, +).rounded()))").font(Night.num(20)).foregroundStyle(Night.text)
                 + Text("%").font(.system(size: 12)).foregroundStyle(Night.secondary)
             ctx.draw(v, at: CGPoint(x: court.width + 14, y: y - 9), anchor: .leading)
-            ctx.draw(Text(name).font(.system(size: 12)).foregroundStyle(Night.secondary), at: CGPoint(x: court.width + 14, y: y + 11), anchor: .leading)
+            ctx.draw(fitted(name, 12, .regular).foregroundStyle(Night.secondary), at: CGPoint(x: court.width + 14, y: y + 11), anchor: .leading)
         }
-        for (j, name) in ["左", "中", "右"].enumerated() {
+        for (j, name) in [String(localized: "左"), String(localized: "中"), String(localized: "右")].enumerated() {
             let x = pt((Double(j) + 0.5) * col, 0, s).x
-            let v = Text(name + " ").font(.system(size: 12)).foregroundStyle(Night.secondary)
+            let v = Text(verbatim: name + " ").font(.system(size: 12)).foregroundStyle(Night.secondary)
                 + Text("\(Int((0..<3).reduce(0) { $0 + edge[$1][j] }.rounded()))").font(Night.num(16)).foregroundStyle(Night.text)
                 + Text("%").font(.system(size: 12)).foregroundStyle(Night.secondary)
             ctx.draw(v, at: CGPoint(x: x, y: court.height + 15))

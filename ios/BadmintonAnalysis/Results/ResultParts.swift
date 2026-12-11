@@ -3,7 +3,7 @@ import SwiftUI
 
 // 结果页里几处共用的小控件：球员名字、分析用时、存视频到相册、没有结果时的提示。
 
-private let sideZh = ["near": "近端", "far": "远端"]
+
 
 /// Shown in a tab while there is nothing to show yet.
 struct WaitingNote: View {
@@ -19,8 +19,8 @@ struct WaitingNote: View {
 }
 
 struct SectionTitle: View {
-    let text: String
-    init(_ text: String) { self.text = text }
+    let text: LocalizedStringKey
+    init(_ text: LocalizedStringKey) { self.text = text }
     var body: some View { Text(text).font(.title3.bold()) }
 }
 
@@ -48,14 +48,14 @@ struct PlayersBox: View {
         }
     }
 
-    private func side(_ p: JSONValue) -> String { p["side"].string.flatMap { sideZh[$0] } ?? "" }
+    private func side(_ p: JSONValue) -> String { p["side"].string.map { L10n.side($0) } ?? "" }
 
     private var readOnly: some View {
         let names = model.names(video)
         return VStack(alignment: .leading, spacing: 4) {
             ForEach(list.indices, id: \.self) { i in
                 let id = list[i]["id"].string ?? "?"
-                Text("**\(id) 号** \(side(list[i]))：\(names[id] ?? "球员 \(id)")")
+                Text("**\(id) 号** \(side(list[i]))：\(names[id] ?? L10n.player(id))")
             }
         }
     }
@@ -68,8 +68,8 @@ struct PlayersBox: View {
             ForEach(list.indices, id: \.self) { i in
                 let id = list[i]["id"].string ?? "?"
                 HStack {
-                    Text("\(id) 号" + (side(list[i]).isEmpty ? "" : " · " + side(list[i]))).frame(width: 90, alignment: .leading)
-                    TextField(baked[id] ?? "球员 \(id)", text: Binding(get: { inputs[id] ?? "" }, set: { inputs[id] = String($0.prefix(20)) }))
+                    Text(String(localized: "\(id) 号") + (side(list[i]).isEmpty ? "" : " · " + side(list[i]))).lineLimit(1).minimumScaleFactor(0.75).frame(width: L10n.lang == "en" ? 124 : 90, alignment: .leading)
+                    TextField(baked[id].map(L10n.name) ?? L10n.player(id), text: Binding(get: { inputs[id] ?? "" }, set: { inputs[id] = String($0.prefix(20)) }))
                         .textFieldStyle(.roundedBorder)
                 }
             }
@@ -86,18 +86,18 @@ struct PlayersBox: View {
             guard let id = p["id"].string else { continue }
             let v = (inputs[id] ?? "").trimmingCharacters(in: .whitespaces)
             if !v.isEmpty { body["names"]![id] = v }
-            body["shown"]![id] = names[id] ?? "球员 \(id)"
+            body["shown"]![id] = names[id] ?? "球员 \(id)"   // 写进结果文件的默认名字和 Mac 上一样，显示时再翻译
         }
         saving = true
         defer { saving = false }
         let jobs = DeviceJobs.shared
         jobs.setNames(video.id, names: body["names"]!, shown: body["shown"]!)
         if jobs.canRefinish(video.id) {
-            note = "已保存，正在用新名字重画卡片。"
-            await jobs.refinish(video.id, why: "球员名字改了")
+            note = String(localized: "已保存，正在用新名字重画卡片。")
+            await jobs.refinish(video.id, why: String(localized: "球员名字改了"))
             note = jobs.refinishStatus[video.id]
         } else {
-            note = "已保存。这台手机上没有这段录像的逐帧结果了，卡片图片上的名字不会变。"
+            note = String(localized: "已保存。这台手机上没有这段录像的逐帧结果了，卡片图片上的名字不会变。")
         }
     }
 }
@@ -112,7 +112,7 @@ struct StepsView: View {
         if let p = video.job?.progress, let steps = p.steps {
             VStack(alignment: .leading, spacing: 6) {
                 let total = steps.reduce(0) { $0 + ($1.seconds ?? 0) }
-                Text("分析用时 " + Fmt.dur(total) + (p.videoSeconds.map { "（录像 \(Fmt.dur($0))）" } ?? "")).font(.footnote).foregroundStyle(.secondary)
+                Text(String(localized: "分析用时 \(Fmt.dur(total))") + (p.videoSeconds.map { String(localized: "（录像 \(Fmt.dur($0))）") } ?? "")).font(.footnote).foregroundStyle(.secondary)
                 ForEach(steps, id: \.self) { s in
                     VStack(alignment: .leading, spacing: 2) {
                         HStack {
@@ -120,7 +120,7 @@ struct StepsView: View {
                                 .foregroundStyle(s.status == "failed" ? .red : s.status == "done" ? .green : .secondary)
                             Text(s.label)
                             Spacer()
-                            Text(s.status == "skipped" ? "跳过" : s.seconds.map { Fmt.dur($0) } ?? "").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            Text(s.status == "skipped" ? String(localized: "跳过") : s.seconds.map { Fmt.dur($0) } ?? "").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                         }
                         .font(.subheadline)
                         if let d = s.detail, !d.isEmpty { Text(d).font(.caption).foregroundStyle(.secondary).padding(.leading, 22) }
@@ -139,13 +139,13 @@ struct SaveVideoButton: View {
 
     /// 能存到相册的视频，按这个顺序列出来。
     static let order: [(String, String)] = [
-        ("combined.mp4", "羽毛球轨迹 + 骨架"), ("skeleton.mp4", "骨架视频"),
-        ("rallies.mp4", "只有回合的精简版"), ("longest.mp4", "最长的几个回合"),
+        ("combined.mp4", String(localized: "羽毛球轨迹 + 骨架")), ("skeleton.mp4", String(localized: "骨架视频")),
+        ("rallies.mp4", String(localized: "只有回合的精简版")), ("longest.mp4", String(localized: "最长的几个回合")),
     ]
 
     var body: some View {
         HStack {
-            Button(busy ? "正在存…" : "存到相册" + (file.size.map { "（\(Fmt.bytes($0))）" } ?? "")) { Task { await save() } }
+            Button(busy ? String(localized: "正在存…") : file.size.map { String(localized: "存到相册（\(Fmt.bytes($0))）") } ?? String(localized: "存到相册")) { Task { await save() } }
                 .buttonStyle(.soft).controlSize(.small).disabled(busy)
             if let state { Text(state).font(.caption).foregroundStyle(.secondary) }
         }
@@ -156,8 +156,8 @@ struct SaveVideoButton: View {
         defer { busy = false }
         do {
             let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
-            guard status == .authorized || status == .limited else { state = "没有相册权限：到「设置」里打开"; return }
-            guard let src = DeviceJobs.shared.resultURL(video.id, file.name) else { state = "找不到这个视频"; return }
+            guard status == .authorized || status == .limited else { state = String(localized: "没有相册权限：到「设置」里打开"); return }
+            guard let src = DeviceJobs.shared.resultURL(video.id, file.name) else { state = String(localized: "找不到这个视频"); return }
             let stem = video.displayTitle.replacingOccurrences(of: #"[\\/:*?"<>|]+"#, with: " ", options: .regularExpression)
             let dst = FileManager.default.temporaryDirectory.appendingPathComponent("\(stem)_\(file.name)")
             try? FileManager.default.removeItem(at: dst)
@@ -166,9 +166,9 @@ struct SaveVideoButton: View {
             try await PHPhotoLibrary.shared().performChanges {
                 PHAssetCreationRequest.creationRequestForAssetFromVideo(atFileURL: dst)
             }
-            state = "已存到相册"
+            state = String(localized: "已存到相册")
         } catch {
-            state = "没存上：" + error.localizedDescription
+            state = String(localized: "没存上：\(error.localizedDescription)")
         }
     }
 }

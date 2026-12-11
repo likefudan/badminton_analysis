@@ -157,7 +157,8 @@ final class RallyVideoWriter {
                         // the label of the rally playing now: the last one whose time has come
                         if let l = clip.labels.last(where: { $0.atS - clip.startS <= local + 1e-6 }) ?? clip.labels.first {
                             if labels[l.number] == nil {
-                                labels[l.number] = Self.label(RallyCut.labelText(number: l.number, lengthS: l.lengthS, total: totalRallies),
+                                labels[l.number] = Self.label(L10n.lang == "zh-Hans" ? RallyCut.labelText(number: l.number, lengthS: l.lengthS, total: totalRallies)
+                                                              : String(localized: "回合 \(l.number)/\(totalRallies) · \(String(format: "%.0f", l.lengthS)) 秒"),
                                                               videoHeight: outH)
                             }
                             if let img = labels[l.number] { Self.draw(img, on: dst, margin: margin) }

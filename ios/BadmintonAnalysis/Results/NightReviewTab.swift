@@ -39,7 +39,7 @@ extension ReviewTab {
     private var nightBusy: some View {
         HStack(spacing: 10) {
             ProgressView().tint(Night.secondary)
-            Text(running?.question.map { "正在回答「\($0)」，大约要一分钟…" } ?? "正在写报告，大约要一分钟…")
+            Text(running?.question.map { String(localized: "正在回答「\($0)」，大约要一分钟…") } ?? String(localized: "正在写报告，大约要一分钟…"))
                 .font(.system(size: 15)).foregroundStyle(Night.secondary)
             Spacer(minLength: 0)
         }
@@ -73,7 +73,7 @@ extension ReviewTab {
         .nightCard(padding: 16)
     }
 
-    private static let starters = ["下次最该先练哪一项？", "我的失误主要出在哪？"]
+    private static var starters: [String] { [String(localized: "下次最该先练哪一项？"), String(localized: "我的失误主要出在哪？")] }
 
     /// 选模型：只有服务器发了模型列表（超级管理员的账号）才出现。按哪一家分组；选回默认的那个就跟着网站设置走。
     private func modelPicker(_ list: [AIInfo.Model]) -> some View {
@@ -101,7 +101,7 @@ extension ReviewTab {
             } label: {
                 HStack(spacing: 6) {
                     VStack(alignment: .trailing, spacing: 1) {
-                        Text(current?.label ?? "默认").font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.text)
+                        Text(current?.label ?? String(localized: "默认")).font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.text)
                         if providers.count > 1, let p = current?.provider {
                             Text(p).font(.system(size: 11)).foregroundStyle(Night.secondary)
                         }
@@ -111,7 +111,7 @@ extension ReviewTab {
                 .padding(.horizontal, 14).frame(minHeight: 44)
                 .overlay(Capsule().stroke(Night.outline, lineWidth: 1))
             }
-            .accessibilityLabel("模型：\(current?.label ?? "默认")")
+            .accessibilityLabel("模型：\(current?.label ?? String(localized: "默认"))")
         }
     }
 
@@ -123,7 +123,7 @@ extension ReviewTab {
             Button("写一份报告") { run(question: nil) }.buttonStyle(NightPrimaryButtonStyle(height: 52))
         } else {
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(Self.starters + (video.isDoubles ? ["我和搭档的站位有什么问题？"] : []), id: \.self) { q in
+                ForEach(Self.starters + (video.isDoubles ? [String(localized: "我和搭档的站位有什么问题？")] : []), id: \.self) { q in
                     Button { question = q } label: {
                         Text(q).font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.text)
                             .padding(.horizontal, 14).frame(minHeight: 44)
@@ -172,9 +172,9 @@ extension ReviewTab {
             HStack(spacing: 10) {
                 Button("复制提示词") {
                     Task {
-                        guard let p = await prompt() else { copied = "这段录像没有可以写报告的统计摘要"; return }
+                        guard let p = await prompt() else { copied = String(localized: "这段录像没有可以写报告的统计摘要"); return }
                         UIPasteboard.general.string = p
-                        copied = "已复制（\(p.count) 字），粘贴到你的 AI 里就行"
+                        copied = String(localized: "已复制（\(p.count) 字），粘贴到你的 AI 里就行")
                     }
                 }
                 .buttonStyle(NightOutlineButtonStyle())

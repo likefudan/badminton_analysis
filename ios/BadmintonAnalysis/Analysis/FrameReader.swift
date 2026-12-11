@@ -131,6 +131,7 @@ final class FrameReader {
 
 struct AnalysisError: LocalizedError {
     let message: String
-    init(_ m: String) { message = m }
+    /// Literal messages are looked up in the string catalog (the person sees them).
+    init(_ m: String.LocalizationValue) { message = String(localized: m) }
     var errorDescription: String? { message }
 }

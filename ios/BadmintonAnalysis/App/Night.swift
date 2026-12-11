@@ -99,15 +99,15 @@ struct NightOutlineButtonStyle: ButtonStyle {
 /// 一个大数字加一行说明。
 struct NightStat: View {
     let value: String
-    var unit: String = ""
-    let label: String
+    var unit: LocalizedStringKey? = nil
+    let label: LocalizedStringKey
     var size: CGFloat = 26
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(value).font(Night.num(size)).foregroundStyle(Night.text)
-                if !unit.isEmpty { Text(unit).font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.secondary) }
+                if let unit { Text(unit).font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.secondary) }
             }
             .lineLimit(1).minimumScaleFactor(0.6)
             Text(label).font(.system(size: 12)).foregroundStyle(Night.secondary)
@@ -138,10 +138,20 @@ struct NightRing: View {
 /// 菜单和「我」里的一行：图标、标题、一行说明，右边是箭头或者别的东西。
 struct NightRow<Trailing: View>: View {
     var icon: String? = nil
-    let title: String
+    let title: Text
     var sub: String? = nil
     var color: Color = Night.text
-    @ViewBuilder var trailing: () -> Trailing
+    var trailing: () -> Trailing
+
+    /// title: a literal is looked up in the string catalog; sub is shown as given (localize it at the call).
+    init(icon: String? = nil, title: LocalizedStringKey, sub: String? = nil, color: Color = Night.text, @ViewBuilder trailing: @escaping () -> Trailing) {
+        self.icon = icon; self.title = Text(title); self.sub = sub; self.color = color; self.trailing = trailing
+    }
+    /// A title that is not text of the app (a name, a file name): shown as it is.
+    @_disfavoredOverload
+    init(icon: String? = nil, title: String, sub: String? = nil, color: Color = Night.text, @ViewBuilder trailing: @escaping () -> Trailing) {
+        self.icon = icon; self.title = Text(verbatim: title); self.sub = sub; self.color = color; self.trailing = trailing
+    }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -149,7 +159,7 @@ struct NightRow<Trailing: View>: View {
                 Image(systemName: icon).font(.system(size: 17)).foregroundStyle(color == Night.text ? Night.secondary : color).frame(width: 26)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(color)
+                title.font(.system(size: 16, weight: .semibold)).foregroundStyle(color)
                 if let sub, !sub.isEmpty { Text(sub).font(.system(size: 13)).foregroundStyle(Night.secondary).lineLimit(2) }
             }
             Spacer(minLength: 8)
@@ -162,6 +172,10 @@ struct NightRow<Trailing: View>: View {
 }
 
 extension NightRow where Trailing == NightChevron {
+    init(icon: String? = nil, title: LocalizedStringKey, sub: String? = nil, color: Color = Night.text) {
+        self.init(icon: icon, title: title, sub: sub, color: color) { NightChevron() }
+    }
+    @_disfavoredOverload
     init(icon: String? = nil, title: String, sub: String? = nil, color: Color = Night.text) {
         self.init(icon: icon, title: title, sub: sub, color: color) { NightChevron() }
     }
@@ -192,8 +206,8 @@ struct NightGroup<Content: View>: View {
 
 /// 一组的小标题。
 struct NightSectionTitle: View {
-    let text: String
-    init(_ text: String) { self.text = text }
+    let text: LocalizedStringKey
+    init(_ text: LocalizedStringKey) { self.text = text }
     var body: some View {
         Text(text).font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.secondary)
             .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 4)

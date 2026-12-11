@@ -31,7 +31,7 @@ final class CourtAutoCalibration {
         var confidencePct: Int
         var attempts: [Attempt]
         var preview: CGImage?  // the first frame of the chosen moment with the court drawn on it
-        var summary: String { "采用第 \(fmt(timeS)) 秒的画面，线条重合度 \(confidencePct)%" }
+        var summary: String { String(localized: "采用第 \(fmt(timeS)) 秒的画面，线条重合度 \(confidencePct)%") }
     }
 
     let video: URL
@@ -56,13 +56,13 @@ final class CourtAutoCalibration {
         var forHand: (pct: Int, median: ByteImage, guess: CourtCalibration?, t: Double)?
         for (n, t) in times.enumerated() {
             if cancelled { throw CancellationError() }
-            let note = best.map { "；目前最好 \($0.pct)%" } ?? ""
-            progress("第 \(n + 1)/\(times.count) 次，用第 \(fmt(t)) 秒的画面\(note)", Double(n) / Double(times.count))
+            let note = best.map { String(localized: "；目前最好 \($0.pct)%") } ?? ""
+            progress(String(localized: "第 \(n + 1)/\(times.count) 次，用第 \(fmt(t)) 秒的画面\(note)"), Double(n) / Double(times.count))
             let t0 = Date()
             let idx = min(Int(t * fps), last)
             let wanted = (0..<5).map { idx + Int((Double($0) * 0.5 * fps).rounded(.toNearestOrEven)) }.filter { $0 <= last }
             let images = try await readFrames(wanted, fps: fps)
-            if images.isEmpty { lastError = "读不到第 \(fmt(t)) 秒的画面"; continue }
+            if images.isEmpty { lastError = String(localized: "读不到第 \(fmt(t)) 秒的画面"); continue }
             let (outcome, med): (Swift.Result<AutoCalibration, Error>, ByteImage) = await Task.detached(priority: .userInitiated) {
                 let med = AutoCalImage.medianFrame(images)
                 return (Swift.Result { try AutoCal.calibrate(med) }, med)
@@ -82,7 +82,7 @@ final class CourtAutoCalibration {
                 if best == nil || pct > best!.pct { best = (pct, res, t, images[0]) }
                 if pct >= Self.goodConfidence { break }
             case .failure(let e):
-                lastError = "自动标定失败：\(e)"
+                lastError = String(localized: "自动标定失败：\(String(describing: e))")
                 let near = (e as? AutoCalibrationError)?.result
                 let pct = near.map { Int(($0.confidence * 100).rounded(.toNearestOrEven)) } ?? -1
                 if forHand == nil || pct > forHand!.pct { forHand = (pct, med, near?.calib, t) }
@@ -92,7 +92,7 @@ final class CourtAutoCalibration {
         }
         guard let best else {
             if let h = forHand {
-                throw ManualCourtNeeded(message: "自动标定球场失败（试了录像里的 \(times.count) 个时刻）。\(lastError)",
+                throw ManualCourtNeeded(message: String(localized: "自动标定球场失败（试了录像里的 \(times.count) 个时刻）。\(lastError)"),
                                         frame: h.median, guess: h.guess, timeS: h.t)
             }
             throw AnalysisError("自动标定球场失败（试了录像里的 \(times.count) 个时刻）。\(lastError)\n请确认整片球场（四条边线和两条底线）都在画面里。")

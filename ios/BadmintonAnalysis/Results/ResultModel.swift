@@ -48,6 +48,17 @@ final class ResultModel: ObservableObject {
         jobs.setRallyEdit(videoId, edit)
     }
 
+    /// Who won a rally (near | far | none), by its last hit's frame and, for a span set by hand, with the span too.
+    func setWinner(_ r: RallyTable.Row, _ winner: String) {
+        let frame = r.labelFrame ?? r.lastFrame
+        rallyLabels[String(frame)] = winner
+        jobs.setRallyWinner(videoId, frame: frame, winner: winner)
+        if let eid = r.editId, let i = rallyEdits.firstIndex(where: { $0.id == eid }) {
+            rallyEdits[i].winner = winner
+            jobs.setRallyEditWinner(videoId, editId: eid, winner: winner)
+        }
+    }
+
     func undoEdit(_ id: String) {
         rallyEdits.removeAll { $0.id == id }
         jobs.removeRallyEdit(videoId, editId: id)
@@ -56,7 +67,7 @@ final class ResultModel: ObservableObject {
     func names(_ v: Video) -> [String: String] {
         var n: [String: String] = [:]
         for p in movement?["players"].array ?? [] {
-            if let id = p["id"].string, let name = p["name"].string, !name.isEmpty { n[id] = name }
+            if let id = p["id"].string, let name = p["name"].string, !name.isEmpty { n[id] = L10n.name(name) }
         }
         for (k, val) in v.playerNames ?? [:] { n[k] = val }
         return n
@@ -134,8 +145,10 @@ enum NameSwap {
         var pats: [(String, String, Int)] = []
         for (id, name) in now {
             pats.append(("球员\\s?\(NSRegularExpression.escapedPattern(for: id))(?!\\d)", name, 99))
+            // the report written in English or Traditional Chinese calls them Player N / 球員 N
+            pats.append(("(?:Player|球員)\\s?\(NSRegularExpression.escapedPattern(for: id))(?!\\d)", name, 99))
             if let n = Int(id), zh.indices.contains(n) { pats.append(("球员\(zh[n])(?![一二三四五六七八九十])", name, 99)) }
-            for old in was[id] ?? [] where !old.isEmpty && old != name && old.range(of: "^球员\\s?\\d+$", options: .regularExpression) == nil {
+            for old in was[id] ?? [] where !old.isEmpty && old != name && old.range(of: "^(?:球员|球員|Player)\\s?\\d+$", options: .regularExpression) == nil {
                 pats.append((NSRegularExpression.escapedPattern(for: old), name, old.count))
             }
         }
