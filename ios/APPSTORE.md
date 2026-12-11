@@ -96,7 +96,7 @@ Thank you for reviewing Badminton Analysis.
 No account is needed. The app analyses a badminton match video entirely on the device (Core ML) and keeps the video and the results on the device; nothing is uploaded.
 
 To try it:
-1. Tap "选一段录像来分析" (Pick a video to analyse; "分析新录像" once there are recordings) and pick a badminton match recorded from behind the baseline with the whole court visible. A sample video you can save to Photos: <LINK TO SAMPLE VIDEO>
+1. Tap "选一段录像来分析" (Pick a video to analyse; "分析新录像" once there are recordings) and pick a badminton match recorded from behind the baseline with the whole court visible. A sample video (1 minute, 89 MB): https://ba.llmat.dev/api/v1/models/files/review-sample/badminton-sample.mov. Open the link in Safari on the iPhone and download it, then in the Files app open it, tap Share and choose "Save Video" so it appears in Photos.
 2. The first run downloads the analysis models (about 200 MB), then shows progress. A 1-minute clip takes about 3 minutes on a recent iPhone; analysis can continue in the background.
 3. Open the result: the rally video is at the top with a timeline of the rallies under it, then four tabs: 概览 (overview), 击球 (shot by shot), 跑位 (movement & positioning), AI 教练 (AI report).
 
@@ -176,7 +176,7 @@ PNG 不能带透明通道（模拟器截图没有）。英文版可以用同一�
    5. Actions › 「部署 ba.llmat.dev」› Run workflow，让 Worker 拿到新 secret。
 2. **签协议**：https://appstoreconnect.apple.com › 业务（Business）› 同意最新的《Apple Developer Program 许可协议》。免费 App **不用**填税务和银行信息（只有收费或内购才需要）。
 3. **建 App**：App Store Connect › App › 「+」› 新建 App：平台 iOS，名称 `Badminton Analysis`（被占用就用 `Badminton Analysis – BA` 之类），主要语言简体中文，套装 ID 选 `dev.llmat.badmintonanalysis`，SKU `badmintonanalysis`，用户访问权限「完全访问」。
-4. **示例录像和审核员账号**：准备一段 1 分钟左右、球友都同意给 Apple 审核员看的比赛录像，放到能直接下载的地方（比如 iCloud 共享链接），链接填进审核备注的 `<LINK TO SAMPLE VIDEO>`。再在网站「设置 › App 审核员账号」点「生成新密码」，把邮箱和密码填进「登录信息」（AI 报告要批准过的账号，审核员要用它）。
+4. **示例录像和审核员账号**：已经准备好：IMG_1191（1 分钟，球友都同意公开）传到了 R2 的 `models/review-sample/badminton-sample.mov`，不用登录就能下载：https://ba.llmat.dev/api/v1/models/files/review-sample/badminton-sample.mov（sha256 `8ec9022d…8918`，2026-12-11 核对过能下载、和原片逐字节相同）。走的是模型下载那条不用登录的地址，所以别把 R2 的 `models/review-sample/` 删掉；要换录像就用节点钥匙 PUT 到同一个地址。再在网站「设置 › App 审核员账号」点「生成新密码」，把邮箱和密码填进「登录信息」（AI 报告要批准过的账号，审核员要用它）。
 5. **填 App 信息**：按这份文档的「描述」「App 隐私」「年龄分级」「App 审核信息」填；隐私政策和支持网址照抄；上传截图（`/mnt/project-files/appstore/` 或 Mac 上的截图目录）。
 6. **Apple 小型企业计划（App Store Small Business Program）**：用户决定申请（2026-12-09）。https://developer.apple.com/app-store/small-business-program/ 用账号持有人登录申请，填关联的开发者账号（没有就填「无」）。它除了把付费 App / 内购的佣金从 30% 降到 15%，更重要的是：按项目的调研（https://claude.ai/artifact/Be3EpDE8G98zXFU5b8GVyu），小型企业计划的成员（下载量 200 万以下）可以免费用 Apple 的 Private Cloud Compute 模型（`PrivateCloudComputeLanguageModel`），这是以后 AI 报告走 Apple 云端的前提。同时要申请 PCC 的 entitlement。申请不影响审核。
 7. **支持邮箱**：隐私政策和支持页写的联系邮箱是 `support@llmat.dev`。在 Cloudflare › llmat.dev › 电子邮件 › 电子邮件路由里开启路由，加一条规则 `support@llmat.dev` → 你的邮箱（要点一下验证邮件）。不想用这个地址就告诉我换成别的。
