@@ -63,6 +63,46 @@ final class CoachTests: XCTestCase {
         XCTAssertEqual(CoachReport.promptAll(load: load), want)
     }
 
+    /// The English and Traditional Chinese reports (the app in those languages): for every case, every
+    /// player's report is filled in (no {field} left), has no Simplified-only wording, and passes its own
+    /// number check against that language's drill library. The texts and drills have the same keys and ids.
+    func testOtherLanguages() throws {
+        for lang in [CoachLanguage.en, .zhHant] {
+            let T = Findings.texts(lang), D = Findings.drills(lang)
+            XCTAssertEqual(D["drills"]?.array?.map { $0["id"]! }, Findings.drills["drills"]?.array?.map { $0["id"]! }, "\(lang) drill ids")
+            for key in ["saw", "why", "target", "good", "rules"] {
+                guard case let .object(a)? = Findings.texts[key], case let .object(b)? = T[key] else { XCTFail("\(lang) \(key)"); continue }
+                XCTAssertEqual(Set(a.map(\.0)), Set(b.map(\.0)), "\(lang) \(key) keys")
+            }
+            for c in try Golden.load("coach")["cases"]!.array! {
+                func opt(_ k: String) -> JSON? { c[k].flatMap { $0 == .null ? nil : $0 } }
+                var sigma: [Int: JSON] = [:]
+                if case let .object(s)? = opt("sigma") { for (k, v) in s { sigma[Int(k)!] = v } }
+                let doc = Findings.find(movement: c["movement"]!, positioning: opt("positioning")?.array ?? [], strokes: opt("strokes"),
+                                        points: opt("points"), technique: opt("technique"), sigma: sigma, source: c["name"]?.string ?? "?")
+                let coach = CoachReport.document(doc, lang: lang)
+                // Player names in the test data are Chinese (甲, 乙…); a report may name the partner too.
+                let names = (coach["reports"]?.array ?? []).compactMap { $0["name"]?.string }.filter { !$0.isEmpty }
+                for rep in coach["reports"]?.array ?? [] {
+                    let text = rep["text"]?.string ?? ""
+                    XCTAssertFalse(text.contains("{") || text.contains("}"), "\(lang): unfilled field in\n\(text)")
+                    if lang == .en {
+                        let stripped = names.reduce(text) { $0.replacingOccurrences(of: $1, with: "") }
+                        XCTAssertNil(stripped.range(of: "[\\u{4e00}-\\u{9fff}]", options: .regularExpression),
+                                     "en: Chinese left in\n\(text)")
+                    } else {
+                        for zh in ["这", "们", "练", "场", "动", "数", "说", "时"] { XCTAssertFalse(text.contains(zh), "zh-Hant: \(zh) in\n\(text)") }
+                    }
+                    let (times, values) = CoachReport.allowedNumbers(doc, playerId: rep["player_id"]!, library: D)
+                    XCTAssertEqual(CoachReport.checkNumbers(text, times: times, values: values), [], "\(lang): own number check\n\(text)")
+                }
+                XCTAssertFalse(coach["prompt_all"]?.string?.isEmpty ?? true)
+            }
+        }
+        print(CoachReport.document(Findings.find(movement: try Golden.load("coach")["cases"]!.array![0]["movement"]!, positioning: [],
+                                                 strokes: nil, points: nil, technique: nil, sigma: [:], source: "x"), lang: .en)["prompt_all"]?.string ?? "")
+    }
+
     /// The bundled files are the ones Python reads.
     func testBundledFiles() throws {
         XCTAssertEqual(Findings.drills["drills"]?.array?.count ?? 0, 42)

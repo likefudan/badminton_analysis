@@ -1,0 +1,1392 @@
+{
+  "sourceLanguage": "zh-Hans",
+  "strings": {
+    "两脚间距（躯干长）": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "stance width (torso lengths)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "兩腳間距（軀幹長）"
+          }
+        }
+      }
+    },
+    "中场中路": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mid-court center"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中場中路"
+          }
+        }
+      }
+    },
+    "中场右侧": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mid-court right"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中場右側"
+          }
+        }
+      }
+    },
+    "中场左侧": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mid-court left"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中場左側"
+          }
+        }
+      }
+    },
+    "主动失误": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unforced error"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "非受迫性失誤"
+          }
+        }
+      }
+    },
+    "出界": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "out"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出界"
+          }
+        }
+      }
+    },
+    "击球时肘角（画面里）": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "elbow angle at contact (in frame)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "擊球時肘角（畫面裡）"
+          }
+        }
+      }
+    },
+    "击球点高度（躯干长）": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "contact height (torso lengths)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "擊球點高度（軀幹長）"
+          }
+        }
+      }
+    },
+    "制胜球": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "winner"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "制勝球"
+          }
+        }
+      }
+    },
+    "前场中路": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "front center"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前場中路"
+          }
+        }
+      }
+    },
+    "前场右侧": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "front right"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前場右側"
+          }
+        }
+      }
+    },
+    "前场左侧": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "front left"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前場左側"
+          }
+        }
+      }
+    },
+    "劈吊": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "slice drop"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "劈吊"
+          }
+        }
+      }
+    },
+    "劈杀": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "slice smash"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "劈殺"
+          }
+        }
+      }
+    },
+    "勾对角": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cross net"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "勾球"
+          }
+        }
+      }
+    },
+    "单打": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "singles"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "單打"
+          }
+        }
+      }
+    },
+    "双打": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "doubles"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雙打"
+          }
+        }
+      }
+    },
+    "发球": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "serve"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發球"
+          }
+        }
+      }
+    },
+    "发短球": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "short serve"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發短球"
+          }
+        }
+      }
+    },
+    "发长球": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "long serve"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發長球"
+          }
+        }
+      }
+    },
+    "受迫失误": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "forced error"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受迫性失誤"
+          }
+        }
+      }
+    },
+    "吊球": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "drop"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切球"
+          }
+        }
+      }
+    },
+    "吊球像杀球的程度（越小越像）": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "drop disguise (smaller = more like a smash)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切球像殺球的程度（越小越像）"
+          }
+        }
+      }
+    },
+    "后场中路": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rear center"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "後場中路"
+          }
+        }
+      }
+    },
+    "后场右侧": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rear right"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "後場右側"
+          }
+        }
+      }
+    },
+    "后场左侧": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rear left"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "後場左側"
+          }
+        }
+      }
+    },
+    "后场抽平": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rear-court drive"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "後場抽平球"
+          }
+        }
+      }
+    },
+    "对角": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cross-court"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "對角"
+          }
+        }
+      }
+    },
+    "平抽": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "drive"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平抽球"
+          }
+        }
+      }
+    },
+    "平高": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "attacking clear"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平高"
+          }
+        }
+      }
+    },
+    "平高球": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "attacking clear"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平高球"
+          }
+        }
+      }
+    },
+    "引拍时肘高（躯干长）": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "elbow height in backswing (torso lengths)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引拍時肘高（軀幹長）"
+          }
+        }
+      }
+    },
+    "弯曲那条腿的膝角": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "knee angle of the bent leg"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "彎曲那條腿的膝角"
+          }
+        }
+      }
+    },
+    "手腕最快速度（躯干长/秒）": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "peak wrist speed (torso lengths/s)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手腕最快速度（軀幹長/秒）"
+          }
+        }
+      }
+    },
+    "扑球": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "net kill"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "撲球"
+          }
+        }
+      }
+    },
+    "抽挡": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "drive/block"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "抽擋"
+          }
+        }
+      }
+    },
+    "挑球": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "lift"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "挑球"
+          }
+        }
+      }
+    },
+    "挡网": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "block"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "擋小球"
+          }
+        }
+      }
+    },
+    "推扑": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "push/kill"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推撲"
+          }
+        }
+      }
+    },
+    "推球": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "push"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推球"
+          }
+        }
+      }
+    },
+    "搓球": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "spinning net shot"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搓球"
+          }
+        }
+      }
+    },
+    "收吊": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "held drop"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收吊"
+          }
+        }
+      }
+    },
+    "放网": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "net shot"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放小球"
+          }
+        }
+      }
+    },
+    "未知": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unknown"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知"
+          }
+        }
+      }
+    },
+    "杀球": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "smash"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "殺球"
+          }
+        }
+      }
+    },
+    "没过网": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "into the net"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "掛網"
+          }
+        }
+      }
+    },
+    "点杀": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wrist smash"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點扣"
+          }
+        }
+      }
+    },
+    "界内": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "界內"
+          }
+        }
+      }
+    },
+    "直线": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "straight"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直線"
+          }
+        }
+      }
+    },
+    "网下 × 右边线": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "below the net × right sideline"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "網下 × 右邊線"
+          }
+        }
+      }
+    },
+    "网下 × 左边线": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "below the net × left sideline"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "網下 × 左邊線"
+          }
+        }
+      }
+    },
+    "起跳高度（躯干长）": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "jump height (torso lengths)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "起跳高度（軀幹長）"
+          }
+        }
+      }
+    },
+    "躯干前倾（度）": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "trunk lean (degrees)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "軀幹前傾（度）"
+          }
+        }
+      }
+    },
+    "转体幅度": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "body turn"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轉體幅度"
+          }
+        }
+      }
+    },
+    "过渡吊球": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "passive drop"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "過渡切球"
+          }
+        }
+      }
+    },
+    "近端": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "near side"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "近端"
+          }
+        }
+      }
+    },
+    "近端前发球线 × 中线": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "near short service line × center line"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "近端前發球線 × 中線"
+          }
+        }
+      }
+    },
+    "近端前发球线 × 右边线": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "near short service line × right sideline"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "近端前發球線 × 右邊線"
+          }
+        }
+      }
+    },
+    "近端前发球线 × 左边线": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "near short service line × left sideline"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "近端前發球線 × 左邊線"
+          }
+        }
+      }
+    },
+    "近端双打后发球线 × 右边线": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "near doubles long service line × right sideline"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "近端雙打後發球線 × 右邊線"
+          }
+        }
+      }
+    },
+    "近端双打后发球线 × 左边线": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "near doubles long service line × left sideline"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "近端雙打後發球線 × 左邊線"
+          }
+        }
+      }
+    },
+    "近端右角": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "near right corner"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "近端右角"
+          }
+        }
+      }
+    },
+    "近端左角": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "near left corner"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "近端左角"
+          }
+        }
+      }
+    },
+    "远端": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "far side"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遠端"
+          }
+        }
+      }
+    },
+    "远端前发球线 × 中线": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "far short service line × center line"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遠端前發球線 × 中線"
+          }
+        }
+      }
+    },
+    "远端前发球线 × 右边线": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "far short service line × right sideline"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遠端前發球線 × 右邊線"
+          }
+        }
+      }
+    },
+    "远端前发球线 × 左边线": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "far short service line × left sideline"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遠端前發球線 × 左邊線"
+          }
+        }
+      }
+    },
+    "远端双打后发球线 × 右边线": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "far doubles long service line × right sideline"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遠端雙打後發球線 × 右邊線"
+          }
+        }
+      }
+    },
+    "远端双打后发球线 × 左边线": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "far doubles long service line × left sideline"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遠端雙打後發球線 × 左邊線"
+          }
+        }
+      }
+    },
+    "远端右角": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "far right corner"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遠端右角"
+          }
+        }
+      }
+    },
+    "远端左角": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "far left corner"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遠端左角"
+          }
+        }
+      }
+    },
+    "防守抽球": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "defensive drive"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "防守回抽"
+          }
+        }
+      }
+    },
+    "防守挑球": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "defensive lift"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "防守回挑"
+          }
+        }
+      }
+    },
+    "随挥幅度（躯干长）": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "follow-through (torso lengths)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隨揮幅度（軀幹長）"
+          }
+        }
+      }
+    },
+    "高远": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "clear"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "長球"
+          }
+        }
+      }
+    },
+    "高远/平高": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "clear"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "長球/平高球"
+          }
+        }
+      }
+    },
+    "高远球": {
+      "comment": "A word the analysis writes into result files",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "clear"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "長球"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

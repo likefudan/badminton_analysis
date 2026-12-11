@@ -3,6 +3,11 @@
 // Same thresholds, gates and tie-breaks as the Python file, so the phone and the Mac say the same.
 import Foundation
 
+/// The language a coach report is worded in. Simplified Chinese is the one the Mac (coach_report.py) writes.
+public enum CoachLanguage: String, Sendable {
+    case zhHans = "zh-Hans", en, zhHant = "zh-Hant"
+}
+
 public enum Findings {
     public static let schema = "badminton.findings/1"
 
@@ -49,6 +54,16 @@ public enum Findings {
     public static let drills: JSON = bundled("coach_drills")
     /// coach_texts.json: every wording of the report, and the rule table.
     public static let texts: JSON = bundled("coach_texts")
+    /// The same two files in English and Traditional Chinese (coach_texts.en.json, …): the same keys, ids
+    /// and numbers, only the words differ. The findings themselves are the same in every language.
+    static let textsEn: JSON = bundled("coach_texts.en"), textsHant: JSON = bundled("coach_texts.zh-Hant")
+    static let drillsEn: JSON = bundled("coach_drills.en"), drillsHant: JSON = bundled("coach_drills.zh-Hant")
+    public static func texts(_ lang: CoachLanguage) -> JSON {
+        switch lang { case .zhHans: texts; case .en: textsEn; case .zhHant: textsHant }
+    }
+    public static func drills(_ lang: CoachLanguage) -> JSON {
+        switch lang { case .zhHans: drills; case .en: drillsEn; case .zhHant: drillsHant }
+    }
 
     struct Rule { let title: String, strength: String?, category: String, tier: String, trainable: Double, scale: Double }
     static func rule(_ id: String) -> Rule {

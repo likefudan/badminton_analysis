@@ -117,7 +117,7 @@ final class DeviceJobs: ObservableObject {
         for i in items.indices {
             if items[i].state == .running {  // the app was closed in the middle
                 items[i].state = .paused
-                items[i].note = "App 关掉时停在这里，接着分析"
+                items[i].note = String(localized: "App 关掉时停在这里，接着分析")
             }
             if items[i].state == .uploading || items[i].step == .upload {  // older versions: analysed, results are here
                 items[i].state = .done
@@ -166,7 +166,7 @@ final class DeviceJobs: ObservableObject {
             try fm.moveItem(at: clip.url, to: dir(job).appendingPathComponent(job.source))
         } catch {
             job.state = .failed
-            job.error = "拷不进 App：\(error.localizedDescription)"
+            job.error = String(localized: "拷不进 App：\(error.localizedDescription)")
         }
         job.meta = await Clips.probe(dir(job).appendingPathComponent(job.source))
         for s in Self.steps { job.steps[s.rawValue] = "pending" }
@@ -234,8 +234,8 @@ final class DeviceJobs: ObservableObject {
                 let watch = Task { @MainActor [weak self] in
                     while !Task.isCancelled {
                         if store.phase == .downloading || store.phase == .installing {
-                            let text = store.phase == .installing ? "在手机上准备分析模型（只有第一次）"
-                                : "下载分析模型 \(Int(store.fraction * 100))%（\(store.received / 1_048_576)/\(store.total / 1_048_576) MB）"
+                            let text = store.phase == .installing ? String(localized: "在手机上准备分析模型（只有第一次）")
+                                : String(localized: "下载分析模型 \(Int(store.fraction * 100))%（\(store.received / 1_048_576)/\(store.total / 1_048_576) MB）")
                             self?.update(id, persist: false) { $0.detail = text; $0.stepDetail[$0.step.rawValue] = text }
                             self?.updateContinued()
                         }
@@ -340,7 +340,7 @@ final class DeviceJobs: ObservableObject {
             $0.state = .done
             $0.finished = Date()
             $0.fraction = 1
-            $0.detail = "\(files) 个结果文件"
+            $0.detail = String(localized: "\(files) 个结果文件")
             $0.note = nil
             $0.redoOf = nil
             $0.needsRefinish = nil
@@ -348,7 +348,7 @@ final class DeviceJobs: ObservableObject {
         }
         if let j = self.job(id), let frames = j.frames, let busy = j.busySeconds { Pace.record(frames: frames, seconds: busy, height: j.meta["height"]) }
         trimLogs()
-        Notices.post(title: "分析完成", body: "\(job.displayTitle) 的分析结果出来了")
+        Notices.post(title: String(localized: "分析完成"), body: String(localized: "\(job.displayTitle) 的分析结果出来了"))
         pump()
     }
 
@@ -373,11 +373,11 @@ final class DeviceJobs: ObservableObject {
         update(id) {
             $0.state = .paused
             $0.needsCourt = true
-            $0.note = "自动标定没找到球场，请点「手动标定」，把球场的角点出来。"
+            $0.note = String(localized: "自动标定没找到球场，请点「手动标定」，把球场的角点出来。")
             $0.detail = message
         }
         if let job = job(id) {
-            Notices.post(title: "需要手动标定球场", body: "\(job.displayTitle)：自动标定没找到球场，打开 App 点「手动标定」")
+            Notices.post(title: String(localized: "需要手动标定球场"), body: String(localized: "\(job.displayTitle)：自动标定没找到球场，打开 App 点「手动标定」"))
         }
         finishBackground(success: false)
         pump()
@@ -399,7 +399,7 @@ final class DeviceJobs: ObservableObject {
             $0.error = message
             $0.steps[$0.step.rawValue] = "failed"
         }
-        if let job = job(id) { Notices.post(title: "分析失败", body: "\(job.displayTitle)：\(message)") }
+        if let job = job(id) { Notices.post(title: String(localized: "分析失败"), body: "\(job.displayTitle)：\(message)") }
         finishBackground(success: false)
         pump()
     }
@@ -494,7 +494,7 @@ final class DeviceJobs: ObservableObject {
         guard refinishing == nil, let job = job(id), canRefinish(id) else { return }
         refinishing = id
         defer { refinishing = nil }
-        refinishStatus[id] = "重跑后处理" + (why.isEmpty ? "" : "（\(why)）")
+        refinishStatus[id] = why.isEmpty ? String(localized: "重跑后处理") : String(localized: "重跑后处理（\(why)）")
         let a = analyser(job, video: "no-video")
         // The analysis empties the results folder before it writes. What came from the video (rally
         // videos, cover and frame pictures) and the AI report cannot be made again without the video:
@@ -505,13 +505,13 @@ final class DeviceJobs: ObservableObject {
         defer { restoreSetAside(job) }
         do {
             let files = try await Task.detached(priority: .userInitiated) {
-                try await a.refinish { p in Task { @MainActor in DeviceJobs.shared.refinishStatus[id] = "重跑后处理：\(p.step.label) · \(p.detail)" } }
+                try await a.refinish { p in Task { @MainActor in DeviceJobs.shared.refinishStatus[id] = String(localized: "重跑后处理：\(p.step.label) · \(p.detail)") } }
             }.value
             restoreSetAside(job)
             update(id) { $0.needsRefinish = nil; $0.resultsVersion = ($0.resultsVersion ?? 0) + 1 }
-            refinishStatus[id] = "重跑后处理完成，\(files.count) 个结果已更新"
+            refinishStatus[id] = String(localized: "重跑后处理完成，\(files.count) 个结果已更新")
         } catch {
-            refinishStatus[id] = "重跑后处理没成功：\(error.localizedDescription)"
+            refinishStatus[id] = String(localized: "重跑后处理没成功：\(error.localizedDescription)")
         }
     }
 
@@ -533,7 +533,7 @@ final class DeviceJobs: ObservableObject {
 
     /// Names or rally winners changed since the results were made: bake them in (before an AI report, or when the page closes).
     func refinishIfNeeded(_ id: String) async {
-        if job(id)?.needsRefinish == true { await refinish(id, why: "名字或回合胜负改了") }
+        if job(id)?.needsRefinish == true { await refinish(id, why: String(localized: "名字或回合胜负改了")) }
     }
 
     /// Drop the oldest recordings' logs beyond keepLogBytes (their results stay).
@@ -553,7 +553,7 @@ final class DeviceJobs: ObservableObject {
     func pause(_ id: String) {
         guard runningId == id, analysis != nil || modelTask != nil else { return }
         pausedByUser.insert(id)
-        update(id) { $0.note = "已暂停" }
+        update(id) { $0.note = String(localized: "已暂停") }
         stopWork()
     }
 
@@ -601,7 +601,7 @@ final class DeviceJobs: ObservableObject {
         task.expirationHandler = { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
-                if let id = self.runningId { self.update(id) { $0.note = "充电时的后台时间用完了，下次接着分析" } }
+                if let id = self.runningId { self.update(id) { $0.note = String(localized: "充电时的后台时间用完了，下次接着分析") } }
                 self.stopWork()
                 Self.scheduleLater()
             }
@@ -634,7 +634,7 @@ final class DeviceJobs: ObservableObject {
                 t.expirationHandler = { [weak self] in
                     Task { @MainActor in
                         guard let self else { return }
-                        if let id = self.runningId { self.update(id) { $0.note = "iOS 停了后台分析，打开 App 会接着分析" } }
+                        if let id = self.runningId { self.update(id) { $0.note = String(localized: "iOS 停了后台分析，打开 App 会接着分析") } }
                         self.stopWork()
                         Self.scheduleLater()
                     }
@@ -644,10 +644,10 @@ final class DeviceJobs: ObservableObject {
             }
         }
         guard ok else { return }
-        let r = BGContinuedProcessingTaskRequest(identifier: ident, title: "分析 \(job.displayTitle)", subtitle: "在手机上找人和球")
+        let r = BGContinuedProcessingTaskRequest(identifier: ident, title: String(localized: "分析 \(job.displayTitle)"), subtitle: String(localized: "在手机上找人和球"))
         r.strategy = .queue
         do { try BGTaskScheduler.shared.submit(r) } catch {
-            update(job.id) { $0.note = "iOS 没有给后台时间（\(error.localizedDescription)）：请留在 App 里，或者锁屏后回来接着分析" }
+            update(job.id) { $0.note = String(localized: "iOS 没有给后台时间（\(error.localizedDescription)）：请留在 App 里，或者锁屏后回来接着分析") }
         }
     }
 
@@ -656,7 +656,7 @@ final class DeviceJobs: ObservableObject {
               let id = runningId, let job = items.first(where: { $0.id == id }) else { return }
         t.progress.completedUnitCount = Int64(job.overall * 1000)
         var sub = job.step.label
-        if let e = job.etaSeconds { sub += " · 还要约 \(max(1, Int((e / 60).rounded()))) 分钟" }
+        if let e = job.etaSeconds { sub += String(localized: " · 还要约 \(max(1, Int((e / 60).rounded()))) 分钟") }
         t.updateTitle(t.title, subtitle: sub)
     }
 

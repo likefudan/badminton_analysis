@@ -105,12 +105,13 @@
 				};
 			};
 			buildConfigurationList = BA000000000000000000000B /* Build configuration list for PBXProject "BadmintonAnalysis" */;
-			developmentRegion = en;
+			developmentRegion = "zh-Hans";
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
 				Base,
 				"zh-Hans",
+				"zh-Hant",
 			);
 			mainGroup = BA0000000000000000000004;
 			minimizedProjectReferenceProxies = 1;
@@ -208,6 +209,7 @@
 				EXCLUDED_SOURCE_FILE_NAMES = "$(SRCROOT)/BadmintonAnalysis/Models/*";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "BadmintonAnalysis-Info.plist";
+				DEVELOPMENT_LANGUAGE = en;
 				INFOPLIST_KEY_CFBundleDisplayName = "Badminton Analysis";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "把分析结果的视频存到你的相册";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.sports";
@@ -244,6 +246,7 @@
 				EXCLUDED_SOURCE_FILE_NAMES = "$(SRCROOT)/BadmintonAnalysis/Models/*";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "BadmintonAnalysis-Info.plist";
+				DEVELOPMENT_LANGUAGE = en;
 				INFOPLIST_KEY_CFBundleDisplayName = "Badminton Analysis";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "把分析结果的视频存到你的相册";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.sports";

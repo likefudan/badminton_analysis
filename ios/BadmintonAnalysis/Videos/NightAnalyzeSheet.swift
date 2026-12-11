@@ -198,7 +198,7 @@ struct NightAnalyzeSheet: View {
             fact(c.meta["fps"].map { "\(Int($0.rounded()))" } ?? "—", "帧/秒")
             if let est {
                 divider
-                fact("约 " + short(est.seconds), est.source == .benchmark ? "预计（按测速）" : "预计处理", strong: true)
+                fact(String(localized: "约 \(short(est.seconds))"), est.source == .benchmark ? "预计（按测速）" : "预计处理", strong: true)
             }
         }
         .padding(.vertical, 2)
@@ -206,7 +206,7 @@ struct NightAnalyzeSheet: View {
 
     private var divider: some View { Rectangle().fill(Night.line).frame(width: 1, height: 28) }
 
-    private func fact(_ value: String, _ label: String, strong: Bool = false) -> some View {
+    private func fact(_ value: String, _ label: LocalizedStringKey, strong: Bool = false) -> some View {
         VStack(spacing: 2) {
             Text(value).font(Night.num(16)).foregroundStyle(strong ? Night.tint : Night.text).lineLimit(1).minimumScaleFactor(0.7)
             Text(label).font(.system(size: 11)).foregroundStyle(Night.secondary).lineLimit(1)
@@ -223,8 +223,8 @@ struct NightAnalyzeSheet: View {
     /// 约 25 分钟 / 约 1 小时 10 分
     private func short(_ s: Double) -> String {
         let m = max(1, Int((s / 60).rounded()))
-        if m < 60 { return "\(m) 分钟" }
-        return m % 60 == 0 ? "\(m / 60) 小时" : "\(m / 60) 小时 \(m % 60) 分"
+        if m < 60 { return String(localized: "\(m) 分钟") }
+        return m % 60 == 0 ? String(localized: "\(m / 60) 小时") : String(localized: "\(m / 60) 小时 \(m % 60) 分")
     }
 
     /// 这一段打的是双打还是单打。
@@ -237,7 +237,7 @@ struct NightAnalyzeSheet: View {
         .background(Night.surface2, in: Capsule())
     }
 
-    private func modeOption(_ mode: Binding<String>, _ value: String, _ title: String, _ icon: String) -> some View {
+    private func modeOption(_ mode: Binding<String>, _ value: String, _ title: LocalizedStringKey, _ icon: String) -> some View {
         let on = mode.wrappedValue == value
         return Button { mode.wrappedValue = value } label: {
             Label(title, systemImage: icon)
@@ -265,7 +265,7 @@ struct NightAnalyzeSheet: View {
         .nightCard(padding: 16, radius: 20)
     }
 
-    private func fact(_ icon: String, _ title: String, _ sub: String) -> some View {
+    private func fact(_ icon: String, _ title: LocalizedStringKey, _ sub: LocalizedStringKey) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon).font(.system(size: 17)).foregroundStyle(Night.secondary).frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
@@ -289,7 +289,7 @@ struct NightAnalyzeSheet: View {
             default:
                 EmptyView()
             }
-            Text("\(models.pendingBytes.map { $0 > 0 ? "约 \(max(1, $0 / 1_048_576)) MB" : "约 200 MB" } ?? "约 200 MB")，建议连 Wi‑Fi。点「开始分析」后自动下载，下完就开始；断了会接着下，以后不用再下。")
+            Text("约 \(models.pendingBytes.map { $0 > 0 ? max(1, $0 / 1_048_576) : 200 } ?? 200) MB，建议连 Wi‑Fi。点「开始分析」后自动下载，下完就开始；断了会接着下，以后不用再下。")
                 .font(.system(size: 13)).foregroundStyle(Night.secondary)
         }
         .nightCard(padding: 16, radius: 20)
@@ -330,7 +330,7 @@ struct NightAnalyzeSheet: View {
                 guard let movie = try await item.loadTransferable(type: OriginalMovie.self) else { throw CocoaError(.fileReadUnknown) }
                 await fill(k, url: movie.url, filename: movie.filename)
             } catch {
-                if let i = clips.firstIndex(where: { $0.key == k }) { clips[i].error = "取不出来：\(error.localizedDescription)" }
+                if let i = clips.firstIndex(where: { $0.key == k }) { clips[i].error = String(localized: "取不出来：\(error.localizedDescription)") }
             }
         }
     }

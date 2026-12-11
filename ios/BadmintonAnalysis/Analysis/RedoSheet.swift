@@ -129,15 +129,15 @@ struct RedoSheet: View {
     private func start() async {
         guard let item = picked else { return }
         error = nil
-        busy = "从相册取原片…"
+        busy = String(localized: "从相册取原片…")
         defer { busy = nil }
         do {
-            guard let movie = try await item.loadTransferable(type: OriginalMovie.self) else { error = "取不出这段录像"; return }
+            guard let movie = try await item.loadTransferable(type: OriginalMovie.self) else { error = String(localized: "取不出这段录像"); return }
             // the same recording? its length should match
             let meta = await Clips.probe(movie.url)
             if let want = video.meta?["duration"].double, let got = meta["duration"], want > 0, abs(want - got) > 1.0 {
                 try? FileManager.default.removeItem(at: movie.url)
-                error = String(format: "选的录像长 %.0f 秒，这段是 %.0f 秒：好像不是同一段", got, want)
+                error = String(localized: "选的录像长 \(Int(got.rounded())) 秒，这段是 \(Int(want.rounded())) 秒：好像不是同一段")
                 return
             }
             var region: [String: Any]? = nil
@@ -149,7 +149,7 @@ struct RedoSheet: View {
             dismiss()
             await jobs.redo(.init(url: movie.url, filename: movie.filename, title: video.displayTitle), video: video, mode: mode, region: region)
         } catch {
-            self.error = "取不出这段录像：\(error.localizedDescription)"
+            self.error = String(localized: "取不出这段录像：\(error.localizedDescription)")
         }
     }
 }

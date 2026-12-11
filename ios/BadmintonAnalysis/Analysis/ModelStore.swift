@@ -134,7 +134,7 @@ final class ModelStore: ObservableObject {
         r.timeoutInterval = 20
         let d = try await APIClient.shared.send(r)
         do { return try JSONDecoder().decode(Manifest.self, from: d) } catch {
-            throw APIError(status: 200, message: "模型清单看不懂：\(error.localizedDescription)")
+            throw APIError(status: 200, message: String(localized: "模型清单看不懂：\(error.localizedDescription)"))
         }
     }
 
@@ -143,7 +143,7 @@ final class ModelStore: ObservableObject {
         let m: Manifest
         do { m = try await manifest() } catch {
             if isReady { return }  // no network: go on with what is installed
-            throw APIError(status: (error as? APIError)?.status ?? 0, message: "下载不了分析模型：\(error.localizedDescription)")
+            throw APIError(status: (error as? APIError)?.status ?? 0, message: String(localized: "下载不了分析模型：\(error.localizedDescription)"))
         }
         latestVersion = m.version
         if m.version == Self.installedVersion && isReady { return }
@@ -166,7 +166,7 @@ final class ModelStore: ObservableObject {
                 try? FileManager.default.removeItem(at: dst)
                 // what people see names no model: the file goes to the log only
                 print("ModelStore: sha256 mismatch for \(f.path) in \(m.version)")
-                throw APIError(status: 0, message: "下载的分析模型校验不对，请再试一次")
+                throw APIError(status: 0, message: String(localized: "下载的分析模型校验不对，请再试一次"))
             }
             Self.markVerified(dst, f)
         }
@@ -200,7 +200,7 @@ final class ModelStore: ObservableObject {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                if attempt == 5 { throw APIError(status: 0, message: "下载模型时网络断了，再试一次会从断的地方接着下（\(error.localizedDescription)）") }
+                if attempt == 5 { throw APIError(status: 0, message: String(localized: "下载模型时网络断了，再试一次会从断的地方接着下（\(error.localizedDescription)）")) }
                 try await Task.sleep(for: .seconds(wait))
                 wait *= 2
             }
@@ -229,7 +229,7 @@ final class ModelStore: ObservableObject {
         let need = (m.totalBytes - downloadedBytes(m)) + m.totalBytes + 200 * 1024 * 1024
         if let v = try? root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]),
            let free = v.volumeAvailableCapacityForImportantUsage, free < need {
-            throw APIError(status: 0, message: "手机空间不够：分析模型要约 \(need / 1_048_576) MB，现在只剩 \(free / 1_048_576) MB")
+            throw APIError(status: 0, message: String(localized: "手机空间不够：分析模型要约 \(need / 1_048_576) MB，现在只剩 \(free / 1_048_576) MB"))
         }
     }
 
@@ -271,7 +271,7 @@ final class ModelStore: ObservableObject {
                 let compiled: URL
                 do { compiled = try await MLModel.compileModel(at: src) } catch {
                     print("ModelStore: could not compile \(name) of \(m.version): \(error)")
-                    throw APIError(status: 0, message: "分析模型在这台手机上准备不了，请再试一次（版本 \(m.version)）")
+                    throw APIError(status: 0, message: String(localized: "分析模型在这台手机上准备不了，请再试一次（版本 \(m.version)）"))
                 }
                 let out = dst.appendingPathComponent((name as NSString).deletingPathExtension + ".mlmodelc")
                 try? fm.removeItem(at: out)
@@ -323,7 +323,7 @@ private final class RangeDownload: NSObject, URLSessionDataDelegate, @unchecked 
                     completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 || status == 206 else {
-            failure = APIError(status: status, message: status == 429 ? "下载得太频繁，请过一分钟再试" : "下载模型失败（\(status)）")
+            failure = APIError(status: status, message: status == 429 ? String(localized: "下载得太频繁，请过一分钟再试") : String(localized: "下载模型失败（\(status)）"))
             completionHandler(.cancel)
             return
         }

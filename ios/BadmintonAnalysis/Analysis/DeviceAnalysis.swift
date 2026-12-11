@@ -186,7 +186,7 @@ final class DeviceAnalysis {
         } else {
             for name in ["rallies", "longest"] { try? FileManager.default.removeItem(at: resultsDir.appendingPathComponent("\(stem).\(name).mp4")) }
             do { src = try RallyCut.source(movement: doc("movement"), points: doc("points")) } catch {
-                note(["回合视频没剪：\(error.localizedDescription)"])
+                note([String(localized: "回合视频没剪：\(error.localizedDescription)")])
                 return
             }
             guard !src.rallies.isEmpty else { return }
@@ -197,11 +197,11 @@ final class DeviceAnalysis {
         }
         let rallies = src.rallies
         var jobs: [(String, String, [RallyCut.Clip])] = [
-            ("rallies", "剪只有回合的精简版", RallyCut.plan(rallies, durationS: duration, postS: src.postS)),
+            ("rallies", String(localized: "剪只有回合的精简版"), RallyCut.plan(rallies, durationS: duration, postS: src.postS)),
         ]
         if RallyCut.top > 0 {
             let idx = RallyCut.longest(rallies, top: RallyCut.top)
-            jobs.append(("longest", "剪最长的 \(idx.count) 个回合",
+            jobs.append(("longest", String(localized: "剪最长的 \(idx.count) 个回合"),
                          RallyCut.plan(idx.map { rallies[$0] }, durationS: duration, postS: src.postS, numbers: idx.map { $0 + 1 })))
         }
         let writer = RallyVideoWriter(video: video, firstPTS: cp.firstPTS ?? 0) { [weak self] in self?.stopped ?? true }
@@ -265,13 +265,13 @@ final class DeviceAnalysis {
         var imgs: [RGBImage] = []
         while let (i, sb) = try reader.nextSample() {
             if stopped { throw CancellationError() }
-            if i % 60 == 0 { progress(Progress(step: .background, fraction: Double(i) / Double(max(n, 1)), detail: "读第 \(i)/\(n) 帧")) }
+            if i % 60 == 0 { progress(Progress(step: .background, fraction: Double(i) / Double(max(n, 1)), detail: String(localized: "读第 \(i)/\(n) 帧"))) }
             guard wanted.contains(i) else { continue }
             let pb = try reader.upright(sb)
             imgs.append(withPixels(pb) { RGBImage.modelInput($0) })
         }
         guard !imgs.isEmpty else { throw AnalysisError("读不出录像的画面") }
-        progress(Progress(step: .background, fraction: 0.97, detail: "算 \(imgs.count) 帧的中值"))
+        progress(Progress(step: .background, fraction: 0.97, detail: String(localized: "算 \(imgs.count) 帧的中值")))
         let med = RGBImage.median(imgs)
         try Data(med.data).write(to: backgroundURL)
     }
@@ -502,8 +502,9 @@ final class DeviceAnalysis {
                     let rate = el > 5 ? Double(framesThisRun) / el : nil
                     let left = rate.map { Double(max(0, estimate - i)) / $0 }
                     progress(Progress(step: .frames, fraction: Double(i + 1) / Double(max(estimate, 1)),
-                                      detail: "第 \(i + 1)/\(estimate) 帧" + (rate.map { String(format: " · %.1f 帧/秒", $0) } ?? "")
-                                          + (cp.runs > 1 ? "（接着上次）" : ""),
+                                      detail: String(localized: "第 \(i + 1)/\(estimate) 帧")
+                                          + (rate.map { String(localized: " · \(String(format: "%.1f", $0)) 帧/秒") } ?? "")
+                                          + (cp.runs > 1 ? String(localized: "（接着上次）") : ""),
                                       framesPerSecond: rate, etaSeconds: left.map { $0 + 60 },
                                       perf: clock.snapshot(frames: framesThisRun, detectorOnGPU: models.detectorUnits == .cpuAndGPU)))
                 }
@@ -558,7 +559,7 @@ final class DeviceAnalysis {
                         progress: @escaping (Progress) -> Void) async throws -> [URL] {
         var st = given
         if st == nil {  // a new run: read the logs back
-            progress(Progress(step: .people, fraction: 0, detail: "读回上次的结果"))
+            progress(Progress(step: .people, fraction: 0, detail: String(localized: "读回上次的结果")))
             let fps: Double, size: (Int, Int)
             if let m = FrameMeta.load(metaURL) {
                 (fps, size) = (m.fps, (m.width, m.height))
@@ -585,12 +586,12 @@ final class DeviceAnalysis {
         let fps = st.fps, n = st.frames
 
         // people: tracking, movement, positioning, cards
-        progress(Progress(step: .people, fraction: 0.1, detail: "跟踪球员、算跑动和站位"))
+        progress(Progress(step: .people, fraction: 0.1, detail: String(localized: "跟踪球员、算跑动和站位")))
         var result = st.people.finish(names: names)
         files["\(stem).court.json"] = courtJSON
 
         // shuttle path
-        progress(Progress(step: .shuttle, fraction: 0.1, detail: "从每帧的候选点连出球路"))
+        progress(Progress(step: .shuttle, fraction: 0.1, detail: String(localized: "从每帧的候选点连出球路")))
         let data = st.people.skeleton
         var peaks = st.peaks, candidates = st.candidates
         if let region {  // heatmap pixels of the full frame (512 x 288), like shuttle --region
@@ -616,7 +617,7 @@ final class DeviceAnalysis {
         var techniqueDoc: JSON? = nil
         var techniqueStrokes: [Technique.Stroke] = []
         let perSide = result.playersPerSide
-        progress(Progress(step: .strokes, fraction: 0.1, detail: "找击球"))
+        progress(Progress(step: .strokes, fraction: 0.1, detail: String(localized: "找击球")))
         var hitOpts = Hits.Options()
         hitOpts.model = Self.bundledTrees("hit_classifier", features: Hits.features)
         hitOpts.sideModel = Self.bundledTrees("hit_side_model", features: Hits.sideFeatureNames)
@@ -628,7 +629,7 @@ final class DeviceAnalysis {
             var probs: [[Double]] = []
             for (k, clip) in prep.clips.enumerated() {
                 if stopped { throw CancellationError() }
-                if k % 20 == 0 { progress(Progress(step: .strokes, fraction: 0.2 + 0.7 * Double(k) / Double(max(1, prep.clips.count)), detail: "认第 \(k + 1)/\(prep.clips.count) 拍的类型")) }
+                if k % 20 == 0 { progress(Progress(step: .strokes, fraction: 0.2 + 0.7 * Double(k) / Double(max(1, prep.clips.count)), detail: String(localized: "认第 \(k + 1)/\(prep.clips.count) 拍的类型"))) }
                 probs.append(try bst.probs(clip))
             }
             let strokes = Strokes.classify(prep, probs: probs, data: data, fps: fps)
@@ -636,14 +637,14 @@ final class DeviceAnalysis {
             files["\(stem).strokes.json"] = Data(doc.serialized(indent: 1).utf8)
             strokesDoc = doc
             strokeNote = "\(strokes.count) 拍"
-            progress(Progress(step: .points, fraction: 0.3, detail: "判断每个回合谁得分"))
+            progress(Progress(step: .points, fraction: 0.3, detail: String(localized: "判断每个回合谁得分")))
             let tracking = PlayerTracker.track(data, calib: calib, playersPerSide: perSide)
             let pts = Points.run(strokes: doc["strokes"]?.array ?? [], fps: fps, shuttle: shuttle, data: data, tracking: tracking,
                                  court: calib, playersPerSide: perSide, labels: rallyLabels, video: filename)
             files["\(stem).points.json"] = Data(pts.serialized(indent: 1).utf8)
             pointsDoc = pts
             // 逐拍分析 (`badminton technique`): the near-court player's strokes against the pro reference
-            progress(Progress(step: .technique, fraction: 0.2, detail: "量每一拍的动作，和职业比"))
+            progress(Progress(step: .technique, fraction: 0.2, detail: String(localized: "量每一拍的动作，和职业比")))
             let reference = Technique.bundledReference()
             let tq = Technique.analyse(data, tracking: tracking, strokes: doc["strokes"]?.array ?? [], fps: fps,
                                        reference: reference, shuttle: shuttle)
@@ -664,7 +665,7 @@ final class DeviceAnalysis {
             result = PeopleAnalysis.rebase(result, rallies: src.rallies)
         }
         files.merge(PeopleAnalysis.files(result, stem: stem, video: filename, court: "\(stem).court.json")) { a, _ in a }
-        progress(Progress(step: .strokes, fraction: 0.9, detail: "画跑动和站位卡片"))
+        progress(Progress(step: .strokes, fraction: 0.9, detail: String(localized: "画跑动和站位卡片")))
         for (name, png) in Cards.render(result, stem: stem) { files[name] = png }
 
         // what the website gives the model for the AI report (review.py; numbers and text only)
@@ -689,7 +690,7 @@ final class DeviceAnalysis {
                                                       strokes: strokesDoc?["strokes"]?.array ?? []).serialized(indent: nil).utf8)
 
         // pictures: cover (list), frame (the web's analysis-region editor), court, numbered players
-        progress(Progress(step: .pictures, fraction: 0.2, detail: "封面和球员编号图"))
+        progress(Progress(step: .pictures, fraction: 0.2, detail: String(localized: "封面和球员编号图")))
         let duration = Double(n) / fps
         if hasVideo, let img = try? await Self.frameImage(video, at: duration * 0.1) {
             if let j = jpeg(img, width: 640) { files["cover.jpg"] = j }
@@ -723,7 +724,7 @@ final class DeviceAnalysis {
         // the pictures and slow-motion clips of the strokes with a note (stroke_shots.py): one more pass over the video
         let noted = StrokeShots.picked(techniqueStrokes).count
         if noted > 0 && hasVideo {
-            progress(Progress(step: .shots, fraction: 0, detail: "从视频里截出有提示的 \(noted) 拍"))
+            progress(Progress(step: .shots, fraction: 0, detail: String(localized: "从视频里截出有提示的 \(noted) 拍")))
             // iOS sometimes resets its media services in the middle of this pass over a 4K video (seen on
             // an iPhone 16 Pro Max, old and new frame pass alike: AVError.mediaServicesWereReset, -11819).
             // Then the pass is done once more from the start with a new reader; if it fails again the
@@ -734,7 +735,7 @@ final class DeviceAnalysis {
                 do {
                     let shots = try await StrokeShots.make(video: video, strokes: techniqueStrokes, fps: fps, nFrames: n, dir: resultsDir,
                                                            stem: stem, stop: { self.stopped }) { f in
-                        progress(Progress(step: .shots, fraction: f, detail: "截出有提示的 \(noted) 拍"))
+                        progress(Progress(step: .shots, fraction: f, detail: String(localized: "截出有提示的 \(noted) 拍")))
                     }
                     out += shots
                     break
@@ -754,7 +755,7 @@ final class DeviceAnalysis {
                 }
             }
         }
-        progress(Progress(step: .pictures, fraction: 1, detail: "\(out.count) 个结果文件"))
+        progress(Progress(step: .pictures, fraction: 1, detail: String(localized: "\(out.count) 个结果文件")))
         return out
     }
 
@@ -817,18 +818,18 @@ enum DeviceStep: String, CaseIterable, Codable {
 
     var label: String {
         switch self {
-        case .calibrate: return "标定球场"
-        case .background: return "准备找球"
-        case .frames: return "逐帧找人和球"
-        case .people: return "跑动和站位"
-        case .shuttle: return "球的轨迹"
-        case .strokes: return "击球和类型"
-        case .points: return "回合得失分"
-        case .technique: return "击球动作"
-        case .shots: return "逐拍截图"
-        case .pictures: return "封面和卡片"
-        case .video: return "剪回合视频"
-        case .upload: return "上传结果"
+        case .calibrate: return String(localized: "标定球场")
+        case .background: return String(localized: "准备找球")
+        case .frames: return String(localized: "逐帧找人和球")
+        case .people: return String(localized: "跑动和站位")
+        case .shuttle: return String(localized: "球的轨迹")
+        case .strokes: return String(localized: "击球和类型")
+        case .points: return String(localized: "回合得失分")
+        case .technique: return String(localized: "击球动作")
+        case .shots: return String(localized: "逐拍截图")
+        case .pictures: return String(localized: "封面和卡片")
+        case .video: return String(localized: "剪回合视频")
+        case .upload: return String(localized: "上传结果")
         }
     }
 }

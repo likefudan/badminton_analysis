@@ -15,12 +15,12 @@ struct NightJobView: View {
             VStack(alignment: .leading, spacing: 20) {
                 if job.needsCourt == true {
                     problem(tag: "停在「标定球场」", title: "找不到完整的球场线",
-                            text: "程序要先认出球场的边线，才能算每个人的位置和距离。这段录像里它没认出来，常见的原因是底线被挡住，或者球场没有全在画面里。\n\n你可以自己把球场的几个角在画面上拖到位，大约一分钟，然后接着分析。")
+                            text: String(localized: "程序要先认出球场的边线，才能算每个人的位置和距离。这段录像里它没认出来，常见的原因是底线被挡住，或者球场没有全在画面里。\n\n你可以自己把球场的几个角在画面上拖到位，大约一分钟，然后接着分析。"))
                     Button("自己标球场，再分析") { placingCourt = true }.buttonStyle(NightPrimaryButtonStyle())
                     remove("删除这段录像")
                     detail
                 } else if job.state == .failed {
-                    problem(tag: "没分析成", title: "停在「\(job.step.label)」这一步", text: job.error ?? "出错了，没有更多说明。")
+                    problem(tag: "没分析成", title: "停在「\(job.step.label)」这一步", text: job.error ?? String(localized: "出错了，没有更多说明。"))
                     Button("再试一次") { jobs.resume(job.id) }.buttonStyle(NightPrimaryButtonStyle())
                     if ManualCourt.frame(jobs.dir(job)) != nil {
                         Button("自己标球场") { placingCourt = true }.buttonStyle(NightOutlineButtonStyle(height: 52)).frame(maxWidth: .infinity)
@@ -59,10 +59,10 @@ struct NightJobView: View {
     }
 
     private var meta: String {
-        var parts = [job.singles ? "单打" : "双打"]
+        var parts = [L10n.singles(job.singles)]
         if let d = job.meta["duration"] { parts.append(Fmt.dur(d)) }
         if let h = job.meta["height"] {
-            parts.append((h >= 2160 ? "4K" : "\(Int(h))p") + (job.meta["fps"].map { " \(Int($0.rounded())) 帧" } ?? ""))
+            parts.append((h >= 2160 ? "4K" : "\(Int(h))p") + (job.meta["fps"].map { String(localized: " \(Int($0.rounded())) 帧") } ?? ""))
         }
         return parts.joined(separator: " · ")
     }
@@ -96,7 +96,7 @@ struct NightJobView: View {
                 VStack(spacing: 4) {
                     Text(headline).font(.system(size: 22, weight: .bold)).foregroundStyle(Night.text).multilineTextAlignment(.center)
                     Text(subline).font(.system(size: 14)).foregroundStyle(Night.secondary).multilineTextAlignment(.center)
-                    Text(meta + (job.redoOf != nil ? " · 重新分析" : "")).font(.system(size: 13)).foregroundStyle(Night.dim).padding(.top, 2)
+                    Text(meta + (job.redoOf != nil ? String(localized: " · 重新分析") : "")).font(.system(size: 13)).foregroundStyle(Night.dim).padding(.top, 2)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -129,19 +129,19 @@ struct NightJobView: View {
 
     private var headline: String {
         switch job.state {
-        case .queued: return "排队中"
-        case .paused: return "暂停了"
+        case .queued: return String(localized: "排队中")
+        case .paused: return String(localized: "暂停了")
         default:
-            if let e = job.etaSeconds { return "大约还要 \(max(1, Int((e / 60).rounded()))) 分钟" }
+            if let e = job.etaSeconds { return String(localized: "大约还要 \(max(1, Int((e / 60).rounded()))) 分钟") }
             return job.step.label
         }
     }
 
     private var subline: String {
         switch job.state {
-        case .queued: return "前面的录像分析完就开始"
-        case .paused: return job.note ?? "点「继续」从停下的地方接着分析"
-        default: return job.note ?? "可以锁屏或去用别的 App，锁屏上能看到进度"
+        case .queued: return String(localized: "前面的录像分析完就开始")
+        case .paused: return job.note ?? String(localized: "点「继续」从停下的地方接着分析")
+        default: return job.note ?? String(localized: "可以锁屏或去用别的 App，锁屏上能看到进度")
         }
     }
 
@@ -188,7 +188,7 @@ struct NightJobView: View {
 
     // MARK: 出了问题
 
-    private func problem(tag: String, title: String, text: String) -> some View {
+    private func problem(tag: LocalizedStringKey, title: LocalizedStringKey, text: String) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 24)).foregroundStyle(Night.red)
                 .frame(width: 56, height: 56).background(Night.red.opacity(0.14), in: Circle())
@@ -203,7 +203,7 @@ struct NightJobView: View {
         }
     }
 
-    private func remove(_ title: String) -> some View {
+    private func remove(_ title: LocalizedStringKey) -> some View {
         Button(title) { confirmRemove = true }
             .font(.system(size: 16, weight: .semibold)).foregroundStyle(Night.red)
             .frame(maxWidth: .infinity, minHeight: 48)

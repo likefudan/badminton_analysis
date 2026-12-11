@@ -16,7 +16,9 @@ let package = Package(
                 linkerSettings: [.linkedFramework("Accelerate", .when(platforms: [.macOS, .iOS]))]),
         // the pro reference of 逐拍分析 (a copy of src/badminton/technique_ref_pro_near.json; TechniqueTests checks it)
         .target(name: "AnalysisKit", dependencies: ["CLapack"], resources: [.copy("Resources/technique_ref_pro_near.json"), .copy("Resources/coach_drills.json"),
-                                                                        .copy("Resources/coach_texts.json")]),
+                                                                        .copy("Resources/coach_texts.json"),
+                                                                        .copy("Resources/coach_texts.en.json"), .copy("Resources/coach_texts.zh-Hant.json"),
+                                                                        .copy("Resources/coach_drills.en.json"), .copy("Resources/coach_drills.zh-Hant.json")]),
         .testTarget(name: "AnalysisKitTests", dependencies: ["AnalysisKit"],
                     resources: [.copy("Fixtures")]),
     ],
