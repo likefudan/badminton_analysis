@@ -336,5 +336,24 @@ final class ShuttleTests: XCTestCase {
         var q = Diff(tol: tol)
         q.compare(lab, g["points_labelled"]!)
         q.check("\(name): points with a person's calls")
+
+        // a rally's start and end set by hand: that rally is exactly the span, with the hits in it and the winner given
+        let real = pts["rallies"]!.array!.filter { $0["dead_ball"]?.bool == false }
+        if let r = real.first, let a = r["start_s"]?.double, let b = r["end_s"]?.double {
+            let span = Points.UserSpan(startS: max(0, a - 1), endS: b + 0.5, winner: "far")
+            let ed = Points.run(strokes: Strokes.json(strokes, fps: fps)["strokes"]!.array!, fps: fps, shuttle: shuttle, data: data,
+                                tracking: tracking, court: calib, playersPerSide: perSide, spans: [span])
+            let rows = ed["rallies"]!.array!
+            let mine = rows.first { $0["edited"] != nil }
+            XCTAssertNotNil(mine, "\(name): edited rally")
+            XCTAssertEqual(mine?["start_s"]?.double, span.startS)
+            XCTAssertEqual(mine?["end_s"]?.double, span.endS)
+            XCTAssertEqual(mine?["winner_side"]?.string, "far")
+            XCTAssertEqual(mine?["confidence"]?.string, "manual")
+            XCTAssertGreaterThanOrEqual(mine?["hits"]?.int ?? 0, r["hits"]?.int ?? 0)
+            for (x, y) in zip(rows, rows.dropFirst()) {
+                XCTAssertLessThanOrEqual(x["end_s"]!.double!, y["start_s"]!.double! + 1e-9, "\(name): rallies overlap")
+            }
+        }
     }
 }

@@ -1,5 +1,6 @@
 import AnalysisKit
 import AVKit
+import PhotosUI
 import SwiftUI
 
 /// 结果页：回放视频顶到状态栏下面，下面一条时间条（一格一个回合，竖线可以拖），再下面是当前标签的内容。
@@ -13,6 +14,8 @@ struct NightResultView: View {
     @State private var chosen = false
     @State private var manage: NightManageSheet.Start?
     @State private var labelling = false
+    @State private var editing: RallyEditStart?
+    @State private var originalPick: PhotosPickerItem?
     @State private var scroll = ScrollPosition()
     @Environment(\.dismiss) private var dismiss
 
@@ -45,15 +48,31 @@ struct NightResultView: View {
 
     private func content(_ v: Video) -> some View {
         let edit = true   // 都是自己手机上的录像
-        let table = model.points.map { RallyTable(doc: $0, labels: model.rallyLabels) }
+        let table = model.table
         return ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     hero(v).id("top")
                     if let table, !table.rows.isEmpty, let name = model.mainVideo(v) {
-                        RallyTimeline(spans: model.timelineSpans(table, video: name), player: model.player(v, name),
-                                      fallbackDuration: model.mainDuration(name))
-                            .padding(.horizontal, 16).padding(.top, 4)
+                        if name == DeviceJobs.fullName {
+                            FullTimeline(spans: model.fullSpans(table), player: model.player(v, name),
+                                         fallbackDuration: model.mainDuration(name),
+                                         adjust: { editing = RallyEditStart(row: table.rows[$0]) },
+                                         missed: { at, lo, hi in editing = RallyEditStart(missedAt: at, after: lo, before: hi) })
+                                .padding(.horizontal, 16).padding(.top, 10)
+                        } else {
+                            RallyTimeline(spans: model.timelineSpans(table, video: name), player: model.player(v, name),
+                                          fallbackDuration: model.mainDuration(name))
+                                .padding(.horizontal, 16).padding(.top, 4)
+                        }
+                    }
+                    if !v.has(DeviceJobs.fullName) && jobs.job(v.id)?.state == .done { attachOriginal(v) }
+                    if let s = jobs.refinishStatus[v.id], jobs.refinishing == v.id {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small).tint(Night.secondary)
+                            Text(s).font(.system(size: 12)).foregroundStyle(Night.secondary).lineLimit(1)
+                        }
+                        .padding(.horizontal, 16).padding(.top, 10)
                     }
                     titleBlock(v)
                     tab(v, edit: edit, table: table)
@@ -81,6 +100,9 @@ struct NightResultView: View {
         .navigationDestination(isPresented: $labelling) {
             NightRallyLabelView(video: v).environmentObject(model)
         }
+        .navigationDestination(item: $editing) { start in
+            RallyEditView(video: v, start: start).environmentObject(model)
+        }
         .task(id: v.results.map { "\($0.name):\($0.size ?? 0)" }.joined()) {
             if !chosen {
                 chosen = true
@@ -90,12 +112,15 @@ struct NightResultView: View {
                 if DemoData.arg("-demoSheet") == "manage" { manage = .menu }
                 if DemoData.arg("-demoSheet") == "names" { manage = .names }
                 if DemoData.arg("-demoSheet") == "label" { labelling = true }
+                if DemoData.arg("-demoSheet") == "edit", let t = model.table, let r = t.rows.first(where: { !$0.deadBall }) {
+                    editing = RallyEditStart(row: r)
+                }
                 return
             }
             await model.load(v, canEdit: edit)
         }
         .onDisappear {
-            if !labelling {
+            if !labelling && editing == nil {
                 model.pauseAll()
                 // 名字或回合胜负改过：离开时重算统计（和旧界面一样）
                 Task { await jobs.refinishIfNeeded(videoId) }
@@ -104,6 +129,40 @@ struct NightResultView: View {
     }
 
     // MARK: pieces
+
+    /// Analysed before the app kept full.mp4: pick the original again to see the whole recording and fix rallies.
+    @ViewBuilder
+    private func attachOriginal(_ v: Video) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("这段是旧版本分析的，App 里没留原录像").font(.system(size: 15, weight: .bold)).foregroundStyle(Night.text)
+            Text("从相册再选一次同一段录像，就能在上面看全程、调回合的开始和结束。App 会另存一份 720p 的（每 10 分钟约 150 MB）。")
+                .font(.system(size: 12)).foregroundStyle(Night.secondary).fixedSize(horizontal: false, vertical: true)
+            if let f = jobs.attaching[v.id] {
+                ProgressView(value: f) { Text("正在存全程视频 \(Int(f * 100))%").font(.system(size: 12)).foregroundStyle(Night.secondary) }
+                    .tint(Night.accent)
+            } else {
+                PhotosPicker(selection: $originalPick, matching: .videos, preferredItemEncoding: .current) {
+                    Text("从相册选原录像").font(.system(size: 14, weight: .bold)).foregroundStyle(Night.onAccent)
+                        .padding(.horizontal, 18).frame(minHeight: 44)
+                        .background(Night.accent, in: Capsule())
+                }
+                if let e = jobs.attachError[v.id] { Text(e).font(.footnote).foregroundStyle(Night.red) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .nightCard(padding: 14, radius: 18)
+        .padding(.horizontal, 16).padding(.top, 12)
+        .onChange(of: originalPick) { _, item in
+            guard let item else { return }
+            originalPick = nil
+            Task {
+                guard let movie = try? await item.loadTransferable(type: OriginalMovie.self) else { return }
+                await jobs.attachOriginal(v.id, clip: PickedClip(url: movie.url, filename: movie.filename, title: ""))
+                model.resetPlayers()
+                await store.refresh()
+            }
+        }
+    }
 
     @ViewBuilder
     private func hero(_ v: Video) -> some View {
@@ -189,7 +248,7 @@ struct NightResultView: View {
 extension ResultModel {
     /// 顶部播放器放哪个视频。手机上分析的只有剪出来的回合视频；Mac 分析的结果有带轨迹和骨架的全程视频。
     func mainVideo(_ v: Video) -> String? {
-        ["combined.mp4", "skeleton.mp4", "rallies.mp4", "longest.mp4"].first(where: v.has)
+        [DeviceJobs.fullName, "combined.mp4", "skeleton.mp4", "rallies.mp4", "longest.mp4"].first(where: v.has)
     }
 
     /// 录像里的第 t 秒在这个视频里是第几秒。回合视频只留了回合（RallyCut.plan 剪的），所以要按同样的剪法换算；

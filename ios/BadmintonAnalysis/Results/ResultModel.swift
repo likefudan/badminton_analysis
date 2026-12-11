@@ -18,6 +18,10 @@ final class ResultModel: ObservableObject {
     /// cut.json: which rallies the rally videos were cut from (results made before it existed have none).
     @Published var cut: JSONValue?
     @Published var rallyLabels: [String: String] = [:]   // frame → near | far | none
+    /// Rally starts and ends set by hand (shown at once; worked into the results by 「重跑后处理」).
+    @Published var rallyEdits: [RallyEdit] = []
+    /// strokes.json: the hits (their times are drawn on the 调整起止 page).
+    @Published var strokes: JSONValue?
     @Published var report: String?
     @Published var answers: String?
     @Published var ai: AIInfo?
@@ -32,6 +36,23 @@ final class ResultModel: ObservableObject {
     init(videoId: String) { self.videoId = videoId }
 
     /// Names: typed on the result page > baked into the results (「球员 1」).
+    /// The rallies and points with the calls and hand-set spans of this phone.
+    var table: RallyTable? { points.map { RallyTable(doc: $0, labels: rallyLabels, edits: rallyEdits) } }
+
+    /// Every hit's time (s).
+    var hitTimes: [Double] { (strokes?["strokes"].array ?? []).compactMap { $0["time_s"].double } }
+
+    /// Saves a rally's start and end and shows it at once; the statistics follow when 「重跑后处理」 is done.
+    func saveEdit(_ edit: RallyEdit) {
+        rallyEdits = rallyEdits.filter { $0.id != edit.id && !($0.startS < edit.endS && edit.startS < $0.endS) } + [edit]
+        jobs.setRallyEdit(videoId, edit)
+    }
+
+    func undoEdit(_ id: String) {
+        rallyEdits.removeAll { $0.id == id }
+        jobs.removeRallyEdit(videoId, editId: id)
+    }
+
     func names(_ v: Video) -> [String: String] {
         var n: [String: String] = [:]
         for p in movement?["players"].array ?? [] {
@@ -57,8 +78,10 @@ final class ResultModel: ObservableObject {
             async let tq = json(v, "technique.json")
             async let pt = json(v, "points.json")
             async let ct = json(v, "cut.json")
-            (movement, technique, points, cut) = await (mv, tq, pt, ct)
+            async let sk = json(v, "strokes.json")
+            (movement, technique, points, cut, strokes) = await (mv, tq, pt, ct, sk)
             rallyLabels = jobs.job(v.id)?.rallyWinners ?? [:]
+            rallyEdits = jobs.job(v.id)?.rallyEdits ?? []
         }
         await loadReview(v)
     }
@@ -94,6 +117,9 @@ final class ResultModel: ObservableObject {
     }
 
     func pauseAll() { players.values.forEach { $0.pause() } }
+
+    /// A new main video (full.mp4 made from the original picked again): drop the players so the page makes new ones.
+    func resetPlayers() { pauseAll(); players = [:] }
 
     /// 「点时间跳到视频」：从 1.5 秒前开始放顶部的视频。
     func seek(_ v: Video, _ t: Double) { playMain(v, at: t - 1.5) }

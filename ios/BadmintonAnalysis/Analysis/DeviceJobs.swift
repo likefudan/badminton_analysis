@@ -57,6 +57,7 @@ final class DeviceJobs: ObservableObject {
         var names: [String: String]?            // player id -> name, typed on the result page
         var namesWas: [String: [String]]?       // names shown before (the AI report may still use them; NameSwap)
         var rallyWinners: [String: String]?     // rally's last frame -> near | far | none, set by hand
+        var rallyEdits: [RallyEdit]?            // rally starts and ends set by hand (also the labels for the rally-cut model)
         var needsRefinish: Bool?    // names or rally winners changed since the results were made
         var resultsVersion: Int?    // goes up when the result files change (the views reload)
         var busySeconds: Double?    // time the analysis actually ran (not paused): for Pace
@@ -89,6 +90,9 @@ final class DeviceJobs: ObservableObject {
     @Published private(set) var items: [Job] = []
     @Published private(set) var refinishing: String?            // job id
     @Published private(set) var refinishStatus: [String: String] = [:]
+    /// Making full.mp4 from the original picked again (0…1), and why it failed.
+    @Published private(set) var attaching: [String: Double] = [:]
+    @Published private(set) var attachError: [String: String] = [:]
     private var analysis: DeviceAnalysis?
     private var modelTask: Task<Void, Never>?   // downloading the models before the analysis
     private var runningId: String?
@@ -310,6 +314,7 @@ final class DeviceJobs: ObservableObject {
         a.region = job.region.flatMap { try? JSON.parse($0) }.flatMap(Region.from)
         for (k, n) in job.names ?? [:] { if let i = Int(k), !n.isEmpty { a.names[i] = n } }
         a.rallyLabels = (job.rallyWinners ?? [:]).compactMap { k, w in Int(k).map { (frame: $0, winner: w) } }.sorted { $0.frame < $1.frame }
+        a.rallySpans = (job.rallyEdits ?? []).map { Points.UserSpan(startS: $0.startS, endS: $0.endS, winner: $0.winner) }
         return a
     }
 
@@ -411,6 +416,10 @@ final class DeviceJobs: ObservableObject {
     /// A result file by its short name (movement.json, cover.jpg, rallies.mp4 …); nil when there is none.
     func resultURL(_ id: String, _ name: String) -> URL? {
         guard let job = job(id) else { return nil }
+        if name == Self.fullName {
+            let u = dir(job).appendingPathComponent(name)
+            return fm.fileExists(atPath: u.path) ? u : nil
+        }
         let d = resultsDir(job)
         for n in ["\(job.stem).\(name)", name] {
             let u = d.appendingPathComponent(n)
@@ -421,7 +430,9 @@ final class DeviceJobs: ObservableObject {
 
     /// The result files with their short names (the stem taken off, like on the website).
     func resultFiles(_ job: Job) -> [ResultFile] {
-        let files = (try? fm.contentsOfDirectory(at: resultsDir(job), includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        var files = (try? fm.contentsOfDirectory(at: resultsDir(job), includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        let full = dir(job).appendingPathComponent(Self.fullName)
+        if fm.fileExists(atPath: full.path) { files.append(full) }
         return files.compactMap { f -> ResultFile? in
             var name = f.lastPathComponent
             if name.hasPrefix(".") { return nil }
@@ -461,6 +472,82 @@ final class DeviceJobs: ObservableObject {
             w[String(frame)] = winner
             j.rallyWinners = w
             j.needsRefinish = true
+        }
+    }
+
+    // MARK: rally starts and ends set by hand
+
+    /// Saves a rally's start and end (replacing any earlier one it overlaps), then works the statistics out again.
+    func setRallyEdit(_ id: String, _ edit: RallyEdit) {
+        update(id) { j in
+            var list = (j.rallyEdits ?? []).filter { $0.id != edit.id && !($0.startS < edit.endS && edit.startS < $0.endS) }
+            list.append(edit)
+            j.rallyEdits = list.sorted { $0.startS < $1.startS }
+            j.needsRefinish = true
+        }
+        writeRallyLabels(id)
+        Task { await refinish(id, why: "回合起止改了") }
+    }
+
+    /// 「还原」: back to the program's start and end.
+    func removeRallyEdit(_ id: String, editId: String) {
+        update(id) { j in
+            j.rallyEdits = (j.rallyEdits ?? []).filter { $0.id != editId }
+            j.needsRefinish = true
+        }
+        writeRallyLabels(id)
+        Task { await refinish(id, why: "回合起止还原了") }
+    }
+
+    /// rally_labels.json in the job's folder (not in results, which refinish rewrites): every start and end set by hand,
+    /// with the program's, and the winners. Stays on the phone; read from the app's container to train the rally-cut model.
+    private func writeRallyLabels(_ id: String) {
+        guard let job = job(id) else { return }
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        enc.dateEncodingStrategy = .iso8601
+        struct Doc: Encodable {
+            var schema = "badminton.rally_labels/1"
+            var video: String, durationS: Double?, fps: Double?
+            var edits: [RallyEdit], winners: [String: String]
+            enum CodingKeys: String, CodingKey { case schema, video, durationS = "duration_s", fps, edits, winners }
+        }
+        let doc = Doc(video: job.filename, durationS: job.meta["duration"], fps: job.meta["fps"], edits: job.rallyEdits ?? [],
+                      winners: job.rallyWinners ?? [:])
+        if let d = try? enc.encode(doc) { try? d.write(to: dir(job).appendingPathComponent("rally_labels.json"), options: .atomic) }
+    }
+
+    // MARK: the whole recording (full.mp4)
+
+    /// The whole recording, smaller (RallyVideoWriter.fullHeight), in the job's folder; listed with the results.
+    nonisolated static let fullName = "full.mp4"
+
+    /// Recordings analysed before the app kept full.mp4: the original picked again from the photo library
+    /// (`clip` is a copy, deleted here). Its length must match the one analysed.
+    func attachOriginal(_ id: String, clip: PickedClip) async {
+        defer { try? fm.removeItem(at: clip.url) }
+        guard let job = job(id), attaching[id] == nil else { return }
+        attachError[id] = nil
+        let meta = await Clips.probe(clip.url)
+        if let want = job.meta["duration"], let got = meta["duration"], abs(want - got) > 1.5 {
+            attachError[id] = "选的这段录像长 \(Fmt.clock(got))，分析的那段长 \(Fmt.clock(want))，不是同一段。"
+            return
+        }
+        attaching[id] = 0
+        defer { attaching[id] = nil }
+        let firstPTS = Checkpoint.load(dir(job).appendingPathComponent("checkpoint.json"))?.firstPTS ?? 0
+        let out = dir(job).appendingPathComponent(Self.fullName)
+        let src = clip.url
+        do {
+            let d = meta["duration"] ?? job.meta["duration"] ?? 0
+            try await Task.detached(priority: .userInitiated) {
+                let w = RallyVideoWriter(video: src, firstPTS: firstPTS, maxHeight: RallyVideoWriter.fullHeight,
+                                         bitrate: RallyVideoWriter.fullBitrate, hevc: true) { false }
+                try await w.writeFull(durationS: d, to: out) { f in Task { @MainActor in DeviceJobs.shared.attaching[id] = f } }
+            }.value
+            update(id) { $0.resultsVersion = ($0.resultsVersion ?? 0) + 1 }
+        } catch {
+            attachError[id] = "没存成：\(error.localizedDescription)"
         }
     }
 
@@ -533,7 +620,7 @@ final class DeviceJobs: ObservableObject {
 
     /// Names or rally winners changed since the results were made: bake them in (before an AI report, or when the page closes).
     func refinishIfNeeded(_ id: String) async {
-        if job(id)?.needsRefinish == true { await refinish(id, why: "名字或回合胜负改了") }
+        if job(id)?.needsRefinish == true { await refinish(id, why: "名字、回合胜负或起止改了") }
     }
 
     /// Drop the oldest recordings' logs beyond keepLogBytes (their results stay).
@@ -679,5 +766,22 @@ final class DeviceJobs: ObservableObject {
         lastSave = Date()
         if DemoData.dir != nil { return }
         if let d = try? JSONEncoder().encode(items) { try? d.write(to: stateFile, options: .atomic) }
+    }
+}
+
+/// A rally's start and end set by hand on the result page (seconds in the recording).
+struct RallyEdit: Codable, Equatable, Identifiable {
+    var id = UUID().uuidString
+    var startS: Double
+    var endS: Double
+    /// The program's start and end of this rally; nil for a rally the program did not find.
+    var programStartS: Double?
+    var programEndS: Double?
+    /// near | far | none set together with the span (so the call stays with the rally when its last hit changes).
+    var winner: String?
+    var at = Date()
+
+    enum CodingKeys: String, CodingKey {
+        case id, startS = "start_s", endS = "end_s", programStartS = "program_start_s", programEndS = "program_end_s", winner, at
     }
 }

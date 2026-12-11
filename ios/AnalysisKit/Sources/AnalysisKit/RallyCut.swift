@@ -26,6 +26,7 @@ public enum RallyCut {
         public var endS: Double
         public var labels: [Label]
         public var durationS: Double { endS - startS }
+        public init(startS: Double, endS: Double, labels: [Label] = []) { self.startS = startS; self.endS = endS; self.labels = labels }
     }
 
     public struct Bad: Error, LocalizedError, Equatable {

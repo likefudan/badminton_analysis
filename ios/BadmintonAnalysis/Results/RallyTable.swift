@@ -6,6 +6,7 @@ struct RallyTable {
     struct Row {
         var raw: JSONValue
         var startS: Double
+        var endS: Double
         var hits: Int
         var lastFrame: Int
         var lastSide: String?
@@ -22,6 +23,11 @@ struct RallyTable {
         var ending: String?          // winner | error
         var errorKind: String?       // unforced | forced
         var errorHow: String?
+        /// The start and end were set by hand (the RallyEdit's id).
+        var editId: String?
+        /// The program's start and end before any hand-set one.
+        var programStartS: Double
+        var programEndS: Double
     }
     struct Player {
         var raw: JSONValue
@@ -37,17 +43,20 @@ struct RallyTable {
 
     static let counted: Set<String> = ["high", "manual"]
 
-    init(doc: JSONValue, labels: [String: String]) {
+    init(doc: JSONValue, labels: [String: String], edits: [RallyEdit] = []) {
         let fps = doc["fps"].double ?? 30
         let rallies = doc["rallies"].array
         rows = rallies.map { r in
             let base = r["program"].isNull ? r : r["program"]
             let last = r["last_hit"]
-            return Row(raw: r, startS: r["start_s"].double ?? 0, hits: r["hits"].int ?? 0, lastFrame: last["frame"].int ?? 0,
+            let a = r["start_s"].double ?? 0, b = r["end_s"].double ?? r["last_hit"]["time_s"].double ?? a
+            return Row(raw: r, startS: a, endS: max(a, b), hits: r["hits"].int ?? 0, lastFrame: last["frame"].int ?? 0,
                        lastSide: last["side"].string, lastPlayer: last["player_id"].string, lastType: last["type"].string ?? "",
                        lastNeedsReview: last["needs_review"].truthy, programDead: base["dead_ball"].truthy,
-                       winnerSide: base["winner_side"].string, confidence: base["confidence"].string, deadBall: base["dead_ball"].truthy)
+                       winnerSide: base["winner_side"].string, confidence: base["confidence"].string, deadBall: base["dead_ball"].truthy,
+                       programStartS: a, programEndS: max(a, b))
         }
+        Self.lay(edits, over: &rows, fps: fps)
         // A label belongs to the rally whose last hit is nearest (within 1.5 s).
         for (frameKey, winner) in labels {
             guard let frame = Int(frameKey), !rows.isEmpty else { continue }
@@ -58,6 +67,15 @@ struct RallyTable {
             rows[best].confidence = "manual"
             rows[best].deadBall = winner == "none"
             rows[best].winnerSide = winner == "none" ? nil : winner
+        }
+        // a winner set with a hand-set span (kept with the rally when its last hit changes), unless a call by frame is newer
+        for i in rows.indices where rows[i].labelFrame == nil {
+            let w = edits.first { $0.id == rows[i].editId }?.winner ?? rows[i].raw["edited"]["winner_side"].string
+            guard let w else { continue }
+            rows[i].labelWinner = w
+            rows[i].confidence = "manual"
+            rows[i].deadBall = w == "none"
+            rows[i].winnerSide = w == "none" ? nil : w
         }
         var n = 0
         for i in rows.indices {
@@ -89,5 +107,45 @@ struct RallyTable {
         total = real.count
         judged = real.filter { $0.winnerSide != nil && Self.counted.contains($0.confidence ?? "") }.count
         labelled = rows.filter { $0.labelFrame != nil }.count
+    }
+
+    /// Hand-set starts and ends shown at once, before 「重跑后处理」 has worked them into points.json: the rally they
+    /// overlap most takes the span, rallies mostly inside it go, the others give way; a span over no rally is a
+    /// rally of its own (no hits found in it). A span already worked in (points.json has it as `edited`) is only marked.
+    static func lay(_ edits: [RallyEdit], over rows: inout [Row], fps: Double) {
+        for e in edits.sorted(by: { $0.startS < $1.startS }) {
+            let baked = rows.firstIndex { r in
+                let ed = r.raw["edited"]
+                return abs((ed["start_s"].double ?? -9) - e.startS) < 0.01 && abs((ed["end_s"].double ?? -9) - e.endS) < 0.01
+            }
+            if let b = baked {
+                rows[b].editId = e.id
+                if let a = e.programStartS { rows[b].programStartS = a }
+                if let z = e.programEndS { rows[b].programEndS = z }
+                continue
+            }
+            func overlap(_ r: Row) -> Double { min(r.endS, e.endS) - max(r.startS, e.startS) }
+            let touching = rows.indices.filter { overlap(rows[$0]) > 0 || (rows[$0].startS == rows[$0].endS && e.startS <= rows[$0].startS && rows[$0].startS <= e.endS) }
+            // the rally it covers most (a real rally before a run of hits between rallies)
+            if let main = touching.max(by: { (!rows[$0].deadBall ? 1 : 0, overlap(rows[$0])) < (!rows[$1].deadBall ? 1 : 0, overlap(rows[$1])) }) {
+                var drop: [Int] = []
+                for i in touching where i != main {
+                    let mid = (rows[i].startS + rows[i].endS) / 2
+                    if e.startS <= mid && mid <= e.endS { rows[main].hits += rows[i].hits; drop.append(i) }
+                    else if rows[i].startS < e.startS { rows[i].endS = e.startS } else { rows[i].startS = e.endS }
+                }
+                rows[main].startS = e.startS
+                rows[main].endS = e.endS
+                rows[main].editId = e.id
+                rows[main].deadBall = false     // set by hand: it is a rally
+                for i in drop.sorted(by: >) { rows.remove(at: i) }
+            } else {
+                let f = Int((e.endS * fps).rounded())
+                rows.append(Row(raw: .null, startS: e.startS, endS: e.endS, hits: 0, lastFrame: f, lastSide: nil, lastPlayer: nil,
+                                lastType: "", lastNeedsReview: false, programDead: false, winnerSide: nil, confidence: nil,
+                                deadBall: false, editId: e.id, programStartS: e.programStartS ?? e.startS, programEndS: e.programEndS ?? e.endS))
+            }
+        }
+        rows.sort { $0.startS < $1.startS }
     }
 }
