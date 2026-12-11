@@ -183,12 +183,20 @@ public enum CoachReport {
         for r in improvements {
             let d = r["drills"]?.array?.first?.string.flatMap { drill($0, library) }
             let rule = r["rule"]?.string ?? ""
-            items.append(.object([
-                ("rule", .string(rule)), ("title", title(r, lang)), ("tier", r["tier"] ?? .null), ("saw", .string(sentence(r, lang))),
-                ("examples", .array((r["examples_s"]?.array ?? []).map { .string(mmss(Findings.num($0) ?? 0)) })),
-                ("why", .string(T["why"]?[rule]?.string ?? "")), ("drill_id", d?["id"] ?? .null),
-                ("drill", .string(d.map { drillText($0, lang) } ?? "")), ("target", .string(target(r, lang))),
-            ]))
+            // split up: one big literal is too slow for the type checker on Linux
+            let examples: [JSON] = (r["examples_s"]?.array ?? []).map { (e: JSON) -> JSON in .string(mmss(Findings.num(e) ?? 0)) }
+            let tier: JSON = r["tier"] ?? .null
+            let drillId: JSON = d?["id"] ?? .null
+            let drillLine: String = d.map { drillText($0, lang) } ?? ""
+            let why: String = T["why"]?[rule]?.string ?? ""
+            var fields: [(String, JSON)] = [("rule", .string(rule)), ("title", title(r, lang)), ("tier", tier)]
+            fields.append(("saw", .string(sentence(r, lang))))
+            fields.append(("examples", .array(examples)))
+            fields.append(("why", .string(why)))
+            fields.append(("drill_id", drillId))
+            fields.append(("drill", .string(drillLine)))
+            fields.append(("target", .string(target(r, lang))))
+            items.append(.object(fields))
         }
         let tooShort = m["too_short"]?.bool == true, far = p["side"]?.string == "far"
         var hint = ""
