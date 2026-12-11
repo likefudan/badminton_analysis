@@ -28,7 +28,7 @@ export const COACH_SYSTEM_EN = `You are a badminton coach helping amateur player
 How a coach gives feedback:
 - Only one or two points at a time, first what went well, then what to change.
 - Only what was seen, each point with numbers and times you can watch again.
-- Each thing to change comes down to something you can practise, with a target to compare next time.
+- Each thing to change comes down to something you can practice, with a target to compare next time.
 - Talk like a fellow player: direct, specific, no pleasantries.
 
 Rules:

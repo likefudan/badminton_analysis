@@ -26,7 +26,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "mid-court centre"
+            "value": "mid-court center"
           }
         },
         "zh-Hant": {
@@ -86,7 +86,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "主動失誤"
+            "value": "非受迫性失誤"
           }
         }
       }
@@ -170,7 +170,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "front centre"
+            "value": "front center"
           }
         },
         "zh-Hant": {
@@ -266,7 +266,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "勾對角"
+            "value": "勾球"
           }
         }
       }
@@ -374,7 +374,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "受迫失誤"
+            "value": "受迫性失誤"
           }
         }
       }
@@ -392,7 +392,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "吊球"
+            "value": "切球"
           }
         }
       }
@@ -410,7 +410,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "吊球像殺球的程度（越小越像）"
+            "value": "切球像殺球的程度（越小越像）"
           }
         }
       }
@@ -422,7 +422,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "rear centre"
+            "value": "rear center"
           }
         },
         "zh-Hant": {
@@ -482,7 +482,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "後場抽平"
+            "value": "後場抽平球"
           }
         }
       }
@@ -674,13 +674,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "net block"
+            "value": "net return"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "擋網"
+            "value": "擋小球"
           }
         }
       }
@@ -842,7 +842,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "點殺"
+            "value": "點扣"
           }
         }
       }
@@ -986,7 +986,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "過渡吊球"
+            "value": "過渡切球"
           }
         }
       }
@@ -1016,7 +1016,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "near short service line × centre line"
+            "value": "near short service line × center line"
           }
         },
         "zh-Hant": {
@@ -1160,7 +1160,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "far short service line × centre line"
+            "value": "far short service line × center line"
           }
         },
         "zh-Hant": {
@@ -1292,7 +1292,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "防守抽球"
+            "value": "防守回抽"
           }
         }
       }
@@ -1310,7 +1310,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "防守挑球"
+            "value": "防守回挑"
           }
         }
       }
@@ -1346,7 +1346,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "高遠"
+            "value": "長球"
           }
         }
       }
@@ -1364,7 +1364,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "高遠/平高"
+            "value": "長球/平高球"
           }
         }
       }
@@ -1382,7 +1382,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "高遠球"
+            "value": "長球"
           }
         }
       }

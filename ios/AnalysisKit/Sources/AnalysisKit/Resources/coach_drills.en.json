@@ -81,10 +81,10 @@
     "双打"
    ],
    "people": "2 people",
-   "equipment": "shuttles, a strip of tape on the centre line",
+   "equipment": "shuttles, a strip of tape on the center line",
    "steps": [
     "your partner alternately serves high to your forehand and your round-the-head rear corner",
-    "after each shot you must step on the centre tape before setting off for the next one",
+    "after each shot you must step on the center tape before setting off for the next one",
     "any return is fine, clear or drop"
    ],
    "volume": "4 sets of 10 shuttles, 1 minute rest between sets",
@@ -141,16 +141,16 @@
    "people": "1 person",
    "equipment": "no shuttle, a marker on each of the six points",
    "steps": [
-    "start from the centre and go once to each point: the two front, the two mid and the two back",
-    "do a full swing at each point, then return to the centre and pause 1 second before the next",
+    "start from the center and go once to each point: the two front, the two mid and the two back",
+    "do a full swing at each point, then return to the center and pause 1 second before the next",
     "after a round, go in the reverse order"
    ],
    "volume": "6 rounds of the 6 points, 30 seconds rest between rounds",
    "cues": [
-    "come back to the same centre spot every time",
+    "come back to the same center spot every time",
     "hold the ready position during the 1-second pause"
    ],
-   "standard": "back on the centre marker every time in all 6 rounds",
+   "standard": "back on the center marker every time in all 6 rounds",
    "source": [
     "bwf_l1",
     "common"
@@ -199,15 +199,15 @@
    "equipment": "shuttles",
    "steps": [
     "your partner alternately throws or drives to your mid-court left and right",
-    "chassé across to hit, then come back to the centre line",
+    "chassé across to hit, then come back to the center line",
     "rest after every 10 shuttles"
    ],
    "volume": "4 sets of 10 shuttles",
    "cues": [
-    "come back to the centre line from both sides, not just to your usual side",
+    "come back to the center line from both sides, not just to your usual side",
     "make the last step with the foot on your racket side"
    ],
-   "standard": "back on the centre line at least 8 times in 10",
+   "standard": "back on the center line at least 8 times in 10",
    "source": [
     "bwf_l1"
    ]
@@ -226,14 +226,14 @@
    "people": "1 person",
    "equipment": "no shuttle",
    "steps": [
-    "from the centre, go to the forehand front and play a net shot, then back to the centre",
-    "then move back to the backhand rear corner and play a clear, then back to the centre",
+    "from the center, go to the forehand front and play a net shot, then back to the center",
+    "then move back to the backhand rear corner and play a clear, then back to the center",
     "then do the other diagonal"
    ],
    "volume": "3 sets of 8 round trips on each diagonal",
    "cues": [
     "move back side-on with chassé or crossover steps, not backwards facing the net",
-    "do a small split step every time you pass the centre"
+    "do a small split step every time you pass the center"
    ],
    "standard": "an even rhythm through all 3 sets",
    "source": [
@@ -858,7 +858,7 @@
    "volume": "5 rallies of 20, or 10 minutes",
    "cues": [
     "when unsure, hit high and deep to give yourself time",
-    "practise the shot you miss most separately with multiple shuttles"
+    "practice the shot you miss most separately with multiple shuttles"
    ],
    "standard": "5 rallies of 20 in a row within 10 minutes",
    "source": [
@@ -881,7 +881,7 @@
    "steps": [
     "you play only two shots: straight clears and cross-court drops",
     "your partner returns every shuttle to your back court",
-    "move your partner to all four corners and recover to the centre after each shot"
+    "move your partner to all four corners and recover to the center after each shot"
    ],
    "volume": "3 sets of 2 minutes non-stop, then swap",
    "cues": [
@@ -942,7 +942,7 @@
    "volume": "3 sets of 2 minutes non-stop",
    "cues": [
     "a pressured shot has one target only: a step in front of the baseline",
-    "after a high shot, get back to the centre and settle"
+    "after a high shot, get back to the center and settle"
    ],
    "standard": "80% of your returns under pressure pass the opponent's long service line",
    "source": [

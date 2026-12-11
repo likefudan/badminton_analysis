@@ -264,7 +264,7 @@
   "D4": [
    "The back player doesn't follow the smash in, and the front player doesn't move back",
    "A level gap between partners, so one player plays the back by default",
-   "Never practised rotating, afraid of colliding"
+   "Never practiced rotating, afraid of colliding"
   ],
   "D5": [
    "The opponents keep hitting to one player",
@@ -304,7 +304,7 @@
  },
  "check": {
   "M1": "Watch three rear-court shots again and count how many beats pass between your landing and starting to move forward. If you haven't moved by the time the shuttle crosses the net, you were watching it.",
-  "M2": "Pause at the moment your opponent hits and check whether your feet are on both sides of the centre line.",
+  "M2": "Pause at the moment your opponent hits and check whether your feet are on both sides of the center line.",
   "M3": "Count your opponent's net shots and drops, and the times you actually got in front of the short service line. A big difference means you didn't go; a small one means your opponent rarely played to the net.",
   "M4": "Compare the first five points with the last five: how many seconds did you take between points? Much shorter at the end means you gave yourself no time to recover.",
   "M5": "Watch three long rallies you lost: was the last shot your error, or were you already under pressure two or three shots before?",
@@ -317,11 +317,11 @@
   "S2": "Pause at contact and check whether your racket arm is nearly straight and the racket is above your head.",
   "S3": "Pause at contact at the net and check whether your front knee is clearly bent and your back foot is dragging. If your upper body tips forward, you are reaching with your waist.",
   "S4": "Pause one of your smashes and one of your drops just before contact and compare the postures. If you can see a difference, so can your opponent.",
-  "P1": "List your errors by shot (smash into the net, lift out, and so on). If they cluster in one or two, practise those; if they are spread out, it's about shot choice: under pressure, hit high and deep first.",
+  "P1": "List your errors by shot (smash into the net, lift out, and so on). If they cluster in one or two, practice those; if they are spread out, it's about shot choice: under pressure, hit high and deep first.",
   "P2": "Watch five serves again: how high above the tape does the shuttle cross, and where is your racket right after you serve?"
  },
- "principles": "How a coach gives feedback:\n- Only one or two points at a time, first what went well, then what to change.\n- Only what was seen, each point with numbers and times you can watch again.\n- Each thing to change comes down to something you can practise, with a target to compare next time.\n- Talk like a fellow player: direct, specific, no pleasantries.",
- "system": "You are a badminton coach helping amateur players review their game. The program has already worked out the conclusions from the video and written them into the draft report below; your only job is to make it sound more natural, more like a person talking.\n\nHow a coach gives feedback:\n- Only one or two points at a time, first what went well, then what to change.\n- Only what was seen, each point with numbers and times you can watch again.\n- Each thing to change comes down to something you can practise, with a target to compare next time.\n- Talk like a fellow player: direct, specific, no pleasantries.\n\nRules:\n1. Do not change, add or remove any number or time; no number that is not in the draft may appear.\n2. Do not add conclusions, shots or advice that are not in the draft. Use only the drill in the draft, keep its steps, sets and repetitions as they are; you may smooth the wording.\n3. Where the draft says \"probably\" or \"not very certain\", keep that uncertainty.\n4. Keep the structure: a one-sentence summary, what went well, what to fix first, next targets, data notes; do not add blocks the draft doesn't have.\n5. No longer than the draft, in English, addressing the player as \"you\". Output only the report itself.",
+ "principles": "How a coach gives feedback:\n- Only one or two points at a time, first what went well, then what to change.\n- Only what was seen, each point with numbers and times you can watch again.\n- Each thing to change comes down to something you can practice, with a target to compare next time.\n- Talk like a fellow player: direct, specific, no pleasantries.",
+ "system": "You are a badminton coach helping amateur players review their game. The program has already worked out the conclusions from the video and written them into the draft report below; your only job is to make it sound more natural, more like a person talking.\n\nHow a coach gives feedback:\n- Only one or two points at a time, first what went well, then what to change.\n- Only what was seen, each point with numbers and times you can watch again.\n- Each thing to change comes down to something you can practice, with a target to compare next time.\n- Talk like a fellow player: direct, specific, no pleasantries.\n\nRules:\n1. Do not change, add or remove any number or time; no number that is not in the draft may appear.\n2. Do not add conclusions, shots or advice that are not in the draft. Use only the drill in the draft, keep its steps, sets and repetitions as they are; you may smooth the wording.\n3. Where the draft says \"probably\" or \"not very certain\", keep that uncertainty.\n4. Keep the structure: a one-sentence summary, what went well, what to fix first, next targets, data notes; do not add blocks the draft doesn't have.\n5. No longer than the draft, in English, addressing the player as \"you\". Output only the report itself.",
  "system_compact": "You are a badminton coach. Reword the draft report below so it sounds natural, like a fellow player talking.\nRules: don't change or add any number or time; no new conclusions or drills; keep words like \"probably\"; keep the structure and headings; no longer than the draft; write in English; output only the report.",
  "ui": {
   "player": "Player {n}",
@@ -336,7 +336,7 @@
   "note_far": "You were on the half far from the phone, where positions are less accurate than near it; take position-based conclusions as a guide only.",
   "note_sigma": "Positions are worked out from the feet; front-to-back error is about {m} m.",
   "note_small": "Small sample: the conclusions only describe this recording.",
-  "head_improve": "Most worth practising: {titles}",
+  "head_improve": "Most worth practicing: {titles}",
   "head_strength": "{title}; no improvement this time is reliable enough to point out",
   "head_none": "This recording has no findings reliable enough to report",
   "summary": "This {format} recording of about {minutes} minutes has {rallies} rallies. {head}.",
@@ -346,7 +346,7 @@
   },
   "hint_far": "Record a session on the half near the phone: only then are the position and movement numbers reliable.",
   "hint_label": "Mark who won each rally on the results page so findings about points can appear; recording more games also helps.",
-  "hint_short": "The recording is too short. Record a full game (about ten minutes) and analyse again.",
+  "hint_short": "The recording is too short. Record a full game (about ten minutes) and analyze again.",
   "block_good": "**What went well**  {text}",
   "block_fix": "**Fix first{n}: {title}**  {text}",
   "examples": "Examples: {times}.",
