@@ -1352,18 +1352,18 @@
         }
       }
     },
-    "Demo account for App Review. 演示账号只能看示例录像的分析结果。" : {
+    "Demo account for App Review: it can use the AI report. 给 App 审核员用的演示账号，可以用 AI 报告。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Demo account for App Review. The demo account can only view results of the sample recording."
+            "value" : "Demo account for App Review: it can use the AI report."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Demo account for App Review. 示範帳號只能看範例錄影的分析結果。"
+            "value" : "Demo account for App Review: it can use the AI report. 給 App 審核員用的示範帳號，可以用 AI 報告。"
           }
         }
       }
@@ -1399,6 +1399,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Google 返回錯誤：%@"
+          }
+        }
+      }
+    },
+    "Microsoft Azure 或 Anthropic" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Microsoft Azure or Anthropic"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Microsoft Azure 或 Anthropic"
           }
         }
       }
@@ -1880,6 +1896,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不分析這段"
+          }
+        }
+      }
+    },
+    "不发送" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t send"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不要傳送"
           }
         }
       }
@@ -4342,6 +4374,22 @@
         }
       }
     },
+    "同意并发送" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agree and send"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同意並傳送"
+          }
+        }
+      }
+    },
     "名字" : {
       "localizations" : {
         "en" : {
@@ -5736,6 +5784,22 @@
         }
       }
     },
+    "开源许可" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open-source licenses"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開放原始碼授權"
+          }
+        }
+      }
+    },
     "引拍、击球、随挥三张截图" : {
       "localizations" : {
         "en" : {
@@ -6412,6 +6476,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "找球模型的輸出不對"
+          }
+        }
+      }
+    },
+    "把统计摘要发给第三方 AI？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send the stats summary to a third-party AI?"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "把統計摘要發給第三方 AI？"
           }
         }
       }
@@ -8554,6 +8634,22 @@
         }
       }
     },
+    "生成 AI 报告和回答追问时，App 把这场比赛的统计摘要和报告草稿（文字，里面有录像的标题）、你填的球员名字和你的提问发给我们的服务器，服务器再转给第三方 AI 模型服务（%@）来写。录像不会发送；我们的服务器不保存这些内容，只记用量。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To write AI reports and answer follow-up questions, the app sends this match’s stats summary and draft report (text, including the recording’s title), the player names you entered and your questions to our server, which passes them on to a third-party AI model service (%@). Recordings are never sent; our server doesn’t keep any of this, only usage counts."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "生成 AI 報告和回答追問時，App 把這場比賽的統計摘要和報告草稿（文字，裡面有錄影的標題）、你填的球員名字和你的提問發給我們的伺服器，伺服器再轉給第三方 AI 模型服務（%@）來寫。錄影不會發送；我們的伺服器不儲存這些內容，只記用量。"
+          }
+        }
+      }
+    },
     "用 4K 60 帧拍" : {
       "localizations" : {
         "en" : {
@@ -8746,18 +8842,18 @@
         }
       }
     },
-    "登录只用来在 App 里生成 AI 报告（测试功能，要管理员给账号开通）。App 只把统计摘要（文字）、球员名字和你的提问发给服务器，录像和结果不出手机。" : {
+    "登录只用来在 App 里生成 AI 报告（测试功能，要管理员给账号开通）。生成时 App 把统计摘要（文字）、球员名字和你的提问发给服务器，服务器再转给第三方 AI 模型服务（%@）；录像和结果不出手机。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Signing in is only used for AI reports in the app (a test feature that an administrator has to enable for your account). The app only sends the stats summary (text), player names and your questions to the server; recordings and results never leave the phone."
+            "value" : "Signing in is only used for AI reports in the app (a test feature that an administrator has to enable for your account). The app then sends the stats summary (text), player names and your questions to our server, which passes them on to a third-party AI model service (%@); recordings and results never leave the phone."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "登入只用來在 App 裡生成 AI 報告（測試功能，要管理員給帳號開通）。App 只把統計摘要（文字）、球員名字和你的提問發給伺服器，錄影和結果不出手機。"
+            "value" : "登入只用來在 App 裡生成 AI 報告（測試功能，要管理員給帳號開通）。生成時 App 把統計摘要（文字）、球員名字和你的提問發給伺服器，伺服器再轉給第三方 AI 模型服務（%@）；錄影和結果不出手機。"
           }
         }
       }
@@ -9406,6 +9502,22 @@
         }
       }
     },
+    "统计摘要、球员名字和提问会经我们的服务器发给第三方 AI 模型服务（%@），录像不会发送。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The stats summary, player names and questions go through our server to a third-party AI model service (%@). Recordings are never sent."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "統計摘要、球員名字和提問會經我們的伺服器發給第三方 AI 模型服務（%@），錄影不會發送。"
+          }
+        }
+      }
+    },
     "继续" : {
       "localizations" : {
         "en" : {
@@ -9772,18 +9884,18 @@
         }
       }
     },
-    "要登录（Apple 或 Google），并且要管理员给你的账号开通。生成时 App 只把这场比赛的统计摘要（文字）、你填的球员名字和你的提问发给服务器，录像和其他结果不出手机；服务器不保存摘要和报告，只记你这个月用了几次。" : {
+    "要登录（Apple 或 Google），并且要管理员给你的账号开通。生成时 App 只把这场比赛的统计摘要（文字）、你填的球员名字和你的提问发给服务器，服务器再转给第三方 AI 模型服务（%@）来写；录像和其他结果不出手机。服务器不保存摘要和报告，只记用量。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Requires sign-in (Apple or Google) and an administrator has to enable your account. When writing a report, the app only sends this match’s stats summary (text), the player names you entered and your questions to the server; recordings and other results never leave the phone. The server doesn’t keep the summary or the report, only how many times you used it this month."
+            "value" : "Requires sign-in (Apple or Google), and an administrator has to enable your account. When writing a report, the app only sends this match’s stats summary (text), the player names you entered and your questions to our server, which passes them on to a third-party AI model service (%@) to write it; recordings and other results never leave the phone. The server doesn’t keep the summary or the report, only usage counts."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要登入（Apple 或 Google），並且要管理員給你的帳號開通。生成時 App 只把這場比賽的統計摘要（文字）、你填的球員名字和你的提問發給伺服器，錄影和其他結果不出手機；伺服器不儲存摘要和報告，只記你這個月用了幾次。"
+            "value" : "要登入（Apple 或 Google），並且要管理員給你的帳號開通。生成時 App 只把這場比賽的統計摘要（文字）、你填的球員名字和你的提問發給伺服器，伺服器再轉給第三方 AI 模型服務（%@）來寫；錄影和其他結果不出手機。伺服器不儲存摘要和報告，只記用量。"
           }
         }
       }
@@ -11114,18 +11226,18 @@
         }
       }
     },
-    "那时 App 把统计摘要、球员名字和你的提问发给服务器。" : {
+    "那时 App 把统计摘要、球员名字和你的提问发给服务器，服务器再转给第三方 AI 模型服务（%@）。第一次生成前会先问你同不同意。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Then the app sends the stats summary, player names and your questions to the server."
+            "value" : "Then the app sends the stats summary, player names and your questions to our server, which passes them on to a third-party AI model service (%@). You’re asked for consent before the first report."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "那時 App 把統計摘要、球員名字和你的提問發給伺服器。"
+            "value" : "那時 App 把統計摘要、球員名字和你的提問發給伺服器，伺服器再轉給第三方 AI 模型服務（%@）。第一次生成前會先問你同不同意。"
           }
         }
       }

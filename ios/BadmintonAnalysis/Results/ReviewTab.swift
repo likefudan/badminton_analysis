@@ -88,8 +88,8 @@ struct ReviewTab: View {
 enum AIConsent {
     static let key = "aiShareConsent"
     /// AI 模型由谁提供（服务器可能用其中任何一家）。
-    static let providers = "Microsoft Azure 或 Anthropic"
-    static let text = "生成 AI 报告和回答追问时，App 把这场比赛的统计摘要和报告草稿（文字，里面有录像的标题）、你填的球员名字和你的提问发给我们的服务器，服务器再转给第三方 AI 模型服务（\(providers)）来写。录像不会发送；我们的服务器不保存这些内容，只记用量。"
+    static var providers: String { String(localized: "Microsoft Azure 或 Anthropic") }
+    static var text: String { String(localized: "生成 AI 报告和回答追问时，App 把这场比赛的统计摘要和报告草稿（文字，里面有录像的标题）、你填的球员名字和你的提问发给我们的服务器，服务器再转给第三方 AI 模型服务（\(providers)）来写。录像不会发送；我们的服务器不保存这些内容，只记用量。") }
 }
 
 /// Headings, lists, quotes, bold and inline code; like the website's renderMarkdown.
