@@ -22,15 +22,32 @@ final class RallyVideoWriter {
     static let videoBitrate = 6_000_000
     static let audioBitrate = 128_000
 
+    /// The whole recording kept on the phone (full.mp4, the result page's main video): 720 lines, HEVC 2 Mbit/s,
+    /// about 150 MB for 10 minutes.
+    static let fullHeight = 720
+    static let fullBitrate = 2_000_000
+
     let video: URL
     /// Presentation time of frame 0: rally times (frame / fps) are counted from it.
     let firstPTS: Double
     private let stopped: () -> Bool
+    private let maxHeight: Int
+    private let bitrate: Int
+    private let hevc: Bool
 
-    init(video: URL, firstPTS: Double, stopped: @escaping () -> Bool) {
+    init(video: URL, firstPTS: Double, maxHeight: Int = RallyVideoWriter.maxHeight, bitrate: Int = RallyVideoWriter.videoBitrate,
+         hevc: Bool = false, stopped: @escaping () -> Bool) {
         self.video = video
         self.firstPTS = firstPTS
+        self.maxHeight = maxHeight
+        self.bitrate = bitrate
+        self.hevc = hevc
         self.stopped = stopped
+    }
+
+    /// full.mp4: the whole recording from frame 0, so a time in the results is the same time in it. No label.
+    func writeFull(durationS: Double, to out: URL, progress: @escaping (Double) -> Void) async throws {
+        try await write([RallyCut.Clip(startS: 0, endS: durationS)], totalRallies: 0, to: out, progress: progress)
     }
 
     /// Writes the clips (times in the recording, from RallyCut.plan) to `out`, replacing it.
@@ -46,7 +63,7 @@ final class RallyVideoWriter {
         let rotation = ((angle % 360) + 360) % 360
         let (W, H) = rotation == 90 || rotation == 270 ? (Int(natural.height), Int(natural.width)) : (Int(natural.width), Int(natural.height))
         // ffmpeg scale=-2:'min(1080,ih)': the height capped, the width kept in proportion and even
-        let outH = min(Self.maxHeight, H) / 2 * 2
+        let outH = min(maxHeight, H) / 2 * 2
         let outW = max(2, Int((Double(W) * Double(outH) / Double(H) / 2).rounded()) * 2)
         let aTrack = await Self.decodableAudio(asset)
 
@@ -58,16 +75,17 @@ final class RallyVideoWriter {
         let color: [String: Any] = [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
                                     AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
                                     AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2]
+        var compression: [String: Any] = [
+            AVVideoAverageBitRateKey: bitrate,
+            AVVideoMaxKeyFrameIntervalDurationKey: hevc ? 1 : 2,   // full.mp4 is scrubbed: keyframes close together
+            AVVideoExpectedSourceFrameRateKey: fps > 0 ? Int(fps.rounded()) : 30,
+        ]
+        if !hevc { compression[AVVideoProfileLevelKey] = AVVideoProfileLevelH264HighAutoLevel }
         let vIn = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoCodecKey: hevc ? AVVideoCodecType.hevc : AVVideoCodecType.h264,
             AVVideoWidthKey: outW, AVVideoHeightKey: outH,
             AVVideoColorPropertiesKey: color,
-            AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: Self.videoBitrate,
-                AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
-                AVVideoMaxKeyFrameIntervalDurationKey: 2,
-                AVVideoExpectedSourceFrameRateKey: fps > 0 ? Int(fps.rounded()) : 30,
-            ] as [String: Any],
+            AVVideoCompressionPropertiesKey: compression,
         ])
         vIn.expectsMediaDataInRealTime = false
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: vIn, sourcePixelBufferAttributes: [

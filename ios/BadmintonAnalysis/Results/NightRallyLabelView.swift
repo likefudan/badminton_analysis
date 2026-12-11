@@ -14,8 +14,9 @@ struct NightRallyLabelView: View {
     @State private var started = false
     @State private var stopper: Any?
     @State private var stopperOwner: AVPlayer?
+    @State private var editing: RallyEditStart?
 
-    private var table: RallyTable? { model.points.map { RallyTable(doc: $0, labels: model.rallyLabels) } }
+    private var table: RallyTable? { model.table }
     private var fps: Double { model.points?["fps"].double ?? 30 }
 
     private func judged(_ r: RallyTable.Row) -> Bool {
@@ -32,7 +33,7 @@ struct NightRallyLabelView: View {
             if let t = table {
                 let rest = todo(t)
                 if let r = t.rows.first(where: { $0.lastFrame == at }) {
-                    page(t, r, left: rest.count)
+                    ScrollView { page(t, r, left: rest.count).padding(.bottom, 24) }
                 } else if started {
                     done(t)
                 } else {
@@ -50,6 +51,9 @@ struct NightRallyLabelView: View {
             if !started, let t = table { started = true; go(next(t, after: nil)) }
         }
         .onDisappear { clearStopper(); model.pauseAll() }
+        .navigationDestination(item: $editing) { start in
+            RallyEditView(video: video, start: start).environmentObject(model)
+        }
     }
 
     private func page(_ t: RallyTable, _ r: RallyTable.Row, left: Int) -> some View {
@@ -81,11 +85,19 @@ struct NightRallyLabelView: View {
                 winner(t, r, "far", "远端赢", Night.far)
             }
             .padding(.horizontal, 16).padding(.top, 22)
+            if full { adjustCard(t, r).padding(.horizontal, 16).padding(.top, 12) }
             HStack(spacing: 12) {
                 plain(r.labelWinner == "none" ? "已标成不算" : "这不算一个回合") { Task { await label(t, r, "none") } }
                 plain("跳过，看下一个") { skipped.insert(r.lastFrame); go(next(t, after: r.lastFrame)) }
             }
             .padding(.horizontal, 16).padding(.top, 12)
+            if full {
+                HStack(spacing: 12) {
+                    plain("从头放这个回合", weight: .regular) { playWhole(r) }
+                    plain("这里漏了一个回合", weight: .regular) { missedAfter(t, r) }
+                }
+                .padding(.horizontal, 16).padding(.top, 12)
+            }
             if let error { Text(error).font(.footnote).foregroundStyle(Night.red).padding(.horizontal, 16).padding(.top, 12) }
             Spacer(minLength: 0)
         }
@@ -131,9 +143,48 @@ struct NightRallyLabelView: View {
         .buttonStyle(.plain)
     }
 
-    private func plain(_ title: LocalizedStringKey, _ action: @escaping () -> Void) -> some View {
+    /// The main video is the whole recording: a rally's start and end can be set here too.
+    private var full: Bool { model.mainVideo(video) == DeviceJobs.fullName }
+
+    private func adjustCard(_ t: RallyTable, _ r: RallyTable.Row) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(r.editId == nil ? LocalizedStringKey("开头或结尾切得不对？") : LocalizedStringKey("开始和结束是你调过的")).font(.system(size: 15, weight: .bold)).foregroundStyle(Night.text)
+                Text("漏了发球、结束太早，或者其实是两个回合").font(.system(size: 12)).foregroundStyle(Night.secondary).lineLimit(2)
+            }
+            Spacer(minLength: 4)
+            Button("调整起止") { clearStopper(); model.pauseAll(); editing = RallyEditStart(row: r) }
+                .font(.system(size: 14, weight: .bold)).foregroundStyle(Night.onAccent)
+                .padding(.horizontal, 14).frame(minHeight: 44)
+                .background(Night.accent, in: Capsule())
+        }
+        .padding(14)
+        .background(Night.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    /// The whole rally, from its start to 1 s after its end.
+    private func playWhole(_ r: RallyTable.Row) {
+        guard let name = model.mainVideo(video) else { return }
+        let p = model.player(video, name)
+        clearStopper()
+        stopper = p.addBoundaryTimeObserver(forTimes: [NSValue(time: CMTime(seconds: r.endS + 1, preferredTimescale: 600))], queue: .main) { [weak p] in p?.pause() }
+        stopperOwner = p
+        p.seek(to: CMTime(seconds: max(0, r.startS - 0.5), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        p.play()
+    }
+
+    /// A rally the program missed after this one: between its end and the next rally's start.
+    private func missedAfter(_ t: RallyTable, _ r: RallyTable.Row) {
+        clearStopper()
+        model.pauseAll()
+        let real = t.rows.filter { !$0.deadBall }
+        let hi = real.first { $0.startS >= r.endS + 0.01 }?.startS ?? (r.endS + 30)
+        editing = RallyEditStart(missedAt: r.endS + 4, after: r.endS, before: hi)
+    }
+
+    private func plain(_ title: LocalizedStringKey, weight: Font.Weight = .semibold, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.text)
+            Text(title).font(.system(size: 15, weight: weight)).foregroundStyle(Night.text)
                 .frame(maxWidth: .infinity, minHeight: 52)
                 .background(Night.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
@@ -196,9 +247,7 @@ struct NightRallyLabelView: View {
 
     /// 存在这台手机上；离开结果页时（或者生成 AI 报告前）再重算统计。
     private func label(_ t: RallyTable, _ r: RallyTable.Row, _ winner: String) async {
-        let frame = r.labelFrame ?? r.lastFrame
-        model.rallyLabels[String(frame)] = winner
-        DeviceJobs.shared.setRallyWinner(video.id, frame: frame, winner: winner)
+        model.setWinner(r, winner)
         error = nil
         if let t2 = table { go(next(t2, after: r.lastFrame)) }
     }

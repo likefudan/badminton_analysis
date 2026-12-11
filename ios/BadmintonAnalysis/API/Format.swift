@@ -42,6 +42,13 @@ enum Fmt {
         return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, t % 3600 / 60, t % 60) : String(format: "%d:%02d", t / 60, t % 60)
     }
 
+    /// 1:05.3 (to a tenth of a second)
+    static func clockTenths(_ s: Double) -> String {
+        let t = (max(0, s) * 10).rounded() / 10
+        let m = Int(t) / 60
+        return String(format: "%d:%04.1f", m, t - Double(m * 60))
+    }
+
     private static let shortDate: DateFormatter = {
         let f = DateFormatter()
         // the date in the app's language (zh_CN, zh_TW or en)

@@ -40,6 +40,8 @@ final class DeviceAnalysis {
     var names: [Int: String] = [:]
     /// rally winners set by hand on the result page (points.apply_labels)
     var rallyLabels: [(frame: Int, winner: String)] = []
+    /// Rally starts and ends set by hand on the result page.
+    var rallySpans: [Points.UserSpan] = []
     /// the analysis region (只看这里 / 抹掉这里): people whose feet are outside it and shuttle points
     /// outside it are not counted (`analyze --region`, `shuttle --region`)
     var region: Region?
@@ -175,6 +177,31 @@ final class DeviceAnalysis {
             guard !lines.isEmpty, let old = try? String(contentsOf: timing, encoding: .utf8) else { return }
             try? (old + "\n" + lines.joined(separator: "\n")).write(to: timing, atomically: true, encoding: .utf8)
         }
+        // full.mp4: the whole recording, smaller, kept on the phone (the copy of the original is deleted when the
+        // analysis is done): the result page plays it and draws the rallies on its timeline.
+        // In the job's folder, not in results: 「重跑后处理」 moves the results folder while the page may be playing it.
+        let fullURL = dir.appendingPathComponent(DeviceJobs.fullName)
+        if !FileManager.default.fileExists(atPath: fullURL.path) {
+            let t0 = Date()
+            do {
+                let probe = try await FrameReader(url: video)
+                let d = probe.durationS
+                probe.cancel()
+                guard d > 0 else { throw AnalysisError("读不出录像的长度") }
+                let w = RallyVideoWriter(video: video, firstPTS: cp.firstPTS ?? 0, maxHeight: RallyVideoWriter.fullHeight,
+                                         bitrate: RallyVideoWriter.fullBitrate, hevc: true) { [weak self] in self?.stopped ?? true }
+                try await w.writeFull(durationS: d, to: fullURL) { f in
+                    progress(Progress(step: .video, fraction: 0.5 * f, detail: String(localized: "存一份全程视频") + String(format: " %d%%", Int(f * 100))))
+                }
+                let mb = Double((try? FileManager.default.attributesOfItem(atPath: fullURL.path)[.size] as? Int) ?? 0) / 1e6
+                note([String(format: "full.mp4：%.0f 秒，%.1f MB，用时 %.0f 秒", d, mb, Date().timeIntervalSince(t0))])
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                if await MainActor.run(body: { UIApplication.shared.applicationState == .background }) { throw CancellationError() }
+                note(["full.mp4 没存成：\(error.localizedDescription)"])
+            }
+        }
         // The rallies of the points table (RallyCut.source), written to cut.json before anything is
         // cut: a run that goes on later cuts the same list, and the result page finds a rally in the
         // videos from it. Videos with no cut.json were cut from another list: they are made again.
@@ -216,7 +243,7 @@ final class DeviceAnalysis {
             let t0 = Date()
             do {
                 try await writer.write(clips, totalRallies: rallies.count, to: out) { f in
-                    progress(Progress(step: .video, fraction: (before + f * w) / all, detail: text + String(format: " %d%%", Int(f * 100))))
+                    progress(Progress(step: .video, fraction: 0.5 + 0.5 * (before + f * w) / all, detail: text + String(format: " %d%%", Int(f * 100))))
                 }
                 let mb = Double((try? FileManager.default.attributesOfItem(atPath: out.path)[.size] as? Int) ?? 0) / 1e6
                 notes.append(String(format: "%@.mp4：%d 段 %.0f 秒，%.1f MB，用时 %.0f 秒", name, clips.count, w, mb, Date().timeIntervalSince(t0)))
@@ -640,7 +667,7 @@ final class DeviceAnalysis {
             progress(Progress(step: .points, fraction: 0.3, detail: String(localized: "判断每个回合谁得分")))
             let tracking = PlayerTracker.track(data, calib: calib, playersPerSide: perSide)
             let pts = Points.run(strokes: doc["strokes"]?.array ?? [], fps: fps, shuttle: shuttle, data: data, tracking: tracking,
-                                 court: calib, playersPerSide: perSide, labels: rallyLabels, video: filename)
+                                 court: calib, playersPerSide: perSide, labels: rallyLabels, spans: rallySpans, video: filename)
             files["\(stem).points.json"] = Data(pts.serialized(indent: 1).utf8)
             pointsDoc = pts
             // 逐拍分析 (`badminton technique`): the near-court player's strokes against the pro reference

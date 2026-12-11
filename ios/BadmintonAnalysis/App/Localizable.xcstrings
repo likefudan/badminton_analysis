@@ -273,6 +273,22 @@
         }
       }
     },
+    "%@ 到 %@ · %lld 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ to %@ · %lld s"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 到 %@ · %lld 秒"
+          }
+        }
+      }
+    },
     "%@ 号" : {
       "localizations" : {
         "en" : {
@@ -1622,6 +1638,22 @@
     "—" : {
       "shouldTranslate" : false
     },
+    "‹ 上一个回合" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‹ Previous rally"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‹ 上一個回合"
+          }
+        }
+      }
+    },
     "「只看这里」：脚不在圈里的人、圈外的球都不算；「抹掉这里」：把旁边场地、观众这些地方去掉。在图上一点一点点出多边形，再点「封口」。" : {
       "localizations" : {
         "en" : {
@@ -1666,6 +1698,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "上傳結果"
+          }
+        }
+      }
+    },
+    "下一个回合 ›" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next rally ›"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一個回合 ›"
           }
         }
       }
@@ -1916,6 +1964,22 @@
         }
       }
     },
+    "不在回合里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not in a rally"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不在回合裡"
+          }
+        }
+      }
+    },
     "不用登录。把提示词（每位球员一份短报告的草稿：一个优点、最多两个改进点和对应的训练，只有文字）复制出来，粘贴到你常用的 AI 里，它会改写成更自然的教练点评，也可以接着追问。" : {
       "localizations" : {
         "en" : {
@@ -2140,6 +2204,38 @@
         }
       }
     },
+    "从头放这个回合" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play this rally from the start"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "從頭播放這個回合"
+          }
+        }
+      }
+    },
+    "从开始放" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play from start"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "從開始播放"
+          }
+        }
+      }
+    },
     "从每帧的候选点连出球路" : {
       "localizations" : {
         "en" : {
@@ -2156,6 +2252,22 @@
         }
       }
     },
+    "从相册再选一次同一段录像，就能在上面看全程、调回合的开始和结束。App 会另存一份 720p 的（每 10 分钟约 150 MB）。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick the same recording from your photo library again to watch all of it here and fix where rallies start and end. The app keeps a 720p copy (about 150 MB per 10 minutes)."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "從相簿再選一次同一段影片，就能在上面看完整影片、調整回合的開始和結束。App 會另存一份 720p 的（每 10 分鐘約 150 MB）。"
+          }
+        }
+      }
+    },
     "从相册取原片…" : {
       "localizations" : {
         "en" : {
@@ -2168,6 +2280,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "從相簿取原片…"
+          }
+        }
+      }
+    },
+    "从相册选原录像" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick the original from Photos"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "從相簿選原始影片"
           }
         }
       }
@@ -2444,6 +2572,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "儲存名字"
+          }
+        }
+      }
+    },
+    "保存后这一分的拍数、谁赢和跑动按新起止重算。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " After saving, this point's shots, winner and movement are worked out again with the new start and end."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "儲存後這一分的拍數、誰贏和跑動會依新的起訖重新計算。"
           }
         }
       }
@@ -3698,6 +3842,22 @@
         }
       }
     },
+    "前后一分钟 · 深色是不在回合里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One minute around · dark = not in a rally"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前後一分鐘 · 深色是不在回合裡"
+          }
+        }
+      }
+    },
     "前后站" : {
       "localizations" : {
         "en" : {
@@ -3840,6 +4000,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "剪最長的 %lld 個回合"
+          }
+        }
+      }
+    },
+    "加一个回合" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a rally"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新增一個回合"
           }
         }
       }
@@ -4406,18 +4582,18 @@
         }
       }
     },
-    "名字或回合胜负改了" : {
+    "名字、回合胜负或起止改了" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Names or rally winners changed"
+            "value" : "Names, rally winners or rally times changed"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "名字或回合勝負改了"
+            "value" : "名字、回合勝負或起訖改了"
           }
         }
       }
@@ -4466,6 +4642,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "和%@的配合"
+          }
+        }
+      }
+    },
+    "和程序一样" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Same as found"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "和程式一樣"
           }
         }
       }
@@ -4766,6 +4958,38 @@
         }
       }
     },
+    "回合起止改了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rally times changed"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回合起訖改了"
+          }
+        }
+      }
+    },
+    "回合起止还原了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rally times reset"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回合起訖還原了"
+          }
+        }
+      }
+    },
     "圆点是这种站位下两个人各自的平均位置；剩下 %lld%% 的时间在换位。" : {
       "localizations" : {
         "en" : {
@@ -4986,6 +5210,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "太近 / 太遠"
+          }
+        }
+      }
+    },
+    "存一份全程视频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saving the whole video"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "儲存一份完整影片"
           }
         }
       }
@@ -5670,6 +5910,22 @@
         }
       }
     },
+    "开头或结尾切得不对？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start or end cut wrong?"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開頭或結尾切得不對？"
+          }
+        }
+      }
+    },
     "开始" : {
       "localizations" : {
         "en" : {
@@ -5748,6 +6004,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "開始分析這 %lld 段"
+          }
+        }
+      }
+    },
+    "开始和结束是你调过的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You set the start and end"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開始和結束是你調過的"
+          }
+        }
+      }
+    },
+    "开始把手" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start handle"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開始把手"
           }
         }
       }
@@ -6560,6 +6848,22 @@
         }
       }
     },
+    "拖两边的把手，或点「早/晚 0.5 秒」，画面停在把手的位置。下面的小竖线是认到的击球，这一段里有 %lld 拍。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag the handles on either side, or tap “0.5 s earlier/later”; the picture stops where the handle is. The small ticks below are the shots found: %lld in this span."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拖動兩邊的把手，或點「早/晚 0.5 秒」，畫面停在把手的位置。下面的小豎線是辨識到的擊球，這一段裡有 %lld 拍。"
+          }
+        }
+      }
+    },
     "拷不进 App：%@" : {
       "localizations" : {
         "en" : {
@@ -6704,6 +7008,38 @@
         }
       }
     },
+    "推后 %@ 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ s later"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "延後 %@ 秒"
+          }
+        }
+      }
+    },
+    "提前 %@ 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ s earlier"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提前 %@ 秒"
+          }
+        }
+      }
+    },
     "搭档间距" : {
       "localizations" : {
         "en" : {
@@ -6832,6 +7168,22 @@
         }
       }
     },
+    "放结束前 3 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play last 3 s"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放結束前 3 秒"
+          }
+        }
+      }
+    },
     "数据和截图" : {
       "localizations" : {
         "en" : {
@@ -6860,6 +7212,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "整塊球場都在畫面裡"
+          }
+        }
+      }
+    },
+    "整段录像" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Whole recording"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "整段影片"
           }
         }
       }
@@ -6928,6 +7296,22 @@
         }
       }
     },
+    "早 0.5 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "0.5 s earlier"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "早 0.5 秒"
+          }
+        }
+      }
+    },
     "时长" : {
       "localizations" : {
         "en" : {
@@ -6956,6 +7340,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "時間佔比"
+          }
+        }
+      }
+    },
+    "晚 0.5 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "0.5 s later"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "晚 0.5 秒"
           }
         }
       }
@@ -7748,6 +8148,22 @@
         }
       }
     },
+    "正在存全程视频 %lld%%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saving the whole video %lld%%"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在儲存完整影片 %lld%%"
+          }
+        }
+      }
+    },
     "正在手机上准备" : {
       "localizations" : {
         "en" : {
@@ -8016,6 +8432,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "沒存上：%@"
+          }
+        }
+      }
+    },
+    "没存成：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not saved: %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沒有存成：%@"
           }
         }
       }
@@ -8368,6 +8800,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "深色：一半的時間都在這一塊；淺色：九成時間的範圍"
+          }
+        }
+      }
+    },
+    "漏了发球、结束太早，或者其实是两个回合" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serve missed, ended too early, or really two rallies"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "漏了發球、結束太早，或其實是兩個回合"
           }
         }
       }
@@ -8810,6 +9258,38 @@
         }
       }
     },
+    "画面：开始 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Showing: start %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "畫面：開始 %@"
+          }
+        }
+      }
+    },
+    "画面：结束 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Showing: end %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "畫面：結束 %@"
+          }
+        }
+      }
+    },
     "登录" : {
       "localizations" : {
         "en" : {
@@ -9016,6 +9496,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "神經引擎"
+          }
+        }
+      }
+    },
+    "程序没找到这个回合" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not found by the app"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "程式沒找到這個回合"
           }
         }
       }
@@ -9438,6 +9934,38 @@
         }
       }
     },
+    "结束" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "結束"
+          }
+        }
+      }
+    },
+    "结束把手" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End handle"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "結束把手"
+          }
+        }
+      }
+    },
     "结果" : {
       "localizations" : {
         "en" : {
@@ -9850,6 +10378,22 @@
         }
       }
     },
+    "虚线：程序原来的开始" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dashed: start as found"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "虛線：程式原本的開始"
+          }
+        }
+      }
+    },
     "补标剩下的 %lld 个" : {
       "localizations" : {
         "en" : {
@@ -10136,6 +10680,22 @@
         }
       }
     },
+    "读不出录像的长度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't read the recording's length"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "讀不出影片的長度"
+          }
+        }
+      }
+    },
     "读不到第 %@ 秒的画面" : {
       "localizations" : {
         "en" : {
@@ -10202,6 +10762,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "誰贏了這一分"
+          }
+        }
+      }
+    },
+    "调整回合 %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adjust rally %lld"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "調整回合 %lld"
+          }
+        }
+      }
+    },
+    "调整起止" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adjust"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "調整起訖"
           }
         }
       }
@@ -10494,6 +11086,22 @@
         }
       }
     },
+    "还原成程序切的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset to the app's cut"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "還原成程式切的"
+          }
+        }
+      }
+    },
     "还可用 %@" : {
       "localizations" : {
         "en" : {
@@ -10654,6 +11262,22 @@
         }
       }
     },
+    "这一段不是回合" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is not a rally"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這一段不是回合"
+          }
+        }
+      }
+    },
     "这一段的结果已经清理。" : {
       "localizations" : {
         "en" : {
@@ -10666,6 +11290,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "這一段的結果已經清理。"
+          }
+        }
+      }
+    },
+    "这一段里没认到击球，保存后会记下来当标注，但统计里没有这个回合。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " No shots found in this span: it is saved as a label, but the stats won't include this rally."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這一段裡沒辨識到擊球，儲存後會記下來當標註，但統計裡沒有這個回合。"
           }
         }
       }
@@ -10964,6 +11604,38 @@
         }
       }
     },
+    "这段是旧版本分析的，App 里没留原录像" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analysed by an older version: the app has no copy of the original"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這段是舊版本分析的，App 裡沒留原始影片"
+          }
+        }
+      }
+    },
+    "这里漏了一个回合" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A rally was missed here"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這裡漏了一個回合"
+          }
+        }
+      }
+    },
     "进度 %lld%%" : {
       "localizations" : {
         "en" : {
@@ -11126,6 +11798,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "選的錄影長 %1$lld 秒，這段是 %2$lld 秒：好像不是同一段"
+          }
+        }
+      }
+    },
+    "选的这段录像长 %@，分析的那段长 %@，不是同一段。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The video you picked is %@ long and the analysed one %@: not the same recording."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選的這段影片長 %@，分析的那段長 %@，不是同一段。"
           }
         }
       }

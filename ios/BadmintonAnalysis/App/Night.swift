@@ -230,7 +230,8 @@ final class MatchSummary: ObservableObject {
     func load(_ v: Video) async {
         let jobs = DeviceJobs.shared
         let labels = jobs.job(v.id)?.rallyWinners ?? [:]
-        let key = ["points.json", "movement.json"].map { "\(v.result($0)?.size ?? -1)" }.joined(separator: "|") + "|\(labels.hashValue)"
+        let edits = jobs.job(v.id)?.rallyEdits ?? []
+        let key = ["points.json", "movement.json"].map { "\(v.result($0)?.size ?? -1)" }.joined(separator: "|") + "|\(labels.hashValue)|\(edits.map(\.id))"
         if keys[v.id] == key { return }
         keys[v.id] = key
         func doc(_ name: String) -> JSONValue? {
@@ -239,7 +240,7 @@ final class MatchSummary: ObservableObject {
         }
         var out = Info()
         if let pts = doc("points.json") {
-            let t = RallyTable(doc: pts, labels: labels)
+            let t = RallyTable(doc: pts, labels: labels, edits: edits)
             out = Info(near: t.sides["near"] ?? 0, far: t.sides["far"] ?? 0, judged: t.judged, total: t.total,
                        longest: t.rows.filter { !$0.deadBall }.map(\.hits).max() ?? 0, hasPoints: t.total > 0)
         } else if let mv = doc("movement.json") {

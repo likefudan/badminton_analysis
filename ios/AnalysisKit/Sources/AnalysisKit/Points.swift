@@ -235,14 +235,53 @@ public enum Points {
         var ending: String? = nil, error: (String, String?)? = nil
         var errorKindIfLost: String
         var program: (String?, String?, Bool)
+        /// Start and end set by hand on the result page (the rally's span then is exactly this).
+        var edited: UserSpan? = nil
+    }
+
+    /// A rally's start and end set by hand (seconds in the recording); `winner` near | far, or nil.
+    public struct UserSpan: Equatable {
+        public var startS: Double, endS: Double, winner: String?
+        public init(startS: Double, endS: Double, winner: String? = nil) { self.startS = startS; self.endS = endS; self.winner = winner }
+    }
+
+    /// The runs with the hand-set spans laid over them: the hits inside a span make that span's rally; what is
+    /// left of a run that a span cut into stays a rally only with minPlayHits hits or more. Spans with no hit in
+    /// them make no rally (there is no last hit to judge). Returns the runs in order and which span each one is.
+    static func applySpans(_ runs: [Run], _ spans: [UserSpan]) -> ([Run], [UserSpan?]) {
+        let sp = spans.filter { $0.endS > $0.startS }.sorted { $0.startS < $1.startS }
+        guard !sp.isEmpty else { return (runs, runs.map { _ in nil }) }
+        func which(_ s: Stroke) -> Int? { sp.firstIndex { $0.startS <= s.timeS && s.timeS <= $0.endS } }
+        var pieces: [(Run, UserSpan?)] = []
+        var inside: [Int: [Stroke]] = [:]
+        for r in runs {
+            guard r.hits.contains(where: { which($0) != nil }) else { pieces.append((r, nil)); continue }
+            var cur: [Stroke] = []
+            func flush() {
+                if !cur.isEmpty {
+                    pieces.append((Run(hits: cur, rally: (r.rally ?? true) && cur.count >= minPlayHits, serve: false, seen: false), nil))
+                }
+                cur = []
+            }
+            for h in r.hits {
+                if let k = which(h) { inside[k, default: []].append(h); flush() } else { cur.append(h) }
+            }
+            flush()
+        }
+        for (k, hits) in inside {
+            pieces.append((Run(hits: hits.sorted { $0.frame < $1.frame }, rally: true, serve: true, seen: false), sp[k]))
+        }
+        pieces.sort { $0.0.hits[0].frame < $1.0.hits[0].frame }
+        return (pieces.map(\.0), pieces.map(\.1))
     }
 
     public static func judgeRallies(_ strokes: [Stroke], shuttle xy: [Point], calib: CourtCalibration, fps: Double, singles: Bool,
-                                    data: SkeletonData?, tracking: Tracking?) -> [Rally] {
+                                    data: SkeletonData?, tracking: Tracking?, spans: [UserSpan] = []) -> [Rally] {
         let moving = shuttleMoving(xy, fps: fps, frameHeight: Double(calib.frameSize.1))
-        let runs = moving.contains(true)
+        let found = moving.contains(true)
             ? splitPlay(strokes, fps: fps, moving: moving, speeds: hitterSpeeds(strokes, tracking))
             : splitRallies(strokes, fps: fps).map { Run(hits: $0, rally: nil, serve: true, seen: false) }
+        let (runs, userOf) = applySpans(found, spans)
         let groups = runs.map(\.hits)
         let hands = data != nil && tracking != nil ? handHeights(data!, tracking!) : []
         let frames = data?.frame ?? []
@@ -273,7 +312,12 @@ public enum Points {
                 start = rallyStart(g[0].frame, out.last.map { Int($0.endS * fps) } ?? 0, xy, fps: fps)
                 end = rallyEnd(last.frame, nxt?[0].frame, moving: moving, fps: fps)
             }
-            if let before = out.last { start = max(start, before.endS) }
+            if let u = userOf[i] {
+                // set by hand: exactly this span; the rally before gives way
+                start = u.startS
+                end = u.endS
+                if let b = out.indices.last, out[b].endS > start { out[b].endS = max(out[b].startS, start) }
+            } else if let before = out.last { start = max(start, before.endS) }
             var row = Rally(startS: start, endS: max(end, start), hits: g.count,
                             serveSeen: run.rally == true && run.seen,
                             deadBall: run.rally.map { !$0 } ?? (g.count <= deadBallHits && pick == nil && !hands.isEmpty), last: last,
@@ -281,6 +325,7 @@ public enum Points {
                             winner: winner, confidence: conf, errorKindIfLost: errorKind(g, fps: fps), program: (nil, nil, false))
             if row.deadBall { row.winner = nil; row.confidence = nil }
             row.program = (row.winner, row.confidence, row.deadBall)
+            row.edited = userOf[i]
             out.append(row)
         }
         settle(&out)
@@ -346,7 +391,7 @@ public enum Points {
             ("error", r.error.map { .object([("kind", .string($0.0)), ("how", s($0.1))]) } ?? .null),
             ("error_kind_if_lost", .string(r.errorKindIfLost)),
             ("program", .object([("winner_side", s(r.program.0)), ("confidence", s(r.program.1)), ("dead_ball", .bool(r.program.2))])),
-        ])
+        ] + (r.edited.map { u in [("edited", JSON.object([("start_s", .double(u.startS)), ("end_s", .double(u.endS)), ("winner_side", s(u.winner))]))] } ?? []))
     }
 
     static func countsJSON(_ d: [(String, Int)]) -> JSON { .object(d.map { ($0.0, .int($0.1)) }) }
@@ -439,10 +484,21 @@ public enum Points {
     /// points.run on what the earlier steps produced.
     public static func run(strokes strokesJSON: [JSON], fps: Double, shuttle: [Point], data: SkeletonData, tracking: Tracking,
                            court: CourtCalibration, playersPerSide: Int, names: [Int: String] = [:],
-                           labels: [(frame: Int, winner: String)] = [], video: String = "") -> JSON {
+                           labels: [(frame: Int, winner: String)] = [], spans: [UserSpan] = [], video: String = "") -> JSON {
         let strokes = strokesJSON.map(Stroke.init)
-        var rallies = judgeRallies(strokes, shuttle: shuttle, calib: court, fps: fps, singles: playersPerSide == 1, data: data, tracking: tracking)
+        var rallies = judgeRallies(strokes, shuttle: shuttle, calib: court, fps: fps, singles: playersPerSide == 1, data: data, tracking: tracking,
+                                   spans: spans)
         if !labels.isEmpty { _ = applyLabels(&rallies, labels, fps: fps) }
+        // a winner set together with a hand-set span wins over a call matched by the last hit's frame
+        var byHand = false
+        for i in rallies.indices {
+            guard let w = rallies[i].edited?.winner else { continue }
+            rallies[i].deadBall = w == "none"
+            rallies[i].winner = w == "none" ? nil : w
+            rallies[i].confidence = "manual"
+            byHand = true
+        }
+        if byHand { settle(&rallies) }
         return json(strokesJSON, rallies, fps: fps, video: video, names: names, singles: playersPerSide == 1)
     }
 }
