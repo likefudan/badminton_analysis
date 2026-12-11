@@ -23,7 +23,7 @@ struct ReviewTab: View {
     /// 同意过把统计摘要经服务器转给第三方 AI（App Store 审核规则 5.1.2(i)：发给第三方 AI 之前要说清楚并取得明确同意）。
     /// 记在这台手机上；退出登录或删除账号时清掉（AppState.signedOut），换个账号要重新同意。
     @AppStorage(AIConsent.key) var aiConsent = false
-    @State var showConsent = false
+    @State var showConsent = DemoData.arg("-demoSheet") == "consent"
     /// 等同意的那个请求：外层 nil 是没有，里层 nil 是写报告，有字是追问。
     @State var pendingRun: String?? = nil
 

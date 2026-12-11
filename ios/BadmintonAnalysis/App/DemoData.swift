@@ -20,7 +20,7 @@ enum DemoData {
     #endif
 
     /// 截图用：`-demoOpen <录像 id>` 直接打开结果页（没分析完的打开进度页），`-demoTab <overview|strokes|cards|review>` 选标签，
-    /// `-demoSheet <new|me|manage|label>` 打开「新分析」「我」、结果页的「…」菜单、补标回合，`-demoScroll <bottom|点数>` 滚动。
+    /// `-demoSheet <new|me|manage|label|consent>`（`-demoSheet me -demoMe account -demoLoginSheet 1` 打开登录页） 打开「新分析」「我」、结果页的「…」菜单、补标回合，`-demoScroll <bottom|点数>` 滚动。
     static func arg(_ name: String) -> String? {
         guard dir != nil else { return nil }
         let args = ProcessInfo.processInfo.arguments

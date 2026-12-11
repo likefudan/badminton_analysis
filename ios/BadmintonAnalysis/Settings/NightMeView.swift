@@ -307,7 +307,7 @@ struct NightMeView: View {
 private struct NightAccountPage: View {
     @EnvironmentObject var app: AppState
     @State private var ai: AIInfo?
-    @State private var showLogin = false
+    @State private var showLogin = DemoData.arg("-demoLoginSheet") != nil
     @State private var confirmDelete = false
     @State private var error: String?
 
