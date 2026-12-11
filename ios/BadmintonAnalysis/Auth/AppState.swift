@@ -80,6 +80,7 @@ final class AppState: ObservableObject {
         api.token = nil
         Keychain.write("appToken", nil)
         UserDefaults.standard.removeObject(forKey: "me")
+        UserDefaults.standard.removeObject(forKey: AIConsent.key)   // 换个账号要重新同意把摘要发给第三方 AI
         me = nil
         error = message
         phase = .signedOut

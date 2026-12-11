@@ -19,7 +19,7 @@ struct NightMeView: View {
     @ObservedObject private var models = ModelStore.shared
     @State private var path: [Page] = DemoData.arg("-demoMe").flatMap(Page.init(rawValue:)).map { [$0] } ?? []
 
-    enum Page: String, Hashable { case account, storage, models, speed, filming, about, developer }
+    enum Page: String, Hashable { case account, storage, models, speed, filming, about, licenses, developer }
 
     /// 头像里的字：登录了用名字的第一个字。
     static func initial(_ me: Me?) -> String? {
@@ -100,6 +100,7 @@ struct NightMeView: View {
                     case .speed: NightSpeedPage()
                     case .filming: filmingPage
                     case .about: second("关于") { about }
+                    case .licenses: NightLicensesPage()
                     case .developer: NightDeveloperPage()
                     }
                 }
@@ -270,6 +271,7 @@ struct NightMeView: View {
         NightGroup {
             link("hand.raised", "隐私政策", "privacy.html")
             link("doc.text", "服务条款", "terms.html")
+            NavigationLink(value: Page.licenses) { NightRow(icon: "text.book.closed", title: "开源许可") }
             NightRow(icon: "number", title: "版本") {
                 Text(Bundle.main.versionText).font(.system(size: 15)).foregroundStyle(Night.secondary)
             }
@@ -356,7 +358,7 @@ private struct NightAccountPage: View {
                 }
                 VStack(alignment: .leading, spacing: 14) {
                     fact("sparkles", "只有 AI 教练要登录", "在 App 里让 AI 写报告是测试功能，登录后还要管理员给账号开通。")
-                    fact("doc.plaintext", "只发文字，不发视频", "那时 App 把统计摘要、球员名字和你的提问发给服务器。")
+                    fact("doc.plaintext", "只发文字，不发视频", "那时 App 把统计摘要、球员名字和你的提问发给服务器，服务器再转给第三方 AI 模型服务（\(AIConsent.providers)）。第一次生成前会先问你同不同意。")
                 }
                 .nightCard(padding: 16, radius: 20)
                 Button("用 Apple 或 Google 登录") { showLogin = true }.buttonStyle(NightPrimaryButtonStyle(height: 52))
@@ -383,6 +385,29 @@ private struct NightAccountPage: View {
 
     private func note(_ t: String) -> some View {
         Text(t).font(.system(size: 13)).foregroundStyle(Night.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
+    }
+}
+
+/// 「开源许可」：App 用到的第三方模型和数据的版权声明和许可证全文（MIT、Apache-2.0 要求随分发附上）。
+/// 文字在 Licenses.txt 里（和仓库根目录的 NOTICE 对应）；换了模型要一起改。许可证原文是英文，不翻译。
+private struct NightLicensesPage: View {
+    private static let paragraphs: [String] = {
+        guard let u = Bundle.main.url(forResource: "Licenses", withExtension: "txt"), let t = try? String(contentsOf: u, encoding: .utf8) else { return [] }
+        return t.components(separatedBy: "\n\n").map { $0.trimmingCharacters(in: .newlines) }.filter { !$0.isEmpty }
+    }()
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 12) {
+                ForEach(Array(Self.paragraphs.enumerated()), id: \.offset) { _, p in
+                    Text(verbatim: p).font(.system(size: 12, design: .monospaced)).foregroundStyle(Night.soft)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
+                }
+            }
+            .padding(16)
+        }
+        .navigationTitle("开源许可")
     }
 }
 

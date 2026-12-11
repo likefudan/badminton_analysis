@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 「演示账号登录」：App Store 审核员用的账号（邮箱 + 密码）。新账号要管理员批准，审核员等不了，所以留了这个入口。
 /// 只有服务器开了演示账号（`GET /auth/config` → `demoLogin: true`，超级管理员在网站「设置 › App 审核员账号」里生成密码）
-/// 才显示。演示账号只读，只看得到超级管理员勾了「给 App 审核员看」的录像。接口：`POST /auth/demo`（cloud/src/app.ts）。
+/// 才显示。演示账号已经开通 App 里的 AI 报告（审核员自己注册的账号等不到批准）；在网站上它只读。接口：`POST /auth/demo`（cloud/src/app.ts）。
 struct DemoLoginButton: View {
     @EnvironmentObject var app: AppState
     var tint: Color
@@ -43,7 +43,7 @@ struct DemoLoginSheet: View {
                     SecureField("密码", text: $password)
                         .textContentType(.password)
                 } footer: {
-                    Text("Demo account for App Review. 演示账号只能看示例录像的分析结果。")
+                    Text("Demo account for App Review: it can use the AI report. 给 App 审核员用的演示账号，可以用 AI 报告。")
                 }
                 if let e = app.error {
                     Section { Text(e).font(.footnote).foregroundStyle(.red) }

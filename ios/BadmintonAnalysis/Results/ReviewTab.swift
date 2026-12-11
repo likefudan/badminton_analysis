@@ -20,6 +20,12 @@ struct ReviewTab: View {
     @State var shared: String?
     /// 超级管理员选的模型（id）；空着就是用网站设置里的默认模型。别的账号拿不到模型列表，这个值不起作用。
     @AppStorage("reviewModel") var pickedModel = ""
+    /// 同意过把统计摘要经服务器转给第三方 AI（App Store 审核规则 5.1.2(i)：发给第三方 AI 之前要说清楚并取得明确同意）。
+    /// 记在这台手机上；退出登录或删除账号时清掉（AppState.signedOut），换个账号要重新同意。
+    @AppStorage(AIConsent.key) var aiConsent = false
+    @State var showConsent = false
+    /// 等同意的那个请求：外层 nil 是没有，里层 nil 是写报告，有字是追问。
+    @State var pendingRun: String?? = nil
 
     /// 选的模型还在服务器发来的列表里才交上去；不在（换了列表、换了账号）就不交，服务器用默认的。
     var chosenModel: AIInfo.Model? { model.ai?.models?.first { $0.id == pickedModel } }
@@ -27,6 +33,16 @@ struct ReviewTab: View {
     var body: some View {
         night
         .sheet(isPresented: $showLogin) { LoginSheet() }
+        .alert("把统计摘要发给第三方 AI？", isPresented: $showConsent) {
+            Button("同意并发送") {
+                aiConsent = true
+                if let q = pendingRun { runner.start(video.id, question: q, model: chosenModel?.id) }
+                pendingRun = nil
+            }
+            Button("不发送", role: .cancel) { pendingRun = nil }
+        } message: {
+            Text(AIConsent.text)
+        }
         .task(id: app.isSignedIn) { if app.isSignedIn { await model.loadQuota() } else { model.ai = nil } }
         // 刚打开这一页、和每写完一次：从文件里重新读报告和追问（写的时候这一页可能不在）
         .task(id: runner.finished) {
@@ -54,12 +70,26 @@ struct ReviewTab: View {
     }
 
     func run(question: String?) {
+        guard aiConsent else {   // 第一次：先说清楚发什么、发给谁，同意了才发
+            pendingRun = .some(question)
+            showConsent = true
+            return
+        }
         runner.start(video.id, question: question, model: chosenModel?.id)
     }
 
     private func text(_ name: String) -> String? {
         jobs.resultURL(video.id, name).flatMap { try? String(contentsOf: $0, encoding: .utf8) }
     }
+}
+
+/// 在 App 里生成 AI 报告前的说明和同意：发什么、发给谁。和隐私政策（cloud/public/privacy.html）、ios/APPSTORE.md 要一致；
+/// 服务器换了模型提供方（cloud/src/index.ts 的 PROVIDERS）这里也要改。
+enum AIConsent {
+    static let key = "aiShareConsent"
+    /// AI 模型由谁提供（服务器可能用其中任何一家）。
+    static let providers = "Microsoft Azure 或 Anthropic"
+    static let text = "生成 AI 报告和回答追问时，App 把这场比赛的统计摘要和报告草稿（文字，里面有录像的标题）、你填的球员名字和你的提问发给我们的服务器，服务器再转给第三方 AI 模型服务（\(providers)）来写。录像不会发送；我们的服务器不保存这些内容，只记用量。"
 }
 
 /// Headings, lists, quotes, bold and inline code; like the website's renderMarkdown.

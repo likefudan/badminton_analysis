@@ -155,20 +155,12 @@ test("App 登录：Apple 和 Google 验签、令牌、等批准、删除账号�
   const me = await (await ming.get("/me")).json();
   assert.equal(me.status, "pending");
   assert.equal(me.via, "apple");
-  // 等批准：看不到分享的录像，但登录就能在自己手机上分析（2026-12-09 用户定），只看得到自己的
-  assert.equal(me.deviceAnalysis, true);
+  // 等批准：看不到分享的录像，也不能往网站传任何东西（App 独立使用，结果只留在手机上；2026-12-10 关掉了手机结果的写入口）
+  assert.equal(me.deviceAnalysis, false);
   assert.deepEqual((await (await ming.get("/videos")).json()).videos, []);
   assert.equal((await ming.get("/tasks")).status, 403);
   assert.equal((await ming.send("POST", "/videos", { filename: "a.mov", size: 10 })).status, 403); // 不能传原片给 Mac
-  let pv = await ming.send("POST", "/videos", { source: "device", filename: "IMG_1.MOV" });
-  assert.equal(pv.status, 201);
-  const pid = (await pv.json()).id;
-  assert.equal((await ming.put(`/videos/${pid}/results/review.summary.json`, "{}")).status, 200);
-  assert.equal((await ming.send("POST", `/videos/${pid}/device-status`, { status: "done" })).status, 200);
-  assert.deepEqual((await (await ming.get("/videos")).json()).videos.map((v) => v.id), [pid]);
-  assert.equal((await ming.get(`/videos/${pid}/results/review.summary.json`)).status, 200);
-  assert.equal((await (await ming.get("/ai")).json()).quota.reports.limit, 10);
-  assert.equal((await ming.send("DELETE", `/videos/${pid}`)).status, 200);
+  assert.equal((await ming.send("POST", "/videos", { source: "device", filename: "IMG_1.MOV" })).status, 403);
 
   // 以后再登录：token 里没有邮箱、也没有名字，按 sub 认出是同一个人，名字不被清掉
   r = await appleLogin("apple-sub-1");
@@ -372,16 +364,11 @@ test("App Store 审核员的演示账号：密码由超级管理员生成，只�
   assert.equal((await demo.get(`/videos/${hidden}/results/review.summary.json`)).status, 404);
   // 只读
   assert.equal((await demo.send("PUT", `/videos/${shown}/players`, { names: ["a"] })).status, 403);
-  // 但能在手机上分析，自己的结果自己看得到（审核员要能试核心功能）；不能传原片给 Mac
-  assert.equal(login.deviceAnalysis, true);
+  // 不能往网站传东西：原片不行，手机分析的结果也不行（App 里的分析不用登录、不上传）
+  assert.equal(login.deviceAnalysis, false);
   assert.equal((await demo.send("POST", "/videos", { filename: "x.mov", size: 10 })).status, 403);
-  r = await demo.send("POST", "/videos", { source: "device", filename: "x.mov" });
-  assert.equal(r.status, 201);
-  const own = (await r.json()).id;
-  assert.equal((await demo.put(`/videos/${own}/results/review.summary.json`, "{}")).status, 200);
-  assert.equal((await demo.send("POST", `/videos/${own}/device-status`, { status: "done" })).status, 200);
-  assert.deepEqual((await (await demo.get("/videos")).json()).videos.map((v) => v.id).sort(), [own, shown].sort());
-  assert.equal((await demo.send("DELETE", `/videos/${own}`)).status, 200);
+  assert.equal((await demo.send("POST", "/videos", { source: "device", filename: "x.mov" })).status, 403);
+  assert.deepEqual((await (await demo.get("/videos")).json()).videos.map((v) => v.id), [shown]);
   assert.equal((await demo.send("PUT", `/videos/${shown}/demo`, { demo: false })).status, 403);
   // 有人在成员页把它改成管理员、开「能用 Mac 分析」也不行
   await owner.send("POST", "/admin/users", { email: DEMO, role: "admin", canAnalyze: true });

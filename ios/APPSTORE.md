@@ -45,7 +45,7 @@ Badminton Analysis 把一段普通的比赛录像变成能看懂的数据。
 
 拍摄建议：从底线后方约 3 米高拍，整片场地都在画面里，4K 60 帧最好；拍的时候关掉 HDR 视频和空间音频。
 
-需要 iPhone 12 或更新的机型。分析结果和 AI 报告仅供参考，不是专业教练建议。
+建议用 iPhone 12 或更新的机型。分析结果和 AI 报告仅供参考，不是专业教练建议。
 
 **关键词（100 字节以内，逗号分隔，不要空格）**
 
@@ -73,7 +73,7 @@ No sign-up needed. Analysis runs entirely on your iPhone: your videos and result
 
 Tips: record from about 3 m high behind the baseline with the whole court in view, ideally 4K 60 fps, with HDR video and spatial audio turned off.
 
-Requires iPhone 12 or later. Analysis and AI reports are for information only and are not professional coaching advice.
+iPhone 12 or later recommended. Analysis and AI reports are for information only and are not professional coaching advice.
 
 **Keywords**
 
@@ -97,10 +97,10 @@ No account is needed. The app analyses a badminton match video entirely on the d
 
 To try it:
 1. Tap "选一段录像来分析" (Pick a video to analyse; "分析新录像" once there are recordings) and pick a badminton match recorded from behind the baseline with the whole court visible. A sample video you can save to Photos: <LINK TO SAMPLE VIDEO>
-2. The first run downloads the analysis models (about 160 MB), then shows progress. A 1-minute clip takes about 3 minutes on a recent iPhone; analysis can continue in the background.
+2. The first run downloads the analysis models (about 200 MB), then shows progress. A 1-minute clip takes about 3 minutes on a recent iPhone; analysis can continue in the background.
 3. Open the result: the rally video is at the top with a timeline of the rallies under it, then four tabs: 概览 (overview), 击球 (shot by shot), 跑位 (movement & positioning), AI 教练 (AI report).
 
-AI report (optional): AI reports cost us money, so they need a signed-in account approved by the operator. Please use the demo account from the Sign-In Information: on the sign-in screen tap "演示账号登录" (Demo account sign-in). It is already approved. Only a text summary of the statistics is sent to our server, never the video. Without signing in, "复制提示词" (Copy prompt) copies the same summary as a prompt for the user's own AI assistant. Account deletion: the profile button at the top right of the first screen (我) › AI 教练 › 删除账号 (Delete Account).
+AI report (optional): AI reports cost us money, so they need a signed-in account approved by the operator. Please use the demo account from the Sign-In Information: on the sign-in screen tap "演示账号登录" (Demo account sign-in). It is already approved. Only a text summary of the statistics (with the player names the user typed and their question) is sent to our server, never the video; the server forwards it to a third-party AI model service (Microsoft Azure or Anthropic). The app says so and asks for the user's consent before the first report. Without signing in, "复制提示词" (Copy prompt) copies the same summary as a prompt for the user's own AI assistant. Account deletion: the profile button at the top right of the first screen (我) › 账号 (Account) › 删除账号 (Delete Account).
 
 The app uses no third-party analytics or advertising SDKs.
 ```
@@ -113,7 +113,8 @@ The app uses no third-party analytics or advertising SDKs.
 - 收集的数据类型（每一项都是：**用于 App 功能**，**与用户身份关联**，**不用于跟踪**）：
   - 联系信息 › **姓名**、**电子邮件地址**（Apple / Google 登录）
   - 标识符 › **用户 ID**
-  - 用户内容 › **其他用户内容**（统计摘要、球员名字、问 AI 的问题）
+  - 用户内容 › **其他用户内容**（统计摘要和报告草稿、录像标题、球员名字、问 AI 的问题）
+- 问到「是否与第三方共享」时：统计摘要、球员名字和提问经我们的服务器转给第三方 AI 模型服务（Microsoft Azure 或 Anthropic）生成报告，只用于 App 功能。App 在第一次生成前弹出说明并征求同意（审核规则 5.1.2(i)，`AIConsent`，在 `Results/ReviewTab.swift`）。
 - **不**收集：照片或视频（录像和结果都不上传）、位置、通讯录、健康、财务、浏览和搜索记录、诊断、使用数据、设备 ID。
 - 跟踪：**否**。
 - 模型下载只是普通的 HTTPS 下载，不带账号，不算收集数据。
@@ -128,7 +129,7 @@ The app uses no third-party analytics or advertising SDKs.
 
 ## 账号删除（审核规则 5.1.1(v)）
 
-登录过（为了 AI 报告）的人在 App 里「首页右上角头像 › 我 › AI 教练 › 删除账号」，二次确认后调 `DELETE /api/v1/me`：删账号和所有登录；用 Apple 登录的会向 Apple 撤销授权（**要先配好 3 个 APPLE_* secret**，见下面第 1 步，不然 `appleRevoked: false`）。超级管理员不能删自己（审核员不会碰到）。
+登录过（为了 AI 报告）的人在 App 里「首页右上角头像（我）› 账号 › 删除账号」，二次确认后调 `DELETE /api/v1/me`：删账号和所有登录；用 Apple 登录的会向 Apple 撤销授权（**要先配好 3 个 APPLE_* secret**，见下面第 1 步，不然 `appleRevoked: false`）。超级管理员不能删自己（审核员不会碰到）。
 
 ## 截图
 
@@ -185,9 +186,9 @@ PNG 不能带透明通道（模拟器截图没有）。英文版可以用同一�
 
 - **AI 报告的去向（2026-12-09 用户定）**：网站生成的 AI 报告保留为「测试功能」，只给特别批准的账号（审核员演示账号要算在内）；以后计划把统计摘要发到 Apple 的 Private Cloud Compute 生成报告（用户同意）。做好之后要更新隐私政策（加 Apple 作为处理方）和 App 隐私问卷。
 
-- **（已过时）2026-12-08 / 12-09 放开了「所有登录的人都能在手机上分析并上传结果」**：按 12-09 的新分工，App 不再上传结果，这部分后端权限（`deviceUser`）以后只和网站有关。
-- **（已按 2026-12-09 的分工解决）审核规则 5.1.1（不能强制登录）**：手机分析现在登录后马上能用（不用等批准），但仍然要先登录（结果存在账号下、模型从服务器下载）。如果审核员仍然提出「不登录也要能用」，再考虑不登录时只在本机分析、不上传。
+- **第三方 AI（审核规则 5.1.2(i)）**：把个人数据发给第三方 AI 之前要明确披露并取得同意。App 在登录页、AI 教练页写明了会转给 Microsoft Azure 或 Anthropic，第一次生成前弹出确认（2026-12-10 加）。服务器换了模型提供方时，`AIConsent.providers`、隐私政策和这份文档要一起改。
+- **手机结果的上传接口已关（2026-12-10）**：`cloud/src/index.ts` 的 `deviceUser` 一律返回 false，登录账号不能再往云端写手机分析的结果；App 本来就不上传。
 - **审核规则 2.1 / 4.2**：审核员要能体验到核心功能，但他们一般没有羽毛球录像：备注里给示例录像的下载链接，并附一段演示录屏。也可以考虑在 App 里内置一段 10 秒的示例录像（要用自己拍、所有人同意的画面）。
-- **模型许可证**：App 下载的模型里不能有 DShuttleNet 训练的模型（侧别、物理、双打击球类型）和 BFMD 训练的 `hit_classifier.json`（见 `NOTICE`）。`hit_side_model.json` 和 `hit_classifier.json` 必须是 FineBadminton 训练的 `_fb` 版本，`publish_app_models.py` 只发这两个。**还没查清的**：人体检测 YOLOX-m（HumanArt + COCO 训练）和骨架 RTMPose-m（body7 七个数据集训练）的权重是 OpenMMLab 按 Apache-2.0 发的，但训练数据里有据报道是非商用许可的数据集（Human-Art 据称 CC BY-NC-SA 4.0，AI Challenger 等）。上架前要决定：接受这个风险，还是换成只用 COCO 训练的检测模型 / Apple Vision 自带的人体和骨架检测。
-- **下载模型要登录**：模型接口只给批准过的账号（`cloud/src/models.ts`）。如果以后为了 5.1.1 让没登录的人也能在手机上分析，要把 `GET /models/*` 放开给所有人。
-- **示例录像里的人**：审核员会看到勾选录像里的球员，选一段球友都同意公开给审核员看的。
+- **模型许可证**：App 下载的模型里不能有 DShuttleNet 训练的模型（侧别、物理、双打击球类型）和 BFMD 训练的 `hit_classifier.json`（见 `NOTICE`）。`hit_side_model.json` 和 `hit_classifier.json` 必须是 FineBadminton 训练的 `_fb` 版本，`publish_app_models.py` 只发这两个。人体检测已经换成只用 COCO 训练的 YOLOX-m（Megvii，Apache-2.0）。骨架 RTMPose-m（body7）的权重是 OpenMMLab 按 Apache-2.0 发的，但七个训练数据集里有几个只许非商用（MPII、CrowdPose 等）；**用户 2026-12-10 决定接受这个风险，照现在的模型上架**（记在 `NOTICE`）。以后收到权利人的要求或者准备收费时，换成只用 COCO 训练的姿态模型或 Apple Vision 自带的人体姿态。
+- **示例录像里的人**：审核备注里那段示例录像会给审核员看，选一段球友都同意的。
+- **开源许可**：App 的「我 › 关于 › 开源许可」显示 `ios/BadmintonAnalysis/Licenses.txt`（第三方模型和数据的版权声明、MIT 和 Apache-2.0 全文）。换了模型要一起更新。

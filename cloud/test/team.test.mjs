@@ -205,9 +205,8 @@ test("Google 登录、白名单、领任务、标注归属、超时放回、重�
   assert.match(saved.headers.get("content-disposition"), /^attachment/);
   assert.equal((await saved.arrayBuffer()).byteLength, 300);
   assert.equal((await dave.get(`/videos/${vid}/rally-labels`)).status, 200);
-  // /ai 是每月次数（大家都能在手机上分析、出自己录像的 AI 报告），其余都不行
-  assert.equal((await dave.get("/ai")).status, 200);
-  for (const path of ["/status", "/tasks", "/admin/users", "/labeling/videos", `/videos/${vid}/file`, `/videos/${vid}/labels`, `/videos/${vid}/stroke-labels`,
+  // 别的都不行（/ai 的每月次数只给能传录像的人：超级管理员和开了「能用 Mac 分析」的成员）
+  for (const path of ["/ai", "/status", "/tasks", "/admin/users", "/labeling/videos", `/videos/${vid}/file`, `/videos/${vid}/labels`, `/videos/${vid}/stroke-labels`,
     `/videos/${vid}/annot/files/state.json`, `/videos/${vid}/strokes/files/strokes.state.json`]) assert.equal((await dave.get(path)).status, 403, path);
   for (const [path, body] of [
     ["/videos", { filename: "x.mp4", size: 10, contentType: "video/mp4" }],   // 上传
