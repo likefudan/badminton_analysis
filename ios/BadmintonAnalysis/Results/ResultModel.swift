@@ -111,7 +111,7 @@ enum NameSwap {
             // the report written in English or Traditional Chinese calls them Player N / 球員 N
             pats.append(("(?:Player|球員)\\s?\(NSRegularExpression.escapedPattern(for: id))(?!\\d)", name, 99))
             if let n = Int(id), zh.indices.contains(n) { pats.append(("球员\(zh[n])(?![一二三四五六七八九十])", name, 99)) }
-            for old in was[id] ?? [] where !old.isEmpty && old != name && old.range(of: "^球员\\s?\\d+$", options: .regularExpression) == nil {
+            for old in was[id] ?? [] where !old.isEmpty && old != name && old.range(of: "^(?:球员|球員|Player)\\s?\\d+$", options: .regularExpression) == nil {
                 pats.append((NSRegularExpression.escapedPattern(for: old), name, old.count))
             }
         }
