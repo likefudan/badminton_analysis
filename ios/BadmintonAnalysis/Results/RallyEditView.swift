@@ -18,8 +18,8 @@ struct RallyEditStart: Identifiable, Hashable {
         n = r.n > 0 ? r.n : nil
         startS = r.startS
         endS = r.endS
-        programStartS = r.raw.isNull ? nil : r.programStartS
-        programEndS = r.raw.isNull ? nil : r.programEndS
+        programStartS = r.programFound ? r.programStartS : nil
+        programEndS = r.programFound ? r.programEndS : nil
         editId = r.editId
         winner = r.labelWinner
         lastFrame = r.raw.isNull ? nil : r.lastFrame
@@ -311,7 +311,11 @@ struct RallyEditView: View {
 
     /// Where the span may go: from the end of the rally before to the start of the one after.
     private var limits: (Double, Double) {
-        let rows = (model.table?.rows ?? []).filter { !$0.deadBall && $0.editId != start.editId && !(start.editId == nil && abs($0.startS - start.startS) < 0.01 && abs($0.endS - start.endS) < 0.01) }
+        func isThis(_ r: RallyTable.Row) -> Bool {
+            if let id = start.editId { return r.editId == id }
+            return abs(r.startS - start.startS) < 0.01 && abs(r.endS - start.endS) < 0.01
+        }
+        let rows = (model.table?.rows ?? []).filter { !$0.deadBall && !isThis($0) }
         let lo = rows.filter { $0.endS <= start.startS + 0.01 }.map(\.endS).max() ?? 0
         let hi = rows.filter { $0.startS >= start.endS - 0.01 }.map(\.startS).min() ?? duration
         return (lo, max(lo + minLen, hi))
@@ -357,8 +361,10 @@ struct RallyEditView: View {
                     }
                     .padding(.horizontal, 16).padding(.top, 16)
                     HStack(spacing: 10) {
-                        Button("从开始放") { play(from: a, to: b) }.buttonStyle(NightOutlineButtonStyle(height: 48)).frame(maxWidth: .infinity)
-                        Button("放结束前 3 秒") { play(from: max(a, b - 3), to: b + 1) }.buttonStyle(NightOutlineButtonStyle(height: 48)).frame(maxWidth: .infinity)
+                        Button { play(from: a, to: b) } label: { Text("从开始放").frame(maxWidth: .infinity) }
+                            .buttonStyle(NightOutlineButtonStyle(height: 48))
+                        Button { play(from: max(a, b - 3), to: b + 1) } label: { Text("放结束前 3 秒").frame(maxWidth: .infinity) }
+                            .buttonStyle(NightOutlineButtonStyle(height: 48))
                     }
                     .padding(.horizontal, 16).padding(.top, 12)
                     Text(note).font(.system(size: 13)).foregroundStyle(Night.secondary).fixedSize(horizontal: false, vertical: true)
@@ -448,8 +454,10 @@ struct RallyEditView: View {
                     Capsule().fill(h >= a && h <= b ? Night.text : Night.faint).frame(width: 2, height: 10).offset(x: x(h) - 1, y: stripH + 16)
                 }
                 if let p = start.programStartS, p >= w0 {
-                    Rectangle().fill(Night.soft).frame(width: 1.5, height: stripH + 18).offset(x: x(p), y: 4)
-                        .mask(VStack(spacing: 3) { ForEach(0..<12, id: \.self) { _ in Rectangle().frame(height: 4) } })
+                    Path { d in d.move(to: CGPoint(x: x(p), y: 2)); d.addLine(to: CGPoint(x: x(p), y: stripH + 22)) }
+                        .stroke(Night.text, style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
+                        .shadow(color: .black, radius: 1)
+                        .allowsHitTesting(false)
                 }
                 handle(leading: true).offset(x: x(a) - 22, y: 6)
                     .gesture(DragGesture(coordinateSpace: .named("strip")).onChanged { v in

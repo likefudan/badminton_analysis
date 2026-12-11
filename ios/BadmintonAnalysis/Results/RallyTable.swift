@@ -28,6 +28,8 @@ struct RallyTable {
         /// The program's start and end before any hand-set one.
         var programStartS: Double
         var programEndS: Double
+        /// false: a rally the program did not find (added by hand).
+        var programFound = true
     }
     struct Player {
         var raw: JSONValue
@@ -122,6 +124,7 @@ struct RallyTable {
                 rows[b].editId = e.id
                 if let a = e.programStartS { rows[b].programStartS = a }
                 if let z = e.programEndS { rows[b].programEndS = z }
+                rows[b].programFound = e.programStartS != nil
                 continue
             }
             func overlap(_ r: Row) -> Double { min(r.endS, e.endS) - max(r.startS, e.startS) }
@@ -137,13 +140,15 @@ struct RallyTable {
                 rows[main].startS = e.startS
                 rows[main].endS = e.endS
                 rows[main].editId = e.id
+                rows[main].programFound = e.programStartS != nil
                 rows[main].deadBall = false     // set by hand: it is a rally
                 for i in drop.sorted(by: >) { rows.remove(at: i) }
             } else {
                 let f = Int((e.endS * fps).rounded())
                 rows.append(Row(raw: .null, startS: e.startS, endS: e.endS, hits: 0, lastFrame: f, lastSide: nil, lastPlayer: nil,
                                 lastType: "", lastNeedsReview: false, programDead: false, winnerSide: nil, confidence: nil,
-                                deadBall: false, editId: e.id, programStartS: e.programStartS ?? e.startS, programEndS: e.programEndS ?? e.endS))
+                                deadBall: false, editId: e.id, programStartS: e.programStartS ?? e.startS, programEndS: e.programEndS ?? e.endS,
+                                programFound: false))
             }
         }
         rows.sort { $0.startS < $1.startS }
