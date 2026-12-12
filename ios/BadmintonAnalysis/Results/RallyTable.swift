@@ -171,12 +171,13 @@ extension RallyTable {
     /// Two rallies further apart than this are not compared: players may have changed ends (between games, or at 11 in a third).
     static let serveGapS = 60.0
 
-    /// Each rally's server: the side of its first hit (the rally's first hit is its serve), by the rally's last hit's frame.
+    /// Each rally's server: the side of its first hit when the program saw it as a serve, by the rally's last hit's frame.
     /// `hits`: every hit as (time in s, side).
     func servers(hits: [(Double, String?)], fps: Double) -> [Int: String] {
         let hits = hits.sorted { $0.0 < $1.0 }
         var out: [Int: String] = [:]
-        for r in rows where !r.deadBall && r.hits > 0 {
+        // only where the serve was seen (its hitter stood still before it): otherwise the first hit found may be the return
+        for r in rows where !r.deadBall && r.hits > 0 && r.raw["serve_seen"].truthy {
             let last = r.raw.isNull ? r.endS : Double(r.lastFrame) / max(1, fps)
             guard let first = hits.first(where: { $0.0 >= r.startS - 0.3 && $0.0 <= last + 0.01 }), let side = first.1 else { continue }
             out[r.lastFrame] = side
