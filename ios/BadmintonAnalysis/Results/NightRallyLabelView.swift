@@ -275,7 +275,8 @@ struct NightRallyLabelView: View {
             return name == "longest.mp4" ? String(localized: "回合精简版没有剪成，现在只有最长几个回合的集锦，里面没有这个回合，放不出来。")
                 : String(localized: "这段回合视频是旧办法剪的，里面没有这个回合，放不出来。重新分析这段录像后就有了。")
         }
-        if r.labelFrame != nil { return String(localized: "这个回合你标过了，可以改。") }
+        if r.labelFrame != nil || r.confidence == "manual" { return String(localized: "这个回合你标过了，可以改。") }
+        if r.winnerSide != nil, RallyTable.counted.contains(r.confidence ?? "") { return String(localized: "程序看到了捡球，判了这个结果，已经算进比分；不对可以改。") }
         if r.winnerSide != nil { return String(localized: "程序猜了一个结果，但把握不大，所以没算进比分。") }
         return String(localized: "程序没看到有人捡球，所以没判。")
     }

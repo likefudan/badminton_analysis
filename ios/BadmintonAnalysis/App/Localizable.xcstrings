@@ -9746,6 +9746,22 @@
         }
       }
     },
+    "程序看到了捡球，判了这个结果，已经算进比分；不对可以改。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The app saw the shuttle being picked up and made this call; it counts in the score. Change it if it's wrong."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "程式看到了撿球，判了這個結果，已經算進比分；不對可以改。"
+          }
+        }
+      }
+    },
     "程序要先认出球场的边线，才能算每个人的位置和距离。这段录像里它没认出来，常见的原因是底线被挡住，或者球场没有全在画面里。\n\n你可以自己把球场的几个角在画面上拖到位，大约一分钟，然后接着分析。" : {
       "localizations" : {
         "en" : {
