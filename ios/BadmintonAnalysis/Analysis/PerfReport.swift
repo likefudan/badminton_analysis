@@ -155,10 +155,22 @@ struct PerfReport: Codable {
                 } else {
                     let items = (by["line." + k] ?? []).filter(inPass)
                     guard !items.isEmpty else { continue }
-                    let busy = items.reduce(0) { $0 + dur($1) }
+                    // an item of the people line hands the frame to its next stage, waiting there when that one
+                    // is full: that wait is the next stage's, not work of this one
+                    let next = ["people.prep": "people.models", "people.models": "people.post"][k]
+                    let handOff = next.map { total("wait." + $0) } ?? 0
+                    let busy = max(0, items.reduce(0) { $0 + dur($1) } - handOff)
                     line.busy = busy / fwall
-                    line.itemMedianMs = Stats.median(items.map(dur))
-                    line.itemP90Ms = Stats.pct(items.map(dur), 0.9)
+                    // per item without the hand-off wait (it happens at the end of the item, on the same thread)
+                    let waits = (next.flatMap { by["wait." + $0] } ?? []).sorted { $0.t0 < $1.t0 }
+                    var wi = 0
+                    let own: [Double] = items.sorted { $0.t0 < $1.t0 }.map { it in
+                        var w = 0.0
+                        while wi < waits.count && waits[wi].t0 < it.t1 { if waits[wi].t0 >= it.t0 { w += dur(waits[wi]) }; wi += 1 }
+                        return dur(it) - w
+                    }
+                    line.itemMedianMs = Stats.median(own)
+                    line.itemP90Ms = Stats.pct(own, 0.9)
                     line.queueMedianMs = Stats.median(items.filter { $0.extra > 0 }.map { $0.t0 - $0.extra })
                     line.fullSeconds = total("wait." + k) / 1000
                     let cpu = items.filter { $0.cpu >= 0 }.reduce(0) { $0 + $1.cpu }
@@ -282,7 +294,12 @@ struct PerfReport: Codable {
                 if let e = r.aneEstimate { s += String(format: "；按各模型单独跑的耗时估算，神经引擎约 %.0f%% 的时间在算（估算）", e * 100) }
                 if let c = r.aneConcurrency { s += String(format: "；平均同时有 %.1f 个调用在排队或计算", c) }
                 out.append(s + "。")
-                if busy > 0.85 { out.append("神经引擎基本没有空闲：只换 CPU/GPU 上的步骤不会让逐帧变快，要减少模型的计算量（或把一个模型换到别的芯片上）。") }
+                let load = r.aneEstimate ?? busy
+                if load > 0.8 {
+                    out.append("神经引擎基本没有空闲：只换 CPU/GPU 上的步骤不会让逐帧变快，要减少模型的计算量（或把一个模型换到别的芯片上）。")
+                } else if busy > 0.85 {
+                    out.append("调用一直在排队，但按单独跑的耗时算神经引擎还有空当：瓶颈是一条线里串着的等待（小模型排在 TrackNet 后面），改流水线的排法还能快。")
+                }
             }
             let waits = r.models.compactMap { m in m.waitMs.map { (m, $0) } }.filter { $0.1 > 1 }
             if !waits.isEmpty {
