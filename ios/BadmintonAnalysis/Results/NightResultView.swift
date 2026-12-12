@@ -398,7 +398,8 @@ struct NightOverview: View {
     }
 
     private func score(_ t: RallyTable) -> some View {
-        VStack(spacing: 14) {
+        let clashN = edit ? model.serveClashes(t).count : 0
+        return VStack(spacing: 14) {
             HStack(alignment: .center) {
                 sideBlock("近端", sideNames(t, "near"), Night.near, .leading)
                 HStack(spacing: 0) {
@@ -418,6 +419,8 @@ struct NightOverview: View {
                     Button("补标剩下的 \(t.total - t.judged) 个", action: label)
                         .font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.tint)
                         .frame(minHeight: 44)
+                } else if edit && clashN > 0 {
+                    Button("\(clashN) 个和发球对不上", action: label).font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.red).frame(minHeight: 44)
                 } else if edit {
                     Button("改判", action: label).font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.tint).frame(minHeight: 44)
                 }

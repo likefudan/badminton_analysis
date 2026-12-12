@@ -39,6 +39,12 @@ final class ResultModel: ObservableObject {
     /// The rallies and points with the calls and hand-set spans of this phone.
     var table: RallyTable? { points.map { RallyTable(doc: $0, labels: rallyLabels, edits: rallyEdits) } }
 
+    /// Rallies whose call does not match who served next (the winner of a point serves the next one).
+    func serveClashes(_ t: RallyTable) -> [RallyTable.ServeClash] {
+        let hits = (strokes?["strokes"].array ?? []).compactMap { h in h["time_s"].double.map { ($0, h["side"].string) } }
+        return t.serveClashes(servers: t.servers(hits: hits, fps: points?["fps"].double ?? 30))
+    }
+
     /// Every hit's time (s).
     var hitTimes: [Double] { (strokes?["strokes"].array ?? []).compactMap { $0["time_s"].double } }
 

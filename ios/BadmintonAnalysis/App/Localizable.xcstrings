@@ -251,6 +251,40 @@
       },
       "shouldTranslate" : false
     },
+    "%@ · %lld 拍" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$@ · %2$lld shot"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$@ · %2$lld shots"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$lld 拍"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$lld 拍"
+          }
+        }
+      }
+    },
     "%@ · 离人 %@ 米" : {
       "localizations" : {
         "en" : {
@@ -555,6 +589,40 @@
     },
     "%lld" : {
       "shouldTranslate" : false
+    },
+    "%lld 个和发球对不上" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld serve mismatch"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld serve mismatches"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个和发球对不上"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 個和發球對不上"
+          }
+        }
+      }
     },
     "%lld 个回合都判出来了" : {
       "localizations" : {
@@ -4646,6 +4714,22 @@
         }
       }
     },
+    "和发球都对得上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every call matches the serves"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "和發球都對得上"
+          }
+        }
+      }
+    },
     "和程序一样" : {
       "localizations" : {
         "en" : {
@@ -4706,6 +4790,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "回位佔比"
+          }
+        }
+      }
+    },
+    "回到全部回合" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to all rallies"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回到全部回合"
           }
         }
       }
@@ -7698,6 +7798,40 @@
         }
       }
     },
+    "有 %lld 个回合和发球对不上" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld rally doesn't match the serve"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld rallies don't match the serve"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有 %lld 个回合和发球对不上"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有 %lld 個回合和發球對不上"
+          }
+        }
+      }
+    },
     "有分析区域" : {
       "localizations" : {
         "en" : {
@@ -7934,6 +8068,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "標註員"
+          }
+        }
+      }
+    },
+    "标的是近端赢，但下一回合（第 %lld 个）是远端发球" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marked near side won, but far side served the next rally (#%lld)"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "標的是近端贏，但下一回合（第 %lld 個）是遠端發球"
+          }
+        }
+      }
+    },
+    "标的是远端赢，但下一回合（第 %lld 个）是近端发球" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marked far side won, but near side served the next rally (#%lld)"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "標的是遠端贏，但下一回合（第 %lld 個）是近端發球"
           }
         }
       }
@@ -8420,6 +8586,22 @@
         }
       }
     },
+    "没判" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not judged"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沒判"
+          }
+        }
+      }
+    },
     "没存上：%@" : {
       "localizations" : {
         "en" : {
@@ -8864,6 +9046,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "點「繼續」從停下的地方接著分析"
+          }
+        }
+      }
+    },
+    "点一个回合可以看录像、改输赢" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap a rally to watch it and change who won"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "點一個回合可以看影片、改輸贏"
           }
         }
       }
@@ -10842,6 +11040,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "帳號還沒有開通 AI 報告，要管理員單獨開"
+          }
+        }
+      }
+    },
+    "赢了一分的一方，下一回合由他们发球。对不上的回合排在最前面，可能是标错了，也可能是发球认错了；隔了 1 分钟以上的（可能换了场地）不比。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Whoever wins a point serves the next rally. Rallies that don't match are listed first: the call may be wrong, or the serve was misread. Rallies more than 1 minute apart (players may have changed ends) are not compared."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "贏了一分的一方，下一回合由他們發球。對不上的回合排在最前面，可能是標錯了，也可能是發球認錯了；隔了 1 分鐘以上的（可能換了場地）不比。"
           }
         }
       }

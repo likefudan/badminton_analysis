@@ -2,6 +2,7 @@ import AVKit
 import SwiftUI
 
 /// 补标回合：一次只看一个没判出谁赢的回合，自动播它的最后几秒，点「近端赢」或「远端赢」就存下并跳到下一个。
+/// 都看完了显示全部回合的列表，点哪个都能改；和发球对不上的（赢的一方下一回合没发球）排在前面、标出来。
 struct NightRallyLabelView: View {
     let video: Video
     @EnvironmentObject var model: ResultModel
@@ -78,6 +79,10 @@ struct NightRallyLabelView: View {
                     .font(.system(size: 13)).foregroundStyle(Night.secondary)
                 Text(headline(t, r)).font(.system(size: 24, weight: .bold)).foregroundStyle(Night.text)
                 Text(why(r)).font(.system(size: 14)).foregroundStyle(Night.secondary)
+                if let c = model.serveClashes(t).first(where: { $0.rally == r.lastFrame }) {
+                    Label(clashText(c), systemImage: "exclamationmark.triangle.fill")
+                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.red).padding(.top, 4)
+                }
             }
             .padding(.horizontal, 16).padding(.top, 22)
             HStack(spacing: 12) {
@@ -88,7 +93,11 @@ struct NightRallyLabelView: View {
             if full { adjustCard(t, r).padding(.horizontal, 16).padding(.top, 12) }
             HStack(spacing: 12) {
                 plain(r.labelWinner == "none" ? "已标成不算" : "这不算一个回合") { Task { await label(t, r, "none") } }
-                plain("跳过，看下一个") { skipped.insert(r.lastFrame); go(next(t, after: r.lastFrame)) }
+                if todo(t).contains(where: { $0.lastFrame == r.lastFrame }) {
+                    plain("跳过，看下一个") { skipped.insert(r.lastFrame); go(next(t, after: r.lastFrame)) }
+                } else {
+                    plain("回到全部回合") { go(nil) }
+                }
             }
             .padding(.horizontal, 16).padding(.top, 12)
             if full {
@@ -103,26 +112,89 @@ struct NightRallyLabelView: View {
         }
     }
 
+    /// 看完了：比分，和发球对不上的回合，再是全部回合（点一个就能改）。
     private func done(_ t: RallyTable) -> some View {
-        VStack(spacing: 14) {
-            Spacer()
-            Image(systemName: "checkmark.circle.fill").font(.system(size: 54)).foregroundStyle(Night.green)
-            Text(todo(t).isEmpty ? "都标完了" : "这一轮看完了").font(.system(size: 24, weight: .bold)).foregroundStyle(Night.text)
-            HStack(spacing: 0) {
-                Text("\(t.sides["near"] ?? 0)").foregroundStyle(Night.near)
-                Text(" : ").foregroundStyle(Night.dim)
-                Text("\(t.sides["far"] ?? 0)").foregroundStyle(Night.far)
+        let clashes = model.serveClashes(t)
+        let real = t.rows.filter { !$0.deadBall }
+        let flagged = Set(clashes.map(\.rally))
+        return VStack(spacing: 0) {
+            ScrollView {
+                VStack(spacing: 14) {
+                    Image(systemName: clashes.isEmpty ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .font(.system(size: 44)).foregroundStyle(clashes.isEmpty ? Night.green : Night.red).padding(.top, 20)
+                    Text(todo(t).isEmpty ? "都标完了" : "这一轮看完了").font(.system(size: 24, weight: .bold)).foregroundStyle(Night.text)
+                    HStack(spacing: 0) {
+                        Text("\(t.sides["near"] ?? 0)").foregroundStyle(Night.near)
+                        Text(" : ").foregroundStyle(Night.dim)
+                        Text("\(t.sides["far"] ?? 0)").foregroundStyle(Night.far)
+                    }
+                    .font(Night.num(44))
+                    Text(String(localized: "\(t.total) 个回合里判出 \(t.judged) 个") + (todo(t).isEmpty ? "" : String(localized: "，还有 \(todo(t).count) 个跳过了")))
+                        .font(.system(size: 14)).foregroundStyle(Night.secondary)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(clashes.isEmpty ? LocalizedStringKey("和发球都对得上") : LocalizedStringKey("有 \(clashes.count) 个回合和发球对不上"))
+                            .font(.system(size: 16, weight: .bold)).foregroundStyle(clashes.isEmpty ? Night.text : Night.red)
+                        Text("赢了一分的一方，下一回合由他们发球。对不上的回合排在最前面，可能是标错了，也可能是发球认错了；隔了 1 分钟以上的（可能换了场地）不比。")
+                            .font(.system(size: 12)).foregroundStyle(Night.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
+                    .background(Night.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    VStack(spacing: 8) {
+                        Text("点一个回合可以看录像、改输赢").font(.system(size: 13)).foregroundStyle(Night.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        ForEach(real.filter { flagged.contains($0.lastFrame) } + real.filter { !flagged.contains($0.lastFrame) }, id: \.lastFrame) { r in
+                            rallyRow(r, clashes.first { $0.rally == r.lastFrame })
+                        }
+                    }
+                }
+                .padding(.horizontal, 16).padding(.bottom, 16)
             }
-            .font(Night.num(44))
-            Text(String(localized: "\(t.total) 个回合里判出 \(t.judged) 个") + (todo(t).isEmpty ? "" : String(localized: "，还有 \(todo(t).count) 个跳过了")))
-                .font(.system(size: 14)).foregroundStyle(Night.secondary)
-            Spacer()
-            if !todo(t).isEmpty {
-                Button("再看一遍跳过的") { skipped = []; go(next(t, after: nil)) }.buttonStyle(NightOutlineButtonStyle(height: 52))
+            VStack(spacing: 10) {
+                if !todo(t).isEmpty {
+                    Button("再看一遍跳过的") { skipped = []; go(next(t, after: nil)) }.buttonStyle(NightOutlineButtonStyle(height: 52))
+                }
+                Button("完成") { dismiss() }.buttonStyle(NightPrimaryButtonStyle())
             }
-            Button("完成") { dismiss() }.buttonStyle(NightPrimaryButtonStyle()).padding(.horizontal, 20).padding(.bottom, 20)
+            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 20)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    /// 列表里的一个回合：第几个、几分几秒、几拍、标的谁赢；对不上发球的写出来。
+    private func rallyRow(_ r: RallyTable.Row, _ clash: RallyTable.ServeClash?) -> some View {
+        let w = RallyTable.counted.contains(r.confidence ?? "") ? r.winnerSide : nil
+        return Button { go(r.lastFrame) } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 10) {
+                    Text("\(r.n)").font(Night.num(17)).foregroundStyle(Night.text).frame(minWidth: 28, alignment: .leading)
+                    Text(String(localized: "\(Fmt.clock(r.startS)) · \(r.hits) 拍")).font(.system(size: 14)).foregroundStyle(Night.secondary)
+                    Spacer(minLength: 4)
+                    Text(w.map { $0 == "far" ? String(localized: "远端赢") : String(localized: "近端赢") } ?? String(localized: "没判"))
+                        .font(.system(size: 13, weight: .bold)).foregroundStyle(w == nil ? Night.secondary : Night.onSide)
+                        .padding(.horizontal, 10).frame(minHeight: 28)
+                        .background(w.map { Night.side($0) } ?? Night.unjudged, in: Capsule())
+                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Night.dim)
+                }
+                if let clash {
+                    Label(clashText(clash), systemImage: "exclamationmark.triangle.fill")
+                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Night.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay { if clash != nil { RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Night.red, lineWidth: 1.5) } }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func clashText(_ c: RallyTable.ServeClash) -> String {
+        c.won == "far" ? String(localized: "标的是远端赢，但下一回合（第 \(c.nextN) 个）是近端发球")
+            : String(localized: "标的是近端赢，但下一回合（第 \(c.nextN) 个）是远端发球")
     }
 
     private func winner(_ t: RallyTable, _ r: RallyTable.Row, _ side: String, _ title: LocalizedStringKey, _ color: Color) -> some View {
