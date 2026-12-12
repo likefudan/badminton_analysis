@@ -21,7 +21,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+# onnxruntime: the pose and detector tests run small ONNX graphs
+dev = ["pytest>=8", "onnxruntime>=1.17"]
 # Native fp16 Core ML models on a Mac (device "coremlnative"). torch and
 # onnx2torch are only needed once, to convert the ONNX models.
 coreml = ["coremltools>=8", "torch>=2.6", "onnx2torch>=1.5"]
