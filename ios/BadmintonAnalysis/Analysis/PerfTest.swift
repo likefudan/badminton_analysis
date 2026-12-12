@@ -48,7 +48,7 @@ final class PerfTest: ObservableObject {
 
     func open(_ dir: URL) {
         guard let d = try? Data(contentsOf: dir.appendingPathComponent("report.json")),
-              let r = try? JSONDecoder().decode(PerfReport.self, from: d) else { return }
+              let r = try? { let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601; return try dec.decode(PerfReport.self, from: d) }() else { return }
         report = r; reportDir = dir
     }
 
