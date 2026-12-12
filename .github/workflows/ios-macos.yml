@@ -1,0 +1,77 @@
+# iPhone 代码在苹果平台上的检查（GitHub 的 macOS 机器，公开仓库免费）：
+# - AnalysisKit 的 swift test 走 Accelerate 的 SVD，和手机上一样（Linux 上的 iOS AnalysisKit 工作流走另一条路）
+# - 不签名编译整个 App（模拟器），Swift 编译错误不用等装手机才发现
+# - 编译会把代码里新出现的字符串加进字符串表，之后检查简体 / English / 繁體 都翻译完了
+name: iOS（macOS）
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "ios/**"
+      - "src/badminton/**"
+      - "scripts/export_golden*.py"
+      - "scripts/check_xcstrings.py"
+      - ".github/workflows/ios-macos.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ios-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  analysiskit:
+    name: AnalysisKit（macOS）
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Python 金标准
+        run: |
+          pip install numpy opencv-python-headless matplotlib tqdm "pillow>=13"
+          pip install --no-deps rtmlib
+          pip install --no-deps -e .
+          F=ios/AnalysisKit/Tests/AnalysisKitTests/Fixtures
+          python scripts/export_golden.py units $F/units.json
+          python scripts/export_golden.py synthetic $F/synthetic.json
+          python scripts/export_golden.py singles $F/singles.json
+          python scripts/export_golden.py autocal $F/autocal.json
+          python scripts/export_golden_shuttle.py units $F/shuttle_units.json
+          python scripts/export_golden_shuttle.py scene $F/shuttle_scene.json
+          python scripts/export_golden_shuttle.py match $F/shuttle_match.json
+          python scripts/export_golden_technique.py fixtures $F/technique.json
+          python scripts/export_golden_review.py fixtures $F/review.json
+          python scripts/export_golden_coach.py fixtures $F/coach.json
+          git status --short $F
+      - name: swift test
+        run: swift test --package-path ios/AnalysisKit
+
+  app:
+    name: App 编译和翻译
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode 版本
+        run: xcodebuild -version
+      - name: 编译 App（模拟器，不签名）
+        run: |
+          xcodebuild -project ios/BadmintonAnalysis.xcodeproj -scheme BadmintonAnalysis \
+            -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || {
+              grep -E "error:" build.log | sort -u | head -50
+              tail -n 40 build.log
+              exit 1
+            }
+          grep -cE "warning:" build.log | xargs echo "警告数："
+          tail -n 3 build.log
+      - name: 字符串都翻译完了
+        run: |
+          git status --short ios/BadmintonAnalysis
+          python3 scripts/check_xcstrings.py
