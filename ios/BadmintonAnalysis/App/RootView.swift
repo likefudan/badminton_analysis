@@ -6,9 +6,11 @@ struct RootView: View {
     @EnvironmentObject var app: AppState
     @EnvironmentObject var jobs: DeviceJobs
     @Environment(\.scenePhase) private var phase
+    @ObservedObject private var language = AppLanguage.shared
 
     var body: some View {
-        NightHomeView()
+        // 换了语言后整页按新语言重建（「我」关上的时候，免得把正在选语言的那页也关掉）
+        NightHomeView().id(language.homeLang)
         .task { await app.start(); jobs.pump() }
         .onChange(of: phase) { _, p in
             if p == .active {

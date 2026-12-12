@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 「我」（从首页右上角头像进）。第一层只是一张短菜单，一屏放得下：账号、存储空间、分析模型、默认打法、拍摄指南、帮助和反馈、关于。
+/// 「我」（从首页右上角头像进）。第一层只是一张短菜单，一屏放得下：账号、存储空间、分析模型、默认打法、拍摄指南、帮助和反馈、语言、关于。
 /// 细节都在第二层：账号和 AI 教练的额度、每段录像占多少空间、模型装没装好和版本、怎么拍、条款和版本、开发者工具。
 struct NightMeView: View {
     #if DEBUG
@@ -17,6 +17,7 @@ struct NightMeView: View {
     @State private var usage: Usage?
     @State private var ai: AIInfo?
     @ObservedObject private var models = ModelStore.shared
+    @ObservedObject private var language = AppLanguage.shared
     @State private var path: [Page] = DemoData.arg("-demoMe").flatMap(Page.init(rawValue:)).map { [$0] } ?? []
 
     enum Page: String, Hashable { case account, storage, models, speed, filming, about, licenses, developer }
@@ -74,6 +75,12 @@ struct NightMeView: View {
                     VStack(spacing: 8) {
                         NightSectionTitle("其他")
                         NightGroup {
+                            NightRow(icon: "globe", title: "语言") {
+                                Picker("语言", selection: Binding(get: { language.choice }, set: { language.set($0) })) {
+                                    ForEach(AppLanguage.Choice.allCases) { Text(verbatim: AppLanguage.name($0)).tag($0) }
+                                }
+                                .pickerStyle(.menu).tint(Night.secondary)
+                            }
                             NavigationLink(value: Page.about) {
                                 NightRow(icon: "info.circle", title: "关于") { trailing(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) }
                             }

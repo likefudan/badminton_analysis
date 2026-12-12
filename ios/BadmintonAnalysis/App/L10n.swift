@@ -1,23 +1,18 @@
 import Foundation
 
-/// 多语言：App 的文字以简体中文为源语言，另有英文（en）和繁体中文（zh-Hant，台湾用语），跟着系统语言走，
-/// 也可以在 iOS「设置 › 这个 App › 语言」里单独选。界面文字在 Localizable.xcstrings；分析结果文件里写的是
+/// 多语言：App 的文字以简体中文为源语言，另有英文（en）和繁体中文（zh-Hant，台湾用语）。默认跟着手机的语言走，
+/// 也可以在「我」里选（AppLanguage），切换后马上生效。界面文字在 Localizable.xcstrings；分析结果文件里写的是
 /// 中文的词（击球类型、区域、左右……，和 Mac 上的 Python 逐字相同），显示时用 Terms.xcstrings 换成当前语言。
 enum L10n {
-    /// The localization this launch runs in: "zh-Hans", "zh-Hant" or "en".
-    static let lang: String = {
-        let l = Bundle.main.preferredLocalizations.first ?? "zh-Hans"
-        if l.hasPrefix("en") { return "en" }
-        if l.hasPrefix("zh-Hant") || l == "zh-TW" || l == "zh-HK" { return "zh-Hant" }
-        return "zh-Hans"
-    }()
+    /// The language the app shows: "zh-Hans", "zh-Hant" or "en" (the user's choice, or the phone's).
+    static var lang: String { AppLanguage.current }
 
     /// A Chinese word that the analysis wrote into a result file (stroke type, zone, side…), in the app's
     /// language. A trailing "?" (a guessed type) is kept; words the table does not know are shown as they are.
     static func term(_ s: String) -> String {
         if lang == "zh-Hans" || s.isEmpty { return s }
         if s.hasSuffix("?") || s.hasSuffix("？") { return term(String(s.dropLast())) + "?" }
-        return Bundle.main.localizedString(forKey: s, value: s, table: "Terms")
+        return AppLanguage.bundle.localizedString(forKey: s, value: s, table: "Terms")
     }
 
     /// A term shown on its own (a bar label, a heading): English starts with a capital ("Lift", not "lift").
