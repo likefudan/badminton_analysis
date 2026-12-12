@@ -92,7 +92,14 @@ final class TrackNetModel {
                 pic.withUnsafeBytes { src in base.advanced(by: b * per + p * bytes).copyMemory(from: src.baseAddress!, byteCount: bytes) }
             }
         }
+        let p0 = now()
+        let c0 = PerfTrace.on ? PerfTrace.threadCPU() : 0
         let out = try model.prediction(from: MLDictionaryFeatureProvider(dictionary: ["frames": input]))
+        let p1 = now()
+        if PerfTrace.on {
+            PerfTrace.mark("tracknet.input", t0, p0)
+            PerfTrace.mark("tracknet.predict", p0, p1, cpu: PerfTrace.threadCPU() - c0)
+        }
         guard let hm = out.featureValue(for: "heatmaps")?.multiArrayValue else { throw AnalysisError("找球模型的输出不对") }
         let n = Self.planeSize, maps = ShuttleNet.seqLen
         let st = hm.strides.map(\.intValue)
@@ -124,6 +131,7 @@ final class TrackNetModel {
         }
         ms += now() - t0
         windows += k
+        if PerfTrace.on { PerfTrace.mark("tracknet.output", p1, now()) }
         return result
     }
 }

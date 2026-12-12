@@ -102,9 +102,13 @@ final class GPUShrink {
         enc.setBytes(&n, length: 4, index: 3)
         dispatch(enc, planes, cw * ch, 1)
         enc.endEncoding()
+        let c0 = PerfTrace.on ? now() : 0
         cmd.commit()
         cmd.waitUntilCompleted()
         CVMetalTextureCacheFlush(textureCache, 0)  // let go of the decoded frame
+        if PerfTrace.on {  // the performance test: the time the GPU spent on it (GPUStartTime/GPUEndTime, seconds)
+            PerfTrace.mark("gpu.shrink", c0, now(), extra: max(0, cmd.gpuEndTime - cmd.gpuStartTime) * 1000)
+        }
         guard cmd.status == .completed else { return nil }
         let bytes = 3 * cw * ch * bytesPerValue
         return [UInt8](UnsafeRawBufferPointer(start: p.out.contents(), count: bytes))

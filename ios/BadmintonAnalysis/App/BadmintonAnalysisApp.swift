@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         SelfTest.startIfAsked()
+        PerfTest.startIfAsked()
         // Recordings analysed on the phone: go on with a paused one while the phone charges.
         BGTaskScheduler.shared.register(forTaskWithIdentifier: DeviceJobs.laterTask, using: .main) { task in
             MainActor.assumeIsolated { DeviceJobs.shared.runLater(task) }
