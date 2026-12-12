@@ -134,7 +134,7 @@ struct NightRallyLabelView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(clashes.isEmpty ? LocalizedStringKey("和发球都对得上") : LocalizedStringKey("有 \(clashes.count) 个回合和发球对不上"))
                             .font(.system(size: 16, weight: .bold)).foregroundStyle(clashes.isEmpty ? Night.text : Night.red)
-                        Text("赢了一分的一方，下一回合由他们发球。对不上的回合排在最前面，可能是标错了，也可能是发球认错了；隔了 1 分钟以上的（可能换了场地）不比。")
+                        Text("赢了一分的一方，下一回合由他们发球。对不上的排在最前面，值得再看一眼：可能是标错了，也常常是程序把发球方认反了；隔了 1 分钟以上的（可能换了场地）不比。")
                             .font(.system(size: 12)).foregroundStyle(Night.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -193,8 +193,8 @@ struct NightRallyLabelView: View {
     }
 
     private func clashText(_ c: RallyTable.ServeClash) -> String {
-        c.won == "far" ? String(localized: "标的是远端赢，但下一回合（第 \(c.nextN) 个）是近端发球")
-            : String(localized: "标的是近端赢，但下一回合（第 \(c.nextN) 个）是远端发球")
+        c.won == "far" ? String(localized: "可能标错了：标的是远端赢，但下一回合（第 \(c.nextN) 个）看起来是近端发球")
+            : String(localized: "可能标错了：标的是近端赢，但下一回合（第 \(c.nextN) 个）看起来是远端发球")
     }
 
     private func winner(_ t: RallyTable, _ r: RallyTable.Row, _ side: String, _ title: LocalizedStringKey, _ color: Color) -> some View {

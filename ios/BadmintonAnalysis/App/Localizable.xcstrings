@@ -4538,6 +4538,38 @@
         }
       }
     },
+    "可能标错了：标的是近端赢，但下一回合（第 %lld 个）看起来是远端发球" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maybe wrong: marked near side won, but far side seems to serve the next rally (#%lld)"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可能標錯了：標的是近端贏，但下一回合（第 %lld 個）看起來是遠端發球"
+          }
+        }
+      }
+    },
+    "可能标错了：标的是远端赢，但下一回合（第 %lld 个）看起来是近端发球" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maybe wrong: marked far side won, but near side seems to serve the next rally (#%lld)"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可能標錯了：標的是遠端贏，但下一回合（第 %lld 個）看起來是近端發球"
+          }
+        }
+      }
+    },
     "右" : {
       "localizations" : {
         "en" : {
@@ -8072,38 +8104,6 @@
         }
       }
     },
-    "标的是近端赢，但下一回合（第 %lld 个）是远端发球" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Marked near side won, but far side served the next rally (#%lld)"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "標的是近端贏，但下一回合（第 %lld 個）是遠端發球"
-          }
-        }
-      }
-    },
-    "标的是远端赢，但下一回合（第 %lld 个）是近端发球" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Marked far side won, but near side served the next rally (#%lld)"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "標的是遠端贏，但下一回合（第 %lld 個）是近端發球"
-          }
-        }
-      }
-    },
     "检查更新" : {
       "localizations" : {
         "en" : {
@@ -11060,18 +11060,18 @@
         }
       }
     },
-    "赢了一分的一方，下一回合由他们发球。对不上的回合排在最前面，可能是标错了，也可能是发球认错了；隔了 1 分钟以上的（可能换了场地）不比。" : {
+    "赢了一分的一方，下一回合由他们发球。对不上的排在最前面，值得再看一眼：可能是标错了，也常常是程序把发球方认反了；隔了 1 分钟以上的（可能换了场地）不比。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Whoever wins a point serves the next rally. Rallies that don't match are listed first: the call may be wrong, or the serve was misread. Rallies more than 1 minute apart (players may have changed ends) are not compared."
+            "value" : "Whoever wins a point serves the next rally. Rallies that don't match are listed first and are worth a look: the call may be wrong, but often the program got the server wrong. Rallies more than 1 minute apart (players may have changed ends) are not compared."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "贏了一分的一方，下一回合由他們發球。對不上的回合排在最前面，可能是標錯了，也可能是發球認錯了；隔了 1 分鐘以上的（可能換了場地）不比。"
+            "value" : "贏了一分的一方，下一回合由他們發球。對不上的排在最前面，值得再看一眼：可能是標錯了，也常常是程式把發球方認反了；隔了 1 分鐘以上的（可能換了場地）不比。"
           }
         }
       }
