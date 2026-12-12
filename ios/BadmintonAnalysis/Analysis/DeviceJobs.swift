@@ -59,6 +59,7 @@ final class DeviceJobs: ObservableObject {
         var rallyWinners: [String: String]?     // rally's last frame -> near | far | none, set by hand
         var rallyEdits: [RallyEdit]?            // rally starts and ends set by hand (also the labels for the rally-cut model)
         var needsRefinish: Bool?    // names or rally winners changed since the results were made
+        var reportStale: Bool?      // the numbers the AI report was written from changed since (written again clears it)
         var resultsVersion: Int?    // goes up when the result files change (the views reload)
         var busySeconds: Double?    // time the analysis actually ran (not paused): for Pace
 
@@ -446,7 +447,10 @@ final class DeviceJobs: ObservableObject {
         guard let job = job(id) else { return }
         let u = resultsDir(job).appendingPathComponent("\(job.stem).\(name)")
         if let text { try? Data(text.utf8).write(to: u, options: .atomic) } else { try? fm.removeItem(at: u) }
-        update(id) { $0.resultsVersion = ($0.resultsVersion ?? 0) + 1 }
+        update(id) { j in
+            j.resultsVersion = (j.resultsVersion ?? 0) + 1
+            if name == "review.md" { j.reportStale = nil }
+        }
     }
 
     func rename(_ id: String, title: String) {
@@ -600,6 +604,11 @@ final class DeviceJobs: ObservableObject {
         // set the old folder aside and put back whatever the new one lacks.
         restoreSetAside(job)
         let results = resultsDir(job), aside = setAsideDir(job)
+        // what the AI report is written from (the statistics summary and the coach drafts): changed → say so on its tab
+        func reportBasis() -> [Data?] {
+            ["review.request.json", "coach.json"].map { n in (try? Data(contentsOf: results.appendingPathComponent("\(job.stem).\(n)"))) }
+        }
+        let basisBefore = reportBasis()
         try? fm.moveItem(at: results, to: aside)
         defer { restoreSetAside(job) }
         do {
@@ -607,10 +616,24 @@ final class DeviceJobs: ObservableObject {
                 try await a.refinish { p in Task { @MainActor in DeviceJobs.shared.refinishStatus[id] = String(localized: "重跑后处理：\(p.step.label) · \(p.detail)") } }
             }.value
             restoreSetAside(job)
+            if reportBasis() != basisBefore, fm.fileExists(atPath: results.appendingPathComponent("\(job.stem).review.md").path) {
+                update(id) { $0.reportStale = true }
+            }
             let now = self.job(id)
             let same = now.map { ($0.rallyEdits ?? []) == inputs.0 && ($0.rallyWinners ?? [:]) == inputs.1 && ($0.names ?? [:]) == inputs.2 } ?? true
+            // the rally videos follow the new rallies (cut again from full.mp4; not when another run follows); a failure keeps the old ones
+            var recutError: String?
+            if same { do {
+                refinishStatus[id] = String(localized: "重剪回合视频")
+                _ = try await Task.detached(priority: .userInitiated) {
+                    try await a.recutRallyVideos { p in Task { @MainActor in DeviceJobs.shared.refinishStatus[id] = String(localized: "重跑后处理：\(p.detail)") } }
+                }.value
+            } catch {
+                recutError = String(localized: "回合视频没重剪：\(error.localizedDescription)")
+            } }
             update(id) { if same { $0.needsRefinish = nil }; $0.resultsVersion = ($0.resultsVersion ?? 0) + 1 }
             refinishStatus[id] = String(localized: "重跑后处理完成，\(files.count) 个结果已更新")
+            if let recutError { refinishStatus[id] = recutError }
             if !same { Task { await refinish(id, why: why) } }
         } catch {
             refinishStatus[id] = String(localized: "重跑后处理没成功：\(error.localizedDescription)")
