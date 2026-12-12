@@ -117,8 +117,10 @@ final class PersonModels {
     func detect(_ input: DetectionInput) throws -> [Box] {
         let arr = input.array, lb = input.letterbox, (x0, y0) = input.origin
         let t1 = now()
+        let c1 = PerfTrace.on ? PerfTrace.threadCPU() : 0
         let out = try detector.prediction(from: MLDictionaryFeatureProvider(dictionary: ["input": arr]))
         let t2 = now()
+        if PerfTrace.on { PerfTrace.mark("det.predict", t1, t2, cpu: PerfTrace.threadCPU() - c1) }
         detPrepMs += input.prepMs
         guard let b = out.featureValue(for: "boxes")?.multiArrayValue, let s = out.featureValue(for: "scores")?.multiArrayValue else {
             throw AnalysisError("检测模型的输出不对")
@@ -140,6 +142,7 @@ final class PersonModels {
         var found = Detector.personBoxes(boxes, scores, ratio: lb.ratio)
         for i in found.indices { found[i] += Box(Double(x0), Double(y0), Double(x0), Double(y0)) }
         detMs += t2 - t1
+        if PerfTrace.on { PerfTrace.mark("det.decode", t2, now()) }
         return found
     }
 
@@ -197,8 +200,13 @@ final class PersonModels {
                 } } }
             }
             let t1 = now()
+            let c1 = PerfTrace.on ? PerfTrace.threadCPU() : 0
             let out = try poseModel(batch).prediction(from: MLDictionaryFeatureProvider(dictionary: ["input": arr]))
             let t2 = now()
+            if PerfTrace.on {
+                PerfTrace.mark("pose.prep", t0, t1)
+                PerfTrace.mark("pose.predict.b\(batch)", t1, t2, cpu: PerfTrace.threadCPU() - c1)
+            }
             guard let sx = out.featureValue(for: "simcc_x")?.multiArrayValue,
                   let sy = out.featureValue(for: "simcc_y")?.multiArrayValue else { throw AnalysisError("骨架模型的输出不对") }
             for (k, (center, scale)) in cs.enumerated() {
@@ -208,6 +216,7 @@ final class PersonModels {
             }
             prepMs += t1 - t0
             poseMs += t2 - t1
+            if PerfTrace.on { PerfTrace.mark("pose.decode", t2, now()) }
             i += 4
         }
         return PoseResult(bboxes: boxes, keypoints: kps, scores: scs)

@@ -20,7 +20,7 @@ struct NightMeView: View {
     @ObservedObject private var language = AppLanguage.shared
     @State private var path: [Page] = DemoData.arg("-demoMe").flatMap(Page.init(rawValue:)).map { [$0] } ?? []
 
-    enum Page: String, Hashable { case account, storage, models, speed, filming, about, licenses, developer }
+    enum Page: String, Hashable { case account, storage, models, speed, filming, about, licenses, developer, perftest }
 
     /// 头像里的字：登录了用名字的第一个字。
     static func initial(_ me: Me?) -> String? {
@@ -109,6 +109,7 @@ struct NightMeView: View {
                     case .about: second("关于") { about }
                     case .licenses: NightLicensesPage()
                     case .developer: NightDeveloperPage()
+                    case .perftest: PerfTestPage()
                     }
                 }
                 .background(Night.bg.ignoresSafeArea())
@@ -443,6 +444,9 @@ private struct NightDeveloperPage: View {
     @ViewBuilder
     private var developer: some View {
         NightGroup {
+            NavigationLink(value: NightMeView.Page.perftest) {
+                NightRow(icon: "gauge.with.dots.needle.67percent", title: "完整性能测试", sub: "完整分析一段录像，记下每一步的时间、CPU、内存和发热")
+            }
             Button { showBench = true } label: { NightRow(icon: "speedometer", title: "详细测速", sub: String(localized: "逐个模型、解码")) }
             NightRow(icon: "cpu", title: "试验：人体检测用 GPU", sub: String(localized: "从下一段新分析起生效")) {
                 Toggle("人体检测用 GPU", isOn: $detectorOnGPU).labelsHidden().tint(Night.green)

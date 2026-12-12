@@ -122,7 +122,7 @@ final class DeviceAnalysis {
         save()
         if cp.stage == .calibrate {
             let t0 = Date()
-            try await calibrate(progress)
+            try await PerfTrace.span("stage.calibrate") { try await calibrate(progress) }
             cp.seconds["calibrate"] = Date().timeIntervalSince(t0)
             cp.stage = .background
             save()
@@ -131,27 +131,27 @@ final class DeviceAnalysis {
         let calib = try CourtCalibration.load(json: courtJSON)
         if cp.stage == .background {
             let t0 = Date()
-            try await background(progress)
+            try await PerfTrace.span("stage.background") { try await background(progress) }
             cp.seconds["background"] = Date().timeIntervalSince(t0)
             cp.stage = .frames
             save()
         }
         var state: FrameState?
         if cp.stage == .frames {
-            state = try await frames(calib: calib, progress: progress)
+            state = try await PerfTrace.span("stage.frames") { try await frames(calib: calib, progress: progress) }
             cp.stage = .finish
             save()
         }
         if cp.stage == .finish || cp.stage == .done {
             let t0 = Date()
-            _ = try await finish(calib: calib, courtJSON: courtJSON, state: state, progress: progress)
+            _ = try await PerfTrace.span("stage.finish") { try await finish(calib: calib, courtJSON: courtJSON, state: state, progress: progress) }
             cp.seconds["finish"] = Date().timeIntervalSince(t0)
             cp.stage = .video
             save()
         }
         if cp.stage == .video {
             let t0 = Date()
-            try await rallyVideos(progress)
+            try await PerfTrace.span("stage.video") { try await rallyVideos(progress) }
             cp.seconds["video"] = (cp.seconds["video"] ?? 0) + Date().timeIntervalSince(t0)
             cp.stage = .done
             save()
@@ -244,9 +244,9 @@ final class DeviceAnalysis {
                 guard d > 0 else { throw AnalysisError("读不出录像的长度") }
                 let w = RallyVideoWriter(video: video, firstPTS: cp.firstPTS ?? 0, maxHeight: RallyVideoWriter.fullHeight,
                                          bitrate: RallyVideoWriter.fullBitrate, hevc: true) { [weak self] in self?.stopped ?? true }
-                try await w.writeFull(durationS: d, to: fullURL) { f in
+                try await PerfTrace.span("video.full") { try await w.writeFull(durationS: d, to: fullURL) { f in
                     progress(Progress(step: .video, fraction: 0.5 * f, detail: String(localized: "存一份全程视频") + String(format: " %d%%", Int(f * 100))))
-                }
+                } }
                 let mb = Double((try? FileManager.default.attributesOfItem(atPath: fullURL.path)[.size] as? Int) ?? 0) / 1e6
                 note([String(format: "full.mp4：%.0f 秒，%.1f MB，用时 %.0f 秒", d, mb, Date().timeIntervalSince(t0))])
             } catch is CancellationError {
@@ -289,9 +289,9 @@ final class DeviceAnalysis {
             if FileManager.default.fileExists(atPath: out.path) { continue }
             let t0 = Date()
             do {
-                try await writer.write(clips, totalRallies: rallies.count, to: out) { f in
+                try await PerfTrace.span("video." + name) { try await writer.write(clips, totalRallies: rallies.count, to: out) { f in
                     progress(Progress(step: .video, fraction: 0.5 + 0.5 * (before + f * w) / all, detail: text + String(format: " %d%%", Int(f * 100))))
-                }
+                } }
                 let mb = Double((try? FileManager.default.attributesOfItem(atPath: out.path)[.size] as? Int) ?? 0) / 1e6
                 notes.append(String(format: "%@.mp4：%d 段 %.0f 秒，%.1f MB，用时 %.0f 秒", name, clips.count, w, mb, Date().timeIntervalSince(t0)))
             } catch is CancellationError {
@@ -337,16 +337,18 @@ final class DeviceAnalysis {
         let n = reader.frameCountEstimate
         let wanted = Set(RGBImage.medianFrames(frameCount: n))
         var imgs: [RGBImage] = []
-        while let (i, sb) = try reader.nextSample() {
+        while let (i, sb) = try PerfTrace.span("bg.read", { try reader.nextSample() }) {
             if stopped { throw CancellationError() }
             if i % 60 == 0 { progress(Progress(step: .background, fraction: Double(i) / Double(max(n, 1)), detail: String(localized: "读第 \(i)/\(n) 帧"))) }
             guard wanted.contains(i) else { continue }
-            let pb = try reader.upright(sb)
-            imgs.append(withPixels(pb) { RGBImage.modelInput($0) })
+            try PerfTrace.span("bg.pick") {
+                let pb = try reader.upright(sb)
+                imgs.append(withPixels(pb) { RGBImage.modelInput($0) })
+            }
         }
         guard !imgs.isEmpty else { throw AnalysisError("读不出录像的画面") }
         progress(Progress(step: .background, fraction: 0.97, detail: String(localized: "算 \(imgs.count) 帧的中值")))
-        let med = RGBImage.median(imgs)
+        let med = PerfTrace.span("bg.median") { RGBImage.median(imgs) }
         try Data(med.data).write(to: backgroundURL)
     }
 
@@ -458,7 +460,7 @@ final class DeviceAnalysis {
             clock.add(\.tracknet, now() - t)
             pending.removeAll(keepingCapacity: true)
             let t2 = now()
-            for w in out { try emit(ensemble.push(w)) }
+            try PerfTrace.span("shuttle.merge") { for w in out { try emit(ensemble.push(w)) } }
             clock.add(\.merge, now() - t2)
         }
         var recentPTS: [Int: Double] = [:]  // frame number → presentation time, the last frames read
@@ -484,7 +486,7 @@ final class DeviceAnalysis {
                 if stopped { throw CancellationError() }
                 try shuttleLine.check(); for l in peopleLines { try l.check() }
                 let r0 = now()
-                guard let (k, sb) = try reader.nextSample() else { break }
+                guard let (k, sb) = try PerfTrace.span("frame.read", { try reader.nextSample() }) else { break }
                 clock.add(\.decode, now() - r0)
                 let pts = CMSampleBufferGetPresentationTimeStamp(sb).seconds
                 let i: Int
@@ -503,12 +505,13 @@ final class DeviceAnalysis {
                 recentPTS[i] = pts
                 if recentPTS.count > 1024 { recentPTS = recentPTS.filter { $0.key > i - 512 } }
                 let u0 = now()
-                let pb = try reader.upright(sb)
+                let pb = try PerfTrace.span("frame.upright") { try reader.upright(sb) }
                 clock.add(\.decode, now() - u0)
                 // TrackNet: every frame
                 shuttleLine.add { [sb] in
                     _ = sb  // keep the decoded frame until this line has read it
                     let t = now()
+                    let c0 = PerfTrace.on ? PerfTrace.threadCPU() : 0
                     var pic = gpuShrink?.picture(pb)
                     if pic == nil { gpuShrink = nil }  // a frame the GPU could not do: the CPU does the rest
                     if pic == nil || !gpuChecked {
@@ -520,6 +523,7 @@ final class DeviceAnalysis {
                         pic = cpu
                     }
                     clock.add(\.shrink, now() - t)
+                    if PerfTrace.on { PerfTrace.mark("shuttle.shrink", t, now(), cpu: PerfTrace.threadCPU() - c0) }
                     clock.set(shrinkOnGPU: gpuShrink != nil)
                     window.append(pic!)
                     if window.count > ShuttleNet.seqLen { window.removeFirst() }
@@ -534,21 +538,21 @@ final class DeviceAnalysis {
                     if people.shouldProcess(frameIndex: i) {
                         peoplePrep.add { [sb] in
                             let s0 = now()
-                            let input = try withPixels(pb) { img in try models.prepareDetection(img, roi: roi) }
+                            let input = try PerfTrace.span("det.prep") { try withPixels(pb) { img in try models.prepareDetection(img, roi: roi) } }
                             clock.add(\.stagePrep, now() - s0)
                             peopleModels.add { [sb] in
                                 let s1 = now()
                                 let (pose, job) = try withPixels(pb) { img in
                                     let pose = try autoreleasepool { try models(img, prepared: input, filter: filter) }
-                                    return (pose, people.select(frameIndex: i, pose: pose))
+                                    return (pose, PerfTrace.span("people.select") { people.select(frameIndex: i, pose: pose) })
                                 }
                                 clock.note(models)
                                 clock.add(\.stageModels, now() - s1)
                                 peoplePost.add { [sb] in
                                     _ = sb  // keep the decoded frame until the last stage has read it
                                     let a0 = now()
-                                    if let job { withPixels(pb) { img in people.addAppearance(job, image: img) } }
-                                    PeopleLog.write(peopleLog, frame: i, pose: pose, appearance: people.lastAppearance)
+                                    if let job { PerfTrace.span("people.appearance") { withPixels(pb) { img in people.addAppearance(job, image: img) } } }
+                                    PerfTrace.span("people.log") { PeopleLog.write(peopleLog, frame: i, pose: pose, appearance: people.lastAppearance) }
                                     let ms = now() - a0
                                     clock.add(\.appearance, ms)
                                     clock.add(\.stagePost, ms)
@@ -566,7 +570,7 @@ final class DeviceAnalysis {
                 framesThisRun += 1
                 if Date().timeIntervalSince(lastCommit) > 15 {
                     cp.framesSeconds = secondsBefore + Date().timeIntervalSince(t0)
-                    try commit()
+                    try PerfTrace.span("frame.commit") { try commit() }
                     try shuttleLine.check(); for l in peopleLines { try l.check() }
                     lastCommit = Date()
                 }
@@ -583,7 +587,9 @@ final class DeviceAnalysis {
                                       perf: clock.snapshot(frames: framesThisRun, detectorOnGPU: models.detectorUnits == .cpuAndGPU)))
                 }
                 if ProcessInfo.processInfo.thermalState == .critical {  // too hot: let it cool rather than be throttled hard
+                    let s0 = now()
                     try await Task.sleep(for: .seconds(5))
+                    PerfTrace.mark("frame.cooldown", s0, now())
                 }
             }
             shuttleLine.drain(); for l in peopleLines { l.drain() }
@@ -632,6 +638,7 @@ final class DeviceAnalysis {
     private func finish(calib: CourtCalibration, courtJSON: Data, state given: FrameState?,
                         progress: @escaping (Progress) -> Void) async throws -> [URL] {
         var st = given
+        let readBack0 = now()
         if st == nil {  // a new run: read the logs back
             progress(Progress(step: .people, fraction: 0, detail: String(localized: "读回上次的结果")))
             let fps: Double, size: (Int, Int)
@@ -648,6 +655,7 @@ final class DeviceAnalysis {
             var sr = LogReader(url: shuttleURL, length: cp.shuttleBytes)
             let (p, c) = ShuttleLog.read(&sr)
             st = FrameState(people: people, peaks: p, candidates: c, frames: cp.totalFrames ?? p.count, fps: fps, size: size)
+            PerfTrace.mark("finish.readback", readBack0, now())
         }
         guard let st else { throw AnalysisError("没有逐帧分析的结果") }
         guard st.people.skeleton.count > 0 else { throw AnalysisError("录像里没有找到球员") }
@@ -661,7 +669,7 @@ final class DeviceAnalysis {
 
         // people: tracking, movement, positioning, cards
         progress(Progress(step: .people, fraction: 0.1, detail: String(localized: "跟踪球员、算跑动和站位")))
-        var result = st.people.finish(names: names)
+        var result = PerfTrace.span("finish.people") { st.people.finish(names: names) }
         files["\(stem).court.json"] = courtJSON
 
         // shuttle path
@@ -673,6 +681,7 @@ final class DeviceAnalysis {
             candidates = candidates.map { $0.filter { $0.count >= 2 && region.containsPx($0[0], $0[1], size: (512, 288)) } }
         }
         let rows: [ShuttleRow], measured: [Bool]
+        let path0 = now()
         if ShuttleTracks.judgesCourts(calib) {
             let hands = ShuttleTracks.hands(data, calib: calib, frames: n)
             (rows, measured) = ShuttleTracks.rowsFromPeaks(peaks, frameSize: st.size, calib: calib, fps: fps, frameStep: 1,
@@ -682,6 +691,7 @@ final class DeviceAnalysis {
             (rows, measured) = ShuttlePath.rowsFromCandidates(cands, frameSize: st.size, calib: calib, fps: fps, frames: n)
         }
         files["\(stem).shuttle.csv"] = Data(ShuttleCSV.write(rows, measured: measured).utf8)
+        PerfTrace.mark("finish.shuttle", path0, now())
         let seenShare = rows.isEmpty ? 0 : Double(rows.filter { $0.visible != 0 }.count) / Double(rows.count)
 
         // hits, stroke types, points
@@ -695,30 +705,35 @@ final class DeviceAnalysis {
         var hitOpts = Hits.Options()
         hitOpts.model = Self.bundledTrees("hit_classifier", features: Hits.features)
         hitOpts.sideModel = Self.bundledTrees("hit_side_model", features: Hits.sideFeatureNames)
-        let (hits, ctx) = Hits.run(rows: rows, measured: measured, data: data, court: calib, playersPerSide: perSide, opts: hitOpts)
+        let (hits, ctx) = PerfTrace.span("finish.hits") { Hits.run(rows: rows, measured: measured, data: data, court: calib, playersPerSide: perSide, opts: hitOpts) }
         let shuttle = ShuttleCSV.positions(rows, frames: (data.frame.last ?? 0) + 1)
-        if let bst = BSTModel() {
+        if let bst = PerfTrace.span("finish.bst.load", { BSTModel() }) {
+            let bst0 = now()
             let prep = Strokes.prepare(data, ctx.tracking, hits: hits.map { Strokes.HitIn(frame: $0.frame, playerID: $0.playerID, side: $0.side) },
                                        shuttle: shuttle, calib: calib, fps: fps)
             var probs: [[Double]] = []
             for (k, clip) in prep.clips.enumerated() {
                 if stopped { throw CancellationError() }
                 if k % 20 == 0 { progress(Progress(step: .strokes, fraction: 0.2 + 0.7 * Double(k) / Double(max(1, prep.clips.count)), detail: String(localized: "认第 \(k + 1)/\(prep.clips.count) 拍的类型"))) }
-                probs.append(try bst.probs(clip))
+                probs.append(try PerfTrace.span("bst.clip") { try bst.probs(clip) })
             }
             let strokes = Strokes.classify(prep, probs: probs, data: data, fps: fps)
+            PerfTrace.mark("finish.strokes", bst0, now())
             let doc = Strokes.json(strokes, fps: fps, video: filename, weights: ["bst_CG_AP_JnB_bone.pt"])
             files["\(stem).strokes.json"] = Data(doc.serialized(indent: 1).utf8)
             strokesDoc = doc
             strokeNote = "\(strokes.count) 拍"
             progress(Progress(step: .points, fraction: 0.3, detail: String(localized: "判断每个回合谁得分")))
+            let pts0 = now()
             let tracking = PlayerTracker.track(data, calib: calib, playersPerSide: perSide)
             let pts = Points.run(strokes: doc["strokes"]?.array ?? [], fps: fps, shuttle: shuttle, data: data, tracking: tracking,
                                  court: calib, playersPerSide: perSide, labels: rallyLabels, spans: rallySpans, video: filename)
             files["\(stem).points.json"] = Data(pts.serialized(indent: 1).utf8)
+            PerfTrace.mark("finish.points", pts0, now())
             pointsDoc = pts
             // 逐拍分析 (`badminton technique`): the near-court player's strokes against the pro reference
             progress(Progress(step: .technique, fraction: 0.2, detail: String(localized: "量每一拍的动作，和职业比")))
+            let tq0 = now()
             let reference = Technique.bundledReference()
             let tq = Technique.analyse(data, tracking: tracking, strokes: doc["strokes"]?.array ?? [], fps: fps,
                                        reference: reference, shuttle: shuttle)
@@ -727,6 +742,7 @@ final class DeviceAnalysis {
             files["\(stem).technique.json"] = Data(tqDoc.serialized(indent: 1).utf8)
             techniqueDoc = tqDoc
             techniqueStrokes = tq
+            PerfTrace.mark("finish.technique", tq0, now())
             strokeNote += "，\(tq.filter { $0.m.ok }.count) 拍算出了动作，\(StrokeShots.picked(tq).count) 拍有提示"
         } else {
             strokeNote = "App 里没有击球类型模型，跳过"
@@ -735,14 +751,17 @@ final class DeviceAnalysis {
         // movement and positioning: over the rallies of the points table (one list of rallies for the
         // whole result: the table, the statistics, the cards and the rally videos), so only now.
         // No hits found: the rallies guessed from how the players move stay.
+        let mv0 = now()
         if let src = try? RallyCut.source(movement: nil, points: pointsDoc), src.fromHits {
             result = PeopleAnalysis.rebase(result, rallies: src.rallies)
         }
         files.merge(PeopleAnalysis.files(result, stem: stem, video: filename, court: "\(stem).court.json")) { a, _ in a }
+        PerfTrace.mark("finish.movement", mv0, now())
         progress(Progress(step: .strokes, fraction: 0.9, detail: String(localized: "画跑动和站位卡片")))
-        for (name, png) in Cards.render(result, stem: stem) { files[name] = png }
+        for (name, png) in PerfTrace.span("finish.cards", { Cards.render(result, stem: stem) }) { files[name] = png }
 
         // what the website gives the model for the AI report (review.py; numbers and text only)
+        let rv0 = now()
         var extras: [(String, JSON)] = []
         if !result.positioning.isEmpty { extras.append(("positioning", .array(result.positioning.map(\.json)))) }
         let rallies = (result.movement["rallies"]?.array ?? []).map { ($0["start_s"]?.double ?? 0, $0["end_s"]?.double ?? 0) }
@@ -762,10 +781,12 @@ final class DeviceAnalysis {
         // the layers of the 「跑位」 page's half court: stroke positions, ready positions, the 3 x 3 grid, the pair's formations
         files["\(stem).spots.json"] = Data(Spots.json(tracking: result.tracking, smoothed: result.smoothed.map(\.0), inPlay: result.inPlay,
                                                       strokes: strokesDoc?["strokes"]?.array ?? []).serialized(indent: nil).utf8)
+        PerfTrace.mark("finish.report", rv0, now())
 
         // pictures: cover (list), frame (the web's analysis-region editor), court, numbered players
         progress(Progress(step: .pictures, fraction: 0.2, detail: String(localized: "封面和球员编号图")))
         let duration = Double(n) / fps
+        let pic0 = now()
         if hasVideo, let img = try? await Self.frameImage(video, at: duration * 0.1) {
             if let j = jpeg(img, width: 640) { files["cover.jpg"] = j }
             if let j = jpeg(img, width: 1280) { files["frame.jpg"] = j }
@@ -778,6 +799,7 @@ final class DeviceAnalysis {
             files["players.jpg"] = j
         }
 
+        PerfTrace.mark("finish.pictures", pic0, now())
         // timing note for the 处理 tab and for comparing with the Mac
         var lines = ["设备：\(deviceName())，\(st.size.0)x\(st.size.1)，\(String(format: "%.2f", fps)) 帧/秒，\(n) 帧（\(Fmt.clock(duration))）"]
         if let c = cp.calibration { lines.append("球场标定：\(c)") }
@@ -807,9 +829,11 @@ final class DeviceAnalysis {
             while true {
                 tries += 1
                 do {
-                    let shots = try await StrokeShots.make(video: video, strokes: techniqueStrokes, fps: fps, nFrames: n, dir: resultsDir,
-                                                           stem: stem, stop: { self.stopped }) { f in
-                        progress(Progress(step: .shots, fraction: f, detail: String(localized: "截出有提示的 \(noted) 拍")))
+                    let shots = try await PerfTrace.span("finish.shots") {
+                        try await StrokeShots.make(video: video, strokes: techniqueStrokes, fps: fps, nFrames: n, dir: resultsDir,
+                                                   stem: stem, stop: { self.stopped }) { f in
+                            progress(Progress(step: .shots, fraction: f, detail: String(localized: "截出有提示的 \(noted) 拍")))
+                        }
                     }
                     out += shots
                     break
@@ -966,20 +990,31 @@ final class FrameLine: @unchecked Sendable {
     private let slots: DispatchSemaphore
     private let lock = NSLock()
     private var error: Error?
+    private let label: String
 
     init(label: String, depth: Int) {
+        self.label = label
         queue = DispatchQueue(label: "dev.llmat.badmintonanalysis.frames.\(label)", qos: .userInitiated)
         slots = DispatchSemaphore(value: depth)
     }
 
     func add(holding: Bool = true, _ work: @escaping () throws -> Void) {
+        // the performance test (PerfTrace): how long the caller waited for a free slot (the line was full),
+        // when the item was handed over, started and done. Only timestamps.
+        let traced = holding && PerfTrace.on
+        let w0 = traced ? now() : 0
         if holding { slots.wait() }
+        let handed = traced ? now() : 0
+        if traced { PerfTrace.mark("wait." + label, w0, handed) }
         let box = WorkBox(work)
         queue.async { [self] in
             defer { if holding { slots.signal() } }
             lock.lock(); let failed = error != nil; lock.unlock()
             if failed { return }
+            if traced { pthread_setname_np("ba." + label) }  // so the test's thread list can tell the lines apart
+            let c0 = traced ? PerfTrace.threadCPU() : 0, t0 = traced ? now() : 0
             do { try box.work() } catch { lock.lock(); self.error = self.error ?? error; lock.unlock() }
+            if traced { PerfTrace.mark("line." + label, t0, now(), cpu: PerfTrace.threadCPU() - c0, extra: handed) }
         }
     }
 
