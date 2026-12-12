@@ -154,3 +154,46 @@ struct RallyTable {
         rows.sort { $0.startS < $1.startS }
     }
 }
+
+// MARK: checking the calls with the serve
+
+extension RallyTable {
+    /// A rally whose winner does not match the next rally's server: whoever wins a point serves the next one.
+    struct ServeClash: Equatable {
+        /// The rally the call is on (its last hit's frame) and the rally after it.
+        var rally: Int, next: Int
+        /// The next rally's number.
+        var nextN: Int
+        /// Who the rally was called for, and who hit the next rally's first hit (its serve).
+        var won: String, served: String
+    }
+
+    /// Two rallies further apart than this are not compared: players may have changed ends (between games, or at 11 in a third).
+    static let serveGapS = 60.0
+
+    /// Each rally's server: the side of its first hit when the program saw it as a serve, by the rally's last hit's frame.
+    /// `hits`: every hit as (time in s, side).
+    func servers(hits: [(Double, String?)], fps: Double) -> [Int: String] {
+        let hits = hits.sorted { $0.0 < $1.0 }
+        var out: [Int: String] = [:]
+        // only where the serve was seen (its hitter stood still before it): otherwise the first hit found may be the return
+        for r in rows where !r.deadBall && r.hits > 0 && r.raw["serve_seen"].truthy {
+            let last = r.raw.isNull ? r.endS : Double(r.lastFrame) / max(1, fps)
+            guard let first = hits.first(where: { $0.0 >= r.startS - 0.3 && $0.0 <= last + 0.01 }), let side = first.1 else { continue }
+            out[r.lastFrame] = side
+        }
+        return out
+    }
+
+    /// The rallies whose winner (counted calls only) is not the side that served the next rally, within `serveGapS`.
+    func serveClashes(servers: [Int: String]) -> [ServeClash] {
+        let real = rows.filter { !$0.deadBall }
+        var out: [ServeClash] = []
+        for (a, b) in zip(real, real.dropFirst()) {
+            guard let won = a.winnerSide, Self.counted.contains(a.confidence ?? ""), let served = servers[b.lastFrame],
+                  b.startS - a.endS <= Self.serveGapS, won != served else { continue }
+            out.append(ServeClash(rally: a.lastFrame, next: b.lastFrame, nextN: b.n, won: won, served: served))
+        }
+        return out
+    }
+}
