@@ -57,3 +57,20 @@ final class ImageOpsTests: XCTestCase {
         }
     }
 }
+
+final class MedianTests: XCTestCase {
+    /// The histogram median gives the bytes of sorting each column, for odd and even counts.
+    func testHistogramMedianMatchesSort() {
+        var rng = SystemRandomNumberGenerator()
+        for n in [1, 2, 3, 4, 7, 300, 301] {
+            let w = 37, h = 29
+            let imgs = (0..<n).map { k in
+                RGBImage(width: w, height: h, data: (0..<(w * h * 3)).map { i in
+                    // a mix of smooth values, repeats and the extremes
+                    i % 5 == 0 ? UInt8.random(in: 0...255, using: &rng) : UInt8((i * 7 + k * 13) % (i % 3 == 0 ? 2 : 256))
+                })
+            }
+            XCTAssertEqual(RGBImage.median(imgs), RGBImage.medianSorted(imgs), "n=\(n)")
+        }
+    }
+}

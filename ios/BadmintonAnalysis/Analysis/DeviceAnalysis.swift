@@ -88,7 +88,7 @@ final class DeviceAnalysis {
         guard cp.totalFrames != nil, FileManager.default.fileExists(atPath: metaURL.path) else {
             throw AnalysisError("这台手机上没有这段录像的逐帧结果")
         }
-        return try await finish(calib: calib, courtJSON: courtJSON, state: nil, progress: progress)
+        return try await finish(calib: calib, courtJSON: courtJSON, state: nil, progress: progress).files
     }
 
     /// spots.json for results made before the app wrote one: the tracking again from people.log (seconds, no
@@ -120,41 +120,94 @@ final class DeviceAnalysis {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         cp.runs += 1
         save()
-        if cp.stage == .calibrate {
-            let t0 = Date()
-            try await PerfTrace.span("stage.calibrate") { try await calibrate(progress) }
-            cp.seconds["calibrate"] = Date().timeIntervalSince(t0)
-            cp.stage = .background
-            save()
+        // Steps that do not need each other's results run at the same time (the results are the same as
+        // one after the other): the models load while the court and TrackNet's background are found, the
+        // court and the background are found together, full.mp4 is written while the frames are analysed,
+        // and the stroke clips are cut while the rally videos are. One step's progress is shown at a time.
+        let relay = ProgressRelay(progress)
+        let send = relay.send
+        let preload: Task<FrameModels, Error>? = [.calibrate, .background, .frames].contains(cp.stage)
+            ? Task.detached(priority: .userInitiated) { try PerfTrace.span("models.load") { try FrameModels() } } : nil
+        var fullTask: Task<[String], Error>?
+        func stopSideTasks() async {
+            preload?.cancel()
+            if let t = fullTask { t.cancel(); _ = await t.result }
         }
-        let courtJSON = try Data(contentsOf: courtURL)
-        let calib = try CourtCalibration.load(json: courtJSON)
-        if cp.stage == .background {
-            let t0 = Date()
-            try await PerfTrace.span("stage.background") { try await background(progress) }
-            cp.seconds["background"] = Date().timeIntervalSince(t0)
-            cp.stage = .frames
-            save()
-        }
-        var state: FrameState?
-        if cp.stage == .frames {
-            state = try await PerfTrace.span("stage.frames") { try await frames(calib: calib, progress: progress) }
-            cp.stage = .finish
-            save()
-        }
-        if cp.stage == .finish || cp.stage == .done {
-            let t0 = Date()
-            _ = try await PerfTrace.span("stage.finish") { try await finish(calib: calib, courtJSON: courtJSON, state: state, progress: progress) }
-            cp.seconds["finish"] = Date().timeIntervalSince(t0)
-            cp.stage = .video
-            save()
-        }
-        if cp.stage == .video {
-            let t0 = Date()
-            try await PerfTrace.span("stage.video") { try await rallyVideos(progress) }
-            cp.seconds["video"] = (cp.seconds["video"] ?? 0) + Date().timeIntervalSince(t0)
-            cp.stage = .done
-            save()
+        do {
+            if cp.stage == .calibrate {
+                let t0 = Date()
+                relay.hide(.background)
+                let bg = Task { try await PerfTrace.span("stage.background") { try await self.background(send) }; return Date().timeIntervalSince(t0) }
+                do {
+                    try await PerfTrace.span("stage.calibrate") { try await calibrate(send) }
+                } catch {
+                    // a court to place by hand: the background is finished first (it does not need the court)
+                    if error is ManualCourtNeeded, let s = try? await bg.value {
+                        cp.seconds["background"] = s
+                        save()
+                    } else {
+                        bg.cancel(); _ = await bg.result
+                    }
+                    throw error
+                }
+                cp.seconds["calibrate"] = Date().timeIntervalSince(t0)
+                relay.show(.background)
+                cp.seconds["background"] = try await bg.value
+                cp.stage = .frames
+                save()
+            }
+            let courtJSON = try Data(contentsOf: courtURL)
+            let calib = try CourtCalibration.load(json: courtJSON)
+            if cp.stage == .background {
+                let t0 = Date()
+                try await PerfTrace.span("stage.background") { try await background(send) }
+                cp.seconds["background"] = Date().timeIntervalSince(t0)
+                cp.stage = .frames
+                save()
+            }
+            relay.hide(.video)
+            fullTask = startFullVideo(send)
+            var state: FrameState?
+            if cp.stage == .frames {
+                let models = try await preload?.value
+                state = try await PerfTrace.span("stage.frames") { try await frames(calib: calib, models: models, progress: send) }
+                cp.stage = .finish
+                save()
+            }
+            if cp.stage == .finish || cp.stage == .done {
+                let t0 = Date()
+                let shots = try await PerfTrace.span("stage.finish") {
+                    try await finish(calib: calib, courtJSON: courtJSON, state: state, progress: send, shotsNow: false)
+                }.shots
+                cp.seconds["finish"] = Date().timeIntervalSince(t0)
+                // the stroke clips and the videos at the same time; the step stays `finish` until both are done
+                let t1 = Date()
+                relay.hide(.video)
+                let full = fullTask
+                try await withThrowingTaskGroup(of: Void.self) { g in
+                    g.addTask { try await PerfTrace.span("stage.video") { try await self.rallyVideos(send, full: full) } }
+                    if let shots {
+                        try await PerfTrace.span("stage.shots") { try await self.makeShots(shots, progress: send) }
+                    }
+                    relay.show(.video)
+                    try await g.waitForAll()
+                }
+                cp.seconds["video"] = (cp.seconds["video"] ?? 0) + Date().timeIntervalSince(t1)
+                cp.stage = .done
+                save()
+            }
+            if cp.stage == .video {  // a checkpoint of an older version of the app
+                let t0 = Date()
+                relay.show(.video)
+                try await PerfTrace.span("stage.video") { try await rallyVideos(send, full: fullTask) }
+                cp.seconds["video"] = (cp.seconds["video"] ?? 0) + Date().timeIntervalSince(t0)
+                cp.stage = .done
+                save()
+            }
+            await stopSideTasks()
+        } catch {
+            await stopSideTasks()
+            throw error
         }
         return ((try? FileManager.default.contentsOfDirectory(at: resultsDir, includingPropertiesForKeys: nil)) ?? [])
             .filter { !$0.lastPathComponent.hasPrefix(".") }
@@ -217,44 +270,74 @@ final class DeviceAnalysis {
         return true
     }
 
-    /// rallies.mp4 and longest.mp4 (`badminton cut`, RallyVideoWriter). One that is already written is
-    /// kept, so a run cut off in the middle only redoes the video it was on. A video that cannot be
-    /// written does not fail the analysis (as on the Mac): the note goes into device_timing.txt.
-    /// In the background a failure (iOS may refuse the encoder) pauses instead, to try again in the app.
-    private func rallyVideos(_ progress: @escaping (Progress) -> Void) async throws {
-        func doc(_ name: String) -> JSON? {
-            guard let d = try? Data(contentsOf: resultsDir.appendingPathComponent("\(stem).\(name).json")) else { return nil }
-            return try? JSON.parse(String(decoding: d, as: UTF8.self))
-        }
-        let timing = resultsDir.appendingPathComponent("\(stem).device_timing.txt")
-        func note(_ lines: [String]) {
-            guard !lines.isEmpty, let old = try? String(contentsOf: timing, encoding: .utf8) else { return }
-            try? (old + "\n" + lines.joined(separator: "\n")).write(to: timing, atomically: true, encoding: .utf8)
-        }
-        // full.mp4: the whole recording, smaller, kept on the phone (the copy of the original is deleted when the
-        // analysis is done): the result page plays it and draws the rallies on its timeline.
-        // In the job's folder, not in results: 「重跑后处理」 moves the results folder while the page may be playing it.
+    /// full.mp4: the whole recording, smaller, kept on the phone (the copy of the original is deleted when the
+    /// analysis is done): the result page plays it and draws the rallies on its timeline. In the job's folder,
+    /// not in results: 「重跑后处理」 moves the results folder while the page may be playing it.
+    /// Started before the frame pass and written beside it (it uses only the media engines, not the
+    /// Neural Engine); nil when it is there already. The task returns the note for device_timing.txt.
+    private func startFullVideo(_ progress: @escaping (Progress) -> Void) -> Task<[String], Error>? {
         let fullURL = dir.appendingPathComponent(DeviceJobs.fullName)
-        if !FileManager.default.fileExists(atPath: fullURL.path) {
+        if FileManager.default.fileExists(atPath: fullURL.path) { return nil }
+        let known = cp.firstPTS
+        return Task {
             let t0 = Date()
             do {
+                // frame 0's presentation time, as the frame pass finds it (rally times count from it)
+                var firstPTS = known ?? 0
+                if known == nil {
+                    let r = try await FrameReader(url: video)
+                    defer { r.cancel() }
+                    firstPTS = try r.nextSample().map { CMSampleBufferGetPresentationTimeStamp($0.1).seconds } ?? 0
+                }
                 let probe = try await FrameReader(url: video)
                 let d = probe.durationS
                 probe.cancel()
                 guard d > 0 else { throw AnalysisError("读不出录像的长度") }
-                let w = RallyVideoWriter(video: video, firstPTS: cp.firstPTS ?? 0, maxHeight: RallyVideoWriter.fullHeight,
+                let w = RallyVideoWriter(video: video, firstPTS: firstPTS, maxHeight: RallyVideoWriter.fullHeight,
                                          bitrate: RallyVideoWriter.fullBitrate, hevc: true) { [weak self] in self?.stopped ?? true }
                 try await PerfTrace.span("video.full") { try await w.writeFull(durationS: d, to: fullURL) { f in
                     progress(Progress(step: .video, fraction: 0.5 * f, detail: String(localized: "存一份全程视频") + String(format: " %d%%", Int(f * 100))))
                 } }
                 let mb = Double((try? FileManager.default.attributesOfItem(atPath: fullURL.path)[.size] as? Int) ?? 0) / 1e6
-                note([String(format: "full.mp4：%.0f 秒，%.1f MB，用时 %.0f 秒", d, mb, Date().timeIntervalSince(t0))])
+                return [String(format: "full.mp4：%.0f 秒，%.1f MB，用时 %.0f 秒", d, mb, Date().timeIntervalSince(t0))]
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
+                if Task.isCancelled || self.stopped { throw CancellationError() }
                 if await MainActor.run(body: { UIApplication.shared.applicationState == .background }) { throw CancellationError() }
-                note(["full.mp4 没存成：\(error.localizedDescription)"])
+                return ["full.mp4 没存成：\(error.localizedDescription)"]
             }
+        }
+    }
+
+    private let timingLock = NSLock()
+
+    /// Adds lines to device_timing.txt (written by `finish`); the steps running at the same time take turns.
+    private func noteTiming(_ lines: [String]) {
+        guard !lines.isEmpty else { return }
+        timingLock.lock(); defer { timingLock.unlock() }
+        let timing = resultsDir.appendingPathComponent("\(stem).device_timing.txt")
+        guard let old = try? String(contentsOf: timing, encoding: .utf8) else { return }
+        try? (old + "\n" + lines.joined(separator: "\n")).write(to: timing, atomically: true, encoding: .utf8)
+    }
+
+    /// rallies.mp4 and longest.mp4 (`badminton cut`, RallyVideoWriter), after full.mp4 (`full`: the task
+    /// writing it, or nil to write it here when it is missing). One that is already written is kept, so a
+    /// run cut off in the middle only redoes what it was on. When the longest rallies are all the rallies
+    /// the two videos are the same and the second is a copy; otherwise both are cut at the same time.
+    /// A video that cannot be written does not fail the analysis (as on the Mac): the note goes into
+    /// device_timing.txt. In the background a failure (iOS may refuse the encoder) pauses instead, to try again in the app.
+    private func rallyVideos(_ progress: @escaping (Progress) -> Void, full: Task<[String], Error>?) async throws {
+        func doc(_ name: String) -> JSON? {
+            guard let d = try? Data(contentsOf: resultsDir.appendingPathComponent("\(stem).\(name).json")) else { return nil }
+            return try? JSON.parse(String(decoding: d, as: UTF8.self))
+        }
+        if let full {
+            noteTiming(try await full.value)
+        }
+        // not written beside the frame pass (or not started): once more on its own, as before
+        if let t = startFullVideo(progress) {
+            noteTiming((full == nil ? [] : ["全程视频和逐帧同时写没成，单独再写一遍"]) + (try await t.value))
         }
         // The rallies of the points table (RallyCut.source), written to cut.json before anything is
         // cut: a run that goes on later cuts the same list, and the result page finds a rally in the
@@ -267,7 +350,7 @@ final class DeviceAnalysis {
         } else {
             for name in ["rallies", "longest"] { try? FileManager.default.removeItem(at: resultsDir.appendingPathComponent("\(stem).\(name).mp4")) }
             do { src = try RallyCut.source(movement: doc("movement"), points: doc("points")) } catch {
-                note([String(localized: "回合视频没剪：\(error.localizedDescription)")])
+                noteTiming([String(localized: "回合视频没剪：\(error.localizedDescription)")])
                 return
             }
             guard !src.rallies.isEmpty else { return }
@@ -277,33 +360,78 @@ final class DeviceAnalysis {
             try Data(RallyCut.json(src, durationS: duration).serialized(indent: 1).utf8).write(to: cutURL, options: .atomic)
         }
         let rallies = src.rallies
-        let jobs = Self.rallyJobs(src, durationS: duration)
+        var jobs = Self.rallyJobs(src, durationS: duration)
+        // the longest rallies are all of them: longest.mp4 is the same video as rallies.mp4
+        var copies: [(from: String, to: String)] = []
+        if jobs.count == 2 && jobs[1].2 == jobs[0].2 {
+            copies.append((jobs[0].0, jobs[1].0))
+            jobs.removeLast()
+        }
         let writer = RallyVideoWriter(video: video, firstPTS: cp.firstPTS ?? 0) { [weak self] in self?.stopped ?? true }
         let weights = jobs.map { max(1, $0.2.reduce(0) { $0 + $1.durationS }) }
         let all = weights.reduce(0, +)
-        var before = 0.0
-        var notes: [String] = []
-        for ((name, text, clips), w) in zip(jobs, weights) {
-            defer { before += w }
+        let done = Fractions(jobs.count)
+        let base = 0.5  // full.mp4 is the first half
+        /// One video; nil when it was written, else why not (CancellationError: stopped, or the app went to the background).
+        func cut(_ k: Int) async throws -> String? {
+            let (name, text, clips) = jobs[k], w = weights[k]
             let out = resultsDir.appendingPathComponent("\(stem).\(name).mp4")
-            if FileManager.default.fileExists(atPath: out.path) { continue }
             let t0 = Date()
             do {
                 try await PerfTrace.span("video." + name) { try await writer.write(clips, totalRallies: rallies.count, to: out) { f in
-                    progress(Progress(step: .video, fraction: 0.5 + 0.5 * (before + f * w) / all, detail: text + String(format: " %d%%", Int(f * 100))))
+                    let sum = done.set(k, f * w)
+                    progress(Progress(step: .video, fraction: base + (1 - base) * sum / all, detail: text + String(format: " %d%%", Int(f * 100))))
                 } }
                 let mb = Double((try? FileManager.default.attributesOfItem(atPath: out.path)[.size] as? Int) ?? 0) / 1e6
                 notes.append(String(format: "%@.mp4：%d 段 %.0f 秒，%.1f MB，用时 %.0f 秒", name, clips.count, w, mb, Date().timeIntervalSince(t0)))
+                return nil
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
+                if Task.isCancelled || stopped { throw CancellationError() }
                 if await MainActor.run(body: { UIApplication.shared.applicationState == .background }) {
                     throw CancellationError()  // goes on when the app is opened again
                 }
-                notes.append("\(name).mp4 没剪成：\(error.localizedDescription)")
+                return "\(name).mp4 没剪成：\(error.localizedDescription)"
             }
         }
-        note(notes)
+        let notes = Notes()
+        var todo: [Int] = []
+        for (k, (name, _, _)) in jobs.enumerated() {
+            if FileManager.default.fileExists(atPath: resultsDir.appendingPathComponent("\(stem).\(name).mp4").path) { done.set(k, weights[k]) } else { todo.append(k) }
+        }
+        // all at once; one that fails then is cut again on its own (the encoder may give up when it is very busy)
+        var again: [Int] = []
+        if todo.count > 1 {
+            again = try await withThrowingTaskGroup(of: (Int, String?).self) { g -> [Int] in
+                for k in todo { g.addTask { (k, try await cut(k)) } }
+                var failed: [Int] = []
+                for try await (k, why) in g where why != nil { failed.append(k); notes.append(why! + "（同时剪的时候），单独再剪一遍") }
+                return failed.sorted()
+            }
+        } else {
+            again = todo
+        }
+        for k in again {
+            done.set(k, 0)
+            if let why = try await cut(k) { notes.append(why) }
+        }
+        let fm = FileManager.default
+        var copied: [String] = []
+        for c in copies {
+            let from = resultsDir.appendingPathComponent("\(stem).\(c.from).mp4"), to = resultsDir.appendingPathComponent("\(stem).\(c.to).mp4")
+            guard fm.fileExists(atPath: from.path), !fm.fileExists(atPath: to.path) else { continue }
+            let tmp = resultsDir.appendingPathComponent(".writing.\(stem).\(c.to).mp4")
+            try? fm.removeItem(at: tmp)
+            do {
+                try fm.copyItem(at: from, to: tmp)
+                try fm.moveItem(at: tmp, to: to)
+                copied.append("\(c.to).mp4：和 \(c.from).mp4 一样，复制")
+            } catch {
+                copied.append("\(c.to).mp4 没复制成：\(error.localizedDescription)")
+            }
+        }
+        noteTiming(notes.all + copied)
     }
 
     // MARK: 1. court
@@ -330,6 +458,7 @@ final class DeviceAnalysis {
 
     // MARK: 2. TrackNet's background
 
+    /// TrackNet's background: the median of ~300 frames spread over the recording.
     private func background(_ progress: @escaping (Progress) -> Void) async throws {
         if FileManager.default.fileExists(atPath: backgroundURL.path) { return }
         let reader = try await FrameReader(url: video)
@@ -339,6 +468,7 @@ final class DeviceAnalysis {
         var imgs: [RGBImage] = []
         while let (i, sb) = try PerfTrace.span("bg.read", { try reader.nextSample() }) {
             if stopped { throw CancellationError() }
+            try Task.checkCancellation()
             if i % 60 == 0 { progress(Progress(step: .background, fraction: Double(i) / Double(max(n, 1)), detail: String(localized: "读第 \(i)/\(n) 帧"))) }
             guard wanted.contains(i) else { continue }
             try PerfTrace.span("bg.pick") {
@@ -349,7 +479,7 @@ final class DeviceAnalysis {
         guard !imgs.isEmpty else { throw AnalysisError("读不出录像的画面") }
         progress(Progress(step: .background, fraction: 0.97, detail: String(localized: "算 \(imgs.count) 帧的中值")))
         let med = PerfTrace.span("bg.median") { RGBImage.median(imgs) }
-        try Data(med.data).write(to: backgroundURL)
+        try Data(med.data).write(to: backgroundURL, options: .atomic)
     }
 
     // MARK: 3. the frames
@@ -371,7 +501,7 @@ final class DeviceAnalysis {
         return try PeopleAnalysis(calib: calib, fps: fps, frameSize: size, options: o)
     }
 
-    private func frames(calib: CourtCalibration, progress: @escaping (Progress) -> Void) async throws -> FrameState {
+    private func frames(calib: CourtCalibration, models loaded: FrameModels?, progress: @escaping (Progress) -> Void) async throws -> FrameState {
         let probe = try await FrameReader(url: video)
         let fps = probe.fps > 0 ? probe.fps : 30, size = (probe.width, probe.height), estimate = probe.frameCountEstimate
         probe.cancel()
@@ -398,8 +528,8 @@ final class DeviceAnalysis {
         let peopleLog = try LogWriter(url: peopleURL, keep: cp.peopleBytes)
         let shuttleLog = try LogWriter(url: shuttleURL, keep: cp.shuttleBytes)
 
-        let models = try PersonModels()
-        let tracknet = try TrackNetModel()
+        let loaded = try loaded ?? FrameModels()
+        let models = loaded.people, tracknet = loaded.tracknet
         if let v = ModelStore.installedVersion, cp.modelsVersions?.last != v {
             cp.modelsVersions = (cp.modelsVersions ?? []) + [v]
         }
@@ -635,8 +765,17 @@ final class DeviceAnalysis {
         return pass.isEmpty || pass == [now] ? now : "\(now)（逐帧分析用的：\(pass.joined(separator: "、"))）"
     }
 
+    /// What the stroke clips need (`makeShots`), when `finish` leaves them for later.
+    struct ShotsJob {
+        var strokes: [Technique.Stroke]
+        var fps: Double
+        var frames: Int
+    }
+
+    /// Returns the result files written. `shotsNow: false` leaves the stroke clips out and returns what
+    /// they need (nil: none to cut).
     private func finish(calib: CourtCalibration, courtJSON: Data, state given: FrameState?,
-                        progress: @escaping (Progress) -> Void) async throws -> [URL] {
+                        progress: @escaping (Progress) -> Void, shotsNow: Bool = true) async throws -> (files: [URL], shots: ShotsJob?) {
         var st = given
         let readBack0 = now()
         if st == nil {  // a new run: read the logs back
@@ -818,43 +957,45 @@ final class DeviceAnalysis {
             out.append(u)
         }
         // the pictures and slow-motion clips of the strokes with a note (stroke_shots.py): one more pass over the video
-        let noted = StrokeShots.picked(techniqueStrokes).count
-        if noted > 0 && hasVideo {
-            progress(Progress(step: .shots, fraction: 0, detail: String(localized: "从视频里截出有提示的 \(noted) 拍")))
-            // iOS sometimes resets its media services in the middle of this pass over a 4K video (seen on
-            // an iPhone 16 Pro Max, old and new frame pass alike: AVError.mediaServicesWereReset, -11819).
-            // Then the pass is done once more from the start with a new reader; if it fails again the
-            // analysis goes on without the clips (as with the rally videos) and says so in device_timing.txt.
-            var tries = 0
-            while true {
-                tries += 1
-                do {
-                    let shots = try await PerfTrace.span("finish.shots") {
-                        try await StrokeShots.make(video: video, strokes: techniqueStrokes, fps: fps, nFrames: n, dir: resultsDir,
-                                                   stem: stem, stop: { self.stopped }) { f in
-                            progress(Progress(step: .shots, fraction: f, detail: String(localized: "截出有提示的 \(noted) 拍")))
-                        }
-                    }
-                    out += shots
-                    break
-                } catch let e as NSError where e.domain == AVFoundationErrorDomain && e.code == AVError.mediaServicesWereReset.rawValue {
-                    if await MainActor.run(body: { UIApplication.shared.applicationState == .background }) {
-                        throw CancellationError()  // goes on when the app is opened again
-                    }
-                    if tries < 2 { continue }
-                    // no half-written clips or pictures from the failed passes
-                    for u in (try? FileManager.default.contentsOfDirectory(at: resultsDir, includingPropertiesForKeys: nil)) ?? []
-                    where u.lastPathComponent.hasPrefix("\(stem).shot.") { try? FileManager.default.removeItem(at: u) }
-                    let timing = resultsDir.appendingPathComponent("\(stem).device_timing.txt")
-                    if let old = try? String(contentsOf: timing, encoding: .utf8) {
-                        try? (old + "\n击球短片没截成：\(e.localizedDescription)").write(to: timing, atomically: true, encoding: .utf8)
-                    }
-                    break
-                }
-            }
+        let shots = StrokeShots.picked(techniqueStrokes).isEmpty || !hasVideo ? nil : ShotsJob(strokes: techniqueStrokes, fps: fps, frames: n)
+        if shotsNow, let shots {
+            out += try await makeShots(shots, progress: progress)
         }
         progress(Progress(step: .pictures, fraction: 1, detail: String(localized: "\(out.count) 个结果文件")))
-        return out
+        return (out, shotsNow ? nil : shots)
+    }
+
+    /// The pictures and slow-motion clips of the strokes with a note (stroke_shots.py): one more pass over the video.
+    @discardableResult
+    private func makeShots(_ job: ShotsJob, progress: @escaping (Progress) -> Void) async throws -> [URL] {
+        let noted = StrokeShots.picked(job.strokes).count
+        progress(Progress(step: .shots, fraction: 0, detail: String(localized: "从视频里截出有提示的 \(noted) 拍")))
+        // iOS sometimes resets its media services in the middle of this pass over a 4K video (seen on
+        // an iPhone 16 Pro Max, old and new frame pass alike: AVError.mediaServicesWereReset, -11819).
+        // Then the pass is done once more from the start with a new reader; if it fails again the
+        // analysis goes on without the clips (as with the rally videos) and says so in device_timing.txt.
+        var tries = 0
+        while true {
+            tries += 1
+            do {
+                return try await PerfTrace.span("finish.shots") {
+                    try await StrokeShots.make(video: video, strokes: job.strokes, fps: job.fps, nFrames: job.frames, dir: resultsDir,
+                                               stem: stem, stop: { self.stopped }) { f in
+                        progress(Progress(step: .shots, fraction: f, detail: String(localized: "截出有提示的 \(noted) 拍")))
+                    }
+                }
+            } catch let e as NSError where e.domain == AVFoundationErrorDomain && e.code == AVError.mediaServicesWereReset.rawValue {
+                if await MainActor.run(body: { UIApplication.shared.applicationState == .background }) {
+                    throw CancellationError()  // goes on when the app is opened again
+                }
+                if tries < 2 { continue }
+                // no half-written clips or pictures from the failed passes
+                for u in (try? FileManager.default.contentsOfDirectory(at: resultsDir, includingPropertiesForKeys: nil)) ?? []
+                where u.lastPathComponent.hasPrefix("\(stem).shot.") { try? FileManager.default.removeItem(at: u) }
+                noteTiming(["击球短片没截成：\(e.localizedDescription)"])
+                return []
+            }
+        }
     }
 
     /// The numbered players (`badminton label`): the frame where most players are seen, a yellow
@@ -1081,4 +1222,60 @@ final class FrameClock: @unchecked Sendable {
             stages.max()! * p / n, stages[0], stages[1], models.detMs / p, detectorUnits == .cpuAndGPU ? "GPU" : "神经引擎",
             models.prepMs / p, models.poseMs / p, Double(models.persons) / p, other, stages[2])
     }
+}
+
+/// The frame pass's models, loaded ahead (DeviceAnalysis.run loads them while the court is found).
+struct FrameModels: @unchecked Sendable {
+    let people: PersonModels
+    let tracknet: TrackNetModel
+    init() throws {
+        people = try PersonModels()
+        tracknet = try TrackNetModel()
+    }
+}
+
+/// The progress of steps running at the same time: a hidden step's progress is kept, not shown, until
+/// `show` brings it forward (then its latest is shown at once).
+final class ProgressRelay: @unchecked Sendable {
+    private let lock = NSLock()
+    private var hidden: Set<DeviceStep> = []
+    private var last: [DeviceStep: DeviceAnalysis.Progress] = [:]
+    private let out: (DeviceAnalysis.Progress) -> Void
+
+    init(_ out: @escaping (DeviceAnalysis.Progress) -> Void) { self.out = out }
+
+    func send(_ p: DeviceAnalysis.Progress) {
+        lock.lock()
+        last[p.step] = p
+        let show = !hidden.contains(p.step)
+        lock.unlock()
+        if show { out(p) }
+    }
+
+    func hide(_ step: DeviceStep) { lock.lock(); hidden.insert(step); lock.unlock() }
+
+    func show(_ step: DeviceStep) {
+        lock.lock()
+        let was = hidden.remove(step) != nil
+        let p = last[step]
+        lock.unlock()
+        if was, let p { out(p) }
+    }
+}
+
+/// Notes collected from tasks running at the same time.
+final class Notes: @unchecked Sendable {
+    private let lock = NSLock()
+    private var v: [String] = []
+    func append(_ s: String) { lock.lock(); v.append(s); lock.unlock() }
+    var all: [String] { lock.lock(); defer { lock.unlock() }; return v }
+}
+
+/// How far each of several videos cut at the same time has got (seconds of output), summed for the progress.
+final class Fractions: @unchecked Sendable {
+    private let lock = NSLock()
+    private var v: [Double]
+    init(_ n: Int) { v = Array(repeating: 0, count: n) }
+    @discardableResult
+    func set(_ k: Int, _ x: Double) -> Double { lock.lock(); defer { lock.unlock() }; v[k] = x; return v.reduce(0, +) }
 }

@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         UNUserNotificationCenter.current().delegate = self
         SelfTest.startIfAsked()
         PerfTest.startIfAsked()
+        ModelWarmup.startIfNeeded()
         // Recordings analysed on the phone: go on with a paused one while the phone charges.
         BGTaskScheduler.shared.register(forTaskWithIdentifier: DeviceJobs.laterTask, using: .main) { task in
             MainActor.assumeIsolated { DeviceJobs.shared.runLater(task) }

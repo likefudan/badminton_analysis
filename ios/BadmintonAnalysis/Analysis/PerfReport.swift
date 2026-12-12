@@ -78,16 +78,17 @@ struct PerfReport: Codable {
 
         static let stageNames: [(String, String)] = [
             ("stage.calibrate", "标定球场"), ("stage.background", "准备找球（背景中值）"), ("stage.frames", "逐帧找人和球"),
-            ("stage.finish", "后处理（统计、击球、动作、截图）"), ("stage.video", "剪视频"),
+            ("stage.finish", "后处理（统计、击球、动作、截图）"), ("stage.shots", "截击球短片（和剪视频同时）"), ("stage.video", "剪视频"),
+            ("models.load", "载入逐帧的模型（和标定同时）"),
         ]
         static let finishNames: [(String, String)] = [
             ("finish.readback", "读回逐帧结果"), ("finish.people", "跟踪球员"), ("finish.shuttle", "球路"), ("finish.hits", "找击球"),
             ("finish.bst.load", "载入击球类型模型"), ("finish.strokes", "击球类型（BST）"), ("finish.points", "回合得失分"),
             ("finish.technique", "击球动作"), ("finish.movement", "跑动和站位"), ("finish.cards", "画卡片"),
-            ("finish.report", "AI 报告和教练报告的输入"), ("finish.pictures", "封面和球员编号图"), ("finish.shots", "截击球短片"),
+            ("finish.report", "AI 报告和教练报告的输入"), ("finish.pictures", "封面和球员编号图"),
         ]
         static let videoNames: [(String, String)] = [
-            ("video.full", "全程视频 full.mp4"), ("video.rallies", "回合精简版"), ("video.longest", "最长回合"),
+            ("video.full", "全程视频 full.mp4（和逐帧同时）"), ("video.rallies", "回合精简版"), ("video.longest", "最长回合"),
         ]
         static let lineNames: [(String, String)] = [
             ("decode", "解码线（读帧、转正、分发）"), ("shuttle", "找球线（缩图、TrackNet、合并）"),
@@ -125,9 +126,12 @@ struct PerfReport: Codable {
             r.videoSteps = Self.videoNames.compactMap { k, l in
                 by[k] == nil ? nil : Bar(key: k, label: l, value: total(k) / 1000, share: total(k) / video)
             }
+            if by["stage.background"] != nil, by["stage.calibrate"] != nil {
+                r.notes.append("标定球场和准备找球同时做，逐帧的模型也在这时载入；全程视频和逐帧同时写，截击球短片和剪视频同时做：各步加起来会超过整段时间。")
+            }
             if let bg = by["stage.background"]?.first {
                 let read = total("bg.read"), pick = total("bg.pick"), med = total("bg.median")
-                r.notes.append(String(format: "准备找球 %.1f 秒：整段解码 %.1f 秒（%d 帧），取 %d 帧转成 512×288 %.1f 秒，逐像素中值 %.1f 秒",
+                r.notes.append(String(format: "准备找球 %.1f 秒：整段解码 %.1f 秒（%d 帧），取 %d 帧转成 512×288 %.1f 秒，逐像素中值 %.2f 秒",
                                       dur(bg) / 1000, read / 1000, by["bg.read"]?.count ?? 0, by["bg.pick"]?.count ?? 0, pick / 1000, med / 1000))
             }
 

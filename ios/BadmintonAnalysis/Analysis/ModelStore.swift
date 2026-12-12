@@ -103,6 +103,7 @@ final class ModelStore: ObservableObject {
             try await t.value
             phase = .ready
             pendingBytes = 0
+            ModelWarmup.startIfNeeded()
         } catch {
             phase = isReady ? .ready : error is CancellationError ? .idle : .failed(error.localizedDescription)
             throw error
