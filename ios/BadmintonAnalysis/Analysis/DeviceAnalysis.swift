@@ -163,6 +163,60 @@ final class DeviceAnalysis {
 
     // MARK: 5. the rally videos
 
+    /// The rally videos to cut: short name, what the progress says, the clips.
+    private static func rallyJobs(_ src: RallyCut.Source, durationS duration: Double?) -> [(String, String, [RallyCut.Clip])] {
+        let rallies = src.rallies
+        var jobs: [(String, String, [RallyCut.Clip])] = [
+            ("rallies", String(localized: "剪只有回合的精简版"), RallyCut.plan(rallies, durationS: duration, postS: src.postS)),
+        ]
+        if RallyCut.top > 0 {
+            let idx = RallyCut.longest(rallies, top: RallyCut.top)
+            jobs.append(("longest", String(localized: "剪最长的 \(idx.count) 个回合"),
+                         RallyCut.plan(idx.map { rallies[$0] }, durationS: duration, postS: src.postS, numbers: idx.map { $0 + 1 })))
+        }
+        return jobs
+    }
+
+    /// After 「重跑后处理」 (rally starts and ends or winners changed): when the points table's rallies are no longer
+    /// the ones rallies.mp4 and longest.mp4 were cut from (cut.json), cut them again from full.mp4 (720p; the
+    /// original is gone). Each is written beside and then moved in, so the old one stays if this fails.
+    /// Returns whether anything was cut.
+    func recutRallyVideos(progress: @escaping (Progress) -> Void) async throws -> Bool {
+        let fm = FileManager.default
+        let full = dir.appendingPathComponent(DeviceJobs.fullName)
+        guard fm.fileExists(atPath: full.path) else { return false }
+        func doc(_ name: String) -> JSON? {
+            guard let d = try? Data(contentsOf: resultsDir.appendingPathComponent("\(stem).\(name).json")) else { return nil }
+            return try? JSON.parse(String(decoding: d, as: UTF8.self))
+        }
+        guard let src = try? RallyCut.source(movement: doc("movement"), points: doc("points")), !src.rallies.isEmpty else { return false }
+        let old = doc("cut").flatMap(RallyCut.source(cut:))
+        var duration = old?.1
+        if duration == nil {
+            let probe = try await FrameReader(url: full)
+            duration = probe.durationS
+            probe.cancel()
+        }
+        let cut = RallyCut.json(src, durationS: duration)
+        if let o = old, RallyCut.json(o.0, durationS: o.1).serialized(indent: nil) == cut.serialized(indent: nil) { return false }
+        let jobs = Self.rallyJobs(src, durationS: duration)
+        let writer = RallyVideoWriter(video: full, firstPTS: 0) { false }
+        let weights = jobs.map { max(1, $0.2.reduce(0) { $0 + $1.durationS }) }
+        let all = weights.reduce(0, +)
+        var before = 0.0
+        for ((name, text, clips), w) in zip(jobs, weights) {
+            defer { before += w }
+            let tmp = dir.appendingPathComponent("recut.\(name).mp4")
+            try await writer.write(clips, totalRallies: src.rallies.count, to: tmp) { f in
+                progress(Progress(step: .video, fraction: (before + f * w) / all, detail: text + String(format: " %d%%", Int(f * 100))))
+            }
+            let out = resultsDir.appendingPathComponent("\(stem).\(name).mp4")
+            if fm.fileExists(atPath: out.path) { _ = try fm.replaceItemAt(out, withItemAt: tmp) } else { try fm.moveItem(at: tmp, to: out) }
+        }
+        try Data(cut.serialized(indent: 1).utf8).write(to: resultsDir.appendingPathComponent("\(stem).cut.json"), options: .atomic)
+        return true
+    }
+
     /// rallies.mp4 and longest.mp4 (`badminton cut`, RallyVideoWriter). One that is already written is
     /// kept, so a run cut off in the middle only redoes the video it was on. A video that cannot be
     /// written does not fail the analysis (as on the Mac): the note goes into device_timing.txt.
@@ -223,14 +277,7 @@ final class DeviceAnalysis {
             try Data(RallyCut.json(src, durationS: duration).serialized(indent: 1).utf8).write(to: cutURL, options: .atomic)
         }
         let rallies = src.rallies
-        var jobs: [(String, String, [RallyCut.Clip])] = [
-            ("rallies", String(localized: "剪只有回合的精简版"), RallyCut.plan(rallies, durationS: duration, postS: src.postS)),
-        ]
-        if RallyCut.top > 0 {
-            let idx = RallyCut.longest(rallies, top: RallyCut.top)
-            jobs.append(("longest", String(localized: "剪最长的 \(idx.count) 个回合"),
-                         RallyCut.plan(idx.map { rallies[$0] }, durationS: duration, postS: src.postS, numbers: idx.map { $0 + 1 })))
-        }
+        let jobs = Self.rallyJobs(src, durationS: duration)
         let writer = RallyVideoWriter(video: video, firstPTS: cp.firstPTS ?? 0) { [weak self] in self?.stopped ?? true }
         let weights = jobs.map { max(1, $0.2.reduce(0) { $0 + $1.durationS }) }
         let all = weights.reduce(0, +)

@@ -10,6 +10,11 @@ extension ReviewTab {
             if let r = model.report, !r.isEmpty {
                 // 旧报告很长，下面那张「正在写」要滚到底才看得到：切走再回来是在最上面，所以上面也放一张
                 if busy { nightBusy }
+                if jobs.job(video.id)?.reportStale == true && !busy {
+                    Label("统计数字改过了，这份报告还是按原来的数字写的，可以在下面重新写一份。", systemImage: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 14)).foregroundStyle(Night.soft)
+                        .nightCard(padding: 14, radius: 18)
+                }
                 MarkdownView(text: NameSwap.apply(r, video)).foregroundStyle(Night.text).nightCard(padding: 16)
             }
             if let a = model.answers, !a.isEmpty {

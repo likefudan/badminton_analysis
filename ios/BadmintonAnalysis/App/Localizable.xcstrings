@@ -5090,6 +5090,22 @@
         }
       }
     },
+    "回合视频没重剪：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rally videos not re-cut: %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回合影片沒有重新剪：%@"
+          }
+        }
+      }
+    },
     "回合起止改了" : {
       "localizations" : {
         "en" : {
@@ -10260,6 +10276,22 @@
         }
       }
     },
+    "统计数字改过了，这份报告还是按原来的数字写的，可以在下面重新写一份。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The numbers have changed since this report was written. You can write a new one below."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "統計數字改過了，這份報告還是依原本的數字寫的，可以在下面重新寫一份。"
+          }
+        }
+      }
+    },
     "继续" : {
       "localizations" : {
         "en" : {
@@ -12246,6 +12278,22 @@
         }
       }
     },
+    "重剪回合视频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Re-cutting the rally videos"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新剪輯回合影片"
+          }
+        }
+      }
+    },
     "重新写一份报告" : {
       "localizations" : {
         "en" : {
@@ -12386,6 +12434,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重跑後處理（%@）"
+          }
+        }
+      }
+    },
+    "重跑后处理：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reprocessing: %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重跑後處理：%@"
           }
         }
       }

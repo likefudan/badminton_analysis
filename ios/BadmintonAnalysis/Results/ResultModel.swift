@@ -96,7 +96,12 @@ final class ResultModel: ObservableObject {
             async let pt = json(v, "points.json")
             async let ct = json(v, "cut.json")
             async let sk = json(v, "strokes.json")
+            let oldCut = cut
             (movement, technique, points, cut, strokes) = await (mv, tq, pt, ct, sk)
+            // the rally videos were cut again (after rally starts and ends changed): new players for the new files
+            if oldCut != nil, oldCut != cut {
+                for n in ["rallies.mp4", "longest.mp4"] { players[n]?.pause(); players[n] = nil }
+            }
             rallyLabels = jobs.job(v.id)?.rallyWinners ?? [:]
             rallyEdits = jobs.job(v.id)?.rallyEdits ?? []
         }
