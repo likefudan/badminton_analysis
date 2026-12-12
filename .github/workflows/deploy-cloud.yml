@@ -72,6 +72,9 @@ jobs:
 
       - run: npm run typecheck
 
+      - name: Worker 测试（不过就不发布）
+        run: npm test
+
       - name: R2 桶（没有就创建）
         run: |
           if npx wrangler r2 bucket info "$BUCKET" >/dev/null 2>&1; then
