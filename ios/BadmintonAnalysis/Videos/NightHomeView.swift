@@ -43,8 +43,8 @@ struct NightHomeView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { NightRecordingView(id: $0) }
             .fullScreenCover(isPresented: $showNew) { NightAnalyzeSheet().environmentObject(jobs) }
-            .sheet(isPresented: $showMe) {
-                NightMeView().environmentObject(app).environmentObject(store).environmentObject(jobs)
+            .sheet(isPresented: $showMe, onDismiss: { AppLanguage.shared.settle() }) {
+                NightMeSheet().environmentObject(app).environmentObject(store).environmentObject(jobs)
             }
             .task(id: featured.map { "\($0.id)|\(jobs.job($0.id)?.resultsVersion ?? 0)|\(jobs.job($0.id)?.rallyWinners?.hashValue ?? 0)" }) {
                 if let f = featured { await summary.load(f) }

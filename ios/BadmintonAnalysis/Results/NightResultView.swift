@@ -19,8 +19,8 @@ struct NightResultView: View {
     @State private var scroll = ScrollPosition()
     @Environment(\.dismiss) private var dismiss
 
-    static let tabs: [(ResultModel.Tab, String)] = [(.overview, String(localized: "概览")), (.strokes, String(localized: "击球")),
-                                                    (.cards, String(localized: "tab.cards", defaultValue: "跑位")), (.review, String(localized: "AI 教练"))]
+    static var tabs: [(ResultModel.Tab, String)] { [(.overview, String(localized: "概览")), (.strokes, String(localized: "击球")),
+                                                    (.cards, String(localized: "tab.cards", defaultValue: "跑位")), (.review, String(localized: "AI 教练"))] }
 
     init(videoId: String) {
         self.videoId = videoId

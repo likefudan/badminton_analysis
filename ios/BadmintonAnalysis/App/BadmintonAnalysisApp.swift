@@ -9,6 +9,7 @@ struct BadmintonAnalysisApp: App {
     @StateObject private var app = AppState()
     @StateObject private var store = VideoStore()
     @StateObject private var jobs = DeviceJobs.shared
+    @ObservedObject private var language = AppLanguage.shared
 
     var body: some Scene {
         WindowGroup {
@@ -18,6 +19,7 @@ struct BadmintonAnalysisApp: App {
                 .environmentObject(app)
                 .environmentObject(store)
                 .environmentObject(jobs)
+                .environment(\.locale, language.locale)
         }
     }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Number, size and time formats, same wording as the website.
 enum Fmt {
@@ -49,14 +50,21 @@ enum Fmt {
         return String(format: "%d:%04.1f", m, t - Double(m * 60))
     }
 
-    private static let shortDate: DateFormatter = {
-        let f = DateFormatter()
-        // the date in the app's language (zh_CN, zh_TW or en)
-        f.locale = Locale(identifier: L10n.lang == "en" ? "en_US" : L10n.lang == "zh-Hant" ? "zh_TW" : "zh_CN")
-        f.setLocalizedDateFormatFromTemplate("MMMd HH:mm")
-        return f
-    }()
-    static func short(_ d: Date) -> String { shortDate.string(from: d) }
+    /// One formatter per language (the app's language can change while it runs).
+    private static let shortDates = OSAllocatedUnfairLock(initialState: [String: DateFormatter]())
+    static func short(_ d: Date) -> String {
+        let lang = L10n.lang
+        let f = shortDates.withLock { cache in
+            if let f = cache[lang] { return f }
+            let f = DateFormatter()
+            // the date in the app's language (zh_CN, zh_TW or en)
+            f.locale = AppLanguage.locale(lang)
+            f.setLocalizedDateFormatFromTemplate("MMMd HH:mm")
+            cache[lang] = f
+            return f
+        }
+        return f.string(from: d)
+    }
 
     static func num(_ x: Double?, _ digits: Int) -> String {
         guard let x else { return "—" }
