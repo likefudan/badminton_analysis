@@ -33,8 +33,10 @@ jobs:
         with:
           python-version: "3.12"
       - name: Python 金标准
+        # OpenCV 固定成 Mac 上用的 5.0.0：在 Apple Silicon 上测试会多比一项（cv2.phaseCorrelate 会就地给第一张图加窗，
+        # median_frame 依赖这一点），而 5.1 不再这样，按 5.1 生成的金标准和 Swift 对不上。Mac 升级 OpenCV 时这里一起改。
         run: |
-          pip install numpy opencv-python-headless matplotlib tqdm "pillow>=13"
+          pip install numpy "opencv-python-headless==5.0.0.93" matplotlib tqdm "pillow>=13"
           pip install --no-deps rtmlib
           pip install --no-deps -e .
           F=ios/AnalysisKit/Tests/AnalysisKitTests/Fixtures
