@@ -5170,6 +5170,22 @@
         }
       }
     },
+    "在后台停下了（%@），打开 App 会接着分析" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopped in the background (%@). Open the app and it continues."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在背景停下了（%@），開啟 App 會接著分析"
+          }
+        }
+      }
+    },
     "在手机上准备分析模型（只有第一次）" : {
       "localizations" : {
         "en" : {

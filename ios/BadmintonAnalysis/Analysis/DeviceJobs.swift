@@ -2,6 +2,7 @@ import AnalysisKit
 import BackgroundTasks
 import Foundation
 import ImageIO
+import os
 import UIKit
 
 /// The recordings on this phone: analysed here (DeviceAnalysis), one after the other, and kept here.
@@ -14,15 +15,22 @@ import UIKit
 /// Running in the background, as far as iOS allows it:
 /// * iOS 26+: every run is a continued processing task (BGContinuedProcessingTask), so it goes on
 ///   when the user leaves the app or locks the phone, with iOS's own progress notice; iOS may still
-///   end it (then it is paused);
+///   end it (then it is paused). Since iOS 27 the Neural Engine can only be used in the background
+///   with the entitlement com.apple.developer.background-tasks.continued-processing.inference (the
+///   models run there); the GPU is not available in the background on iPhones (GPUShrink falls back
+///   to the CPU, same bytes);
 /// * a paused job goes on by itself when the app is opened again, or overnight while the phone is
 ///   charging (BGProcessingTask with external power);
 /// * nothing is lost when a run is cut off: DeviceAnalysis keeps a checkpoint every 15 s.
 @MainActor
 final class DeviceJobs: ObservableObject {
     static let shared = DeviceJobs()
-    static let laterTask = "dev.llmat.badmintonanalysis.analyze-later"
-    static let continuedPrefix = "dev.llmat.badmintonanalysis.analyze."
+    /// Task identifiers start with the app's own bundle id (iOS requires it; the test builds BA Dev etc.
+    /// have their own), matching BGTaskSchedulerPermittedIdentifiers in the Info.plist.
+    nonisolated static let bundleId = Bundle.main.bundleIdentifier ?? "dev.llmat.badmintonanalysis"
+    nonisolated static let laterTask = bundleId + ".analyze-later"
+    nonisolated static let continuedPrefix = bundleId + ".analyze."
+    nonisolated static let log = Logger(subsystem: "dev.llmat.badmintonanalysis", category: "background")
     /// The steps of an analysis (`.upload` is only still there to read jobs saved by older versions).
     nonisolated static let steps = DeviceStep.allCases.filter { $0 != .upload }
 
@@ -358,6 +366,12 @@ final class DeviceJobs: ObservableObject {
         pump()
     }
 
+    private func stoppedInBackground(_ id: String, _ note: String) {
+        update(id) { $0.note = note }
+        stopped(id)
+        Self.scheduleLater()
+    }
+
     private func stopped(_ id: String) {
         analysis = nil
         addBusy(id)
@@ -396,6 +410,13 @@ final class DeviceJobs: ObservableObject {
     }
 
     private func failed(_ id: String, _ message: String) async {
+        Self.log.error("analysis failed (active: \(self.appActive)): \(message, privacy: .public)")
+        if !appActive {
+            // an error in the background is most likely iOS taking something away (Neural Engine, GPU,
+            // media services): pause, and go on from the checkpoint when the app is opened again
+            stoppedInBackground(id, String(localized: "在后台停下了（\(message)），打开 App 会接着分析"))
+            return
+        }
         analysis = nil
         addBusy(id)
         runningId = nil
@@ -755,10 +776,12 @@ final class DeviceJobs: ObservableObject {
             MainActor.assumeIsolated {
                 guard let self, let t = task as? BGContinuedProcessingTask else { task.setTaskCompleted(success: false); return }
                 self.continued = t
+                Self.log.info("continued task started \(ident, privacy: .public)")
                 t.progress.totalUnitCount = 1000
                 t.expirationHandler = { [weak self] in
                     Task { @MainActor in
                         guard let self else { return }
+                        Self.log.info("continued task expired")
                         if let id = self.runningId { self.update(id) { $0.note = String(localized: "iOS 停了后台分析，打开 App 会接着分析") } }
                         self.stopWork()
                         Self.scheduleLater()
@@ -768,10 +791,11 @@ final class DeviceJobs: ObservableObject {
                 if self.runningId == nil { self.finishBackground(success: true) }
             }
         }
-        guard ok else { return }
+        guard ok else { Self.log.error("register \(ident, privacy: .public) failed"); return }
         let r = BGContinuedProcessingTaskRequest(identifier: ident, title: String(localized: "分析 \(job.displayTitle)"), subtitle: String(localized: "在手机上找人和球"))
         r.strategy = .queue
-        do { try BGTaskScheduler.shared.submit(r) } catch {
+        do { try BGTaskScheduler.shared.submit(r); Self.log.info("submitted \(ident, privacy: .public)") } catch {
+            Self.log.error("submit \(ident, privacy: .public) failed: \(error, privacy: .public)")
             update(job.id) { $0.note = String(localized: "iOS 没有给后台时间（\(error.localizedDescription)）：请留在 App 里，或者锁屏后回来接着分析") }
         }
     }
