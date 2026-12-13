@@ -360,6 +360,9 @@ public enum Points {
             var bi = -1
             for (i, r) in rallies.enumerated() where bi < 0 || abs(r.last.frame - lab.frame) < abs(rallies[bi].last.frame - lab.frame) { bi = i }
             if bi < 0 || Double(abs(rallies[bi].last.frame - lab.frame)) > labelMatchS * fps { continue }
+            // a span set by hand is a rally: 「不算」 on it is kept with the span (its winner "none"), so a "none"
+            // called by frame before the span was set does not hide it
+            if lab.winner == "none", let u = rallies[bi].edited, u.winner == nil { continue }
             used += 1
             if lab.winner == "none" { rallies[bi].deadBall = true; rallies[bi].winner = nil }
             else { rallies[bi].deadBall = false; rallies[bi].winner = lab.winner }
