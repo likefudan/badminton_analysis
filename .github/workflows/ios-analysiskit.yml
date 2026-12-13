@@ -57,7 +57,7 @@ jobs:
           python-version: "3.12"
       - name: Python 金标准
         run: |
-          pip install numpy opencv-python-headless matplotlib tqdm "pillow>=13"
+          pip install numpy "opencv-python-headless==5.0.0.93" matplotlib tqdm "pillow>=13"
           pip install --no-deps rtmlib
           pip install --no-deps -e .
           F=ios/AnalysisKit/Tests/AnalysisKitTests/Fixtures

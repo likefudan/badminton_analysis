@@ -10,7 +10,9 @@ requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
 dependencies = [
     "numpy>=1.24",
-    "opencv-python>=4.8",
+    # Locked to 5.0: the iPhone port (ios/AnalysisKit AutoCalImage.swift) copies OpenCV 5.0 exactly;
+    # 5.1 changed cv2.phaseCorrelate (median_frame). Upgrade together with the Swift side and its tests.
+    "opencv-python==5.0.0.*",
     # Apache-2.0; pulls in onnxruntime (CPU + CoreML on macOS).
     # On NVIDIA replace it with onnxruntime-gpu (see README).
     "rtmlib>=0.0.13",
