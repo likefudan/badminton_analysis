@@ -59,6 +59,7 @@ struct FullTimeline: View {
     @State private var drag: Double?
     @State private var dragFrom: Double?
     @State private var wasPlaying = false
+    @State private var scrub = Scrubber()
 
     static let window = 60.0
     private let zoomH: CGFloat = 56
@@ -237,8 +238,7 @@ struct FullTimeline: View {
     // MARK: moving
 
     private func seek(_ t: Double, exact: Bool) {
-        let tol = exact ? CMTime.zero : CMTime(seconds: 0.15, preferredTimescale: 600)
-        player.seek(to: CMTime(seconds: min(duration, max(0, t)), preferredTimescale: 600), toleranceBefore: tol, toleranceAfter: tol)
+        scrub.seek(player, min(duration, max(0, t)), tolerance: exact ? 0 : 0.15)
     }
 
     private func go(_ t: Double) {
@@ -301,35 +301,41 @@ struct RallyEditView: View {
     @State private var thumbs: [CGImage?] = Array(repeating: nil, count: 8)
     @State private var stopper: Any?
     @State private var grab: (Bool, Double)?       // dragging the start (true) or the end, from this time
+    @State private var scrub = Scrubber()
+    @State private var holding = false             // counted in DeviceJobs.scrubbing (no rally videos cut meanwhile)
+    // Worked out once when the page opens: model.table builds the whole rally table on every read, and the strip
+    // is drawn again for every step of a handle (reading them there made dragging crawl).
+    @State private var length = 1.0
+    @State private var limits = (0.0, 1.0)
+    @State private var allHits: [Double] = []
 
     private let stripH: CGFloat = 56
     private let minLen = 1.0
 
-    private var duration: Double {
+    private func loadedDuration() -> Double {
         let d = player.currentItem?.duration.seconds ?? 0
         return d.isFinite && d > 0 ? d : (video.meta?["duration"].double ?? model.movement?["duration_s"].double ?? max(b + 10, 1))
     }
 
     /// Where the span may go: from the end of the rally before to the start of the one after.
-    private var limits: (Double, Double) {
+    private func findLimits() -> (Double, Double) {
         func isThis(_ r: RallyTable.Row) -> Bool {
             if let id = start.editId { return r.editId == id }
             return abs(r.startS - start.startS) < 0.01 && abs(r.endS - start.endS) < 0.01
         }
         let rows = (model.table?.rows ?? []).filter { !$0.deadBall && !isThis($0) }
         let lo = rows.filter { $0.endS <= start.startS + 0.01 }.map(\.endS).max() ?? 0
-        let hi = rows.filter { $0.startS >= start.endS - 0.01 }.map(\.startS).min() ?? duration
+        let hi = rows.filter { $0.startS >= start.endS - 0.01 }.map(\.startS).min() ?? length
         return (lo, max(lo + minLen, hi))
     }
 
     /// The part of the recording on the strip.
     private var window: (Double, Double) {
         let (lo, hi) = limits
-        return (max(0, min(start.startS, a) - 10, lo - 3), min(duration, max(start.endS, b) + 10, hi + 3))
+        return (max(0, min(start.startS, a) - 10, lo - 3), min(length, max(start.endS, b) + 10, hi + 3))
     }
 
-    private var hits: [Double] { model.hitTimes.filter { $0 >= window.0 && $0 <= window.1 } }
-    private var hitsIn: Int { model.hitTimes.filter { $0 >= a && $0 <= b }.count }
+    private var hitsIn: Int { allHits.filter { $0 >= a && $0 <= b }.count }
     private var changed: Bool { abs(a - start.startS) > 0.01 || abs(b - start.endS) > 0.01 }
 
     var body: some View {
@@ -410,11 +416,18 @@ struct RallyEditView: View {
                 player = p
                 _ = try? await p.currentItem?.asset.load(.duration)
             }
+            length = loadedDuration()
+            limits = findLimits()
+            allHits = model.hitTimes
             ready = true
             show(a, "开始")
             await loadThumbs()
         }
-        .onDisappear { clearStopper(); player.pause() }
+        .onAppear { if !holding { holding = true; DeviceJobs.scrubbing.withLock { $0 += 1 } } }
+        .onDisappear {
+            clearStopper(); player.pause()
+            if holding { holding = false; DeviceJobs.scrubbing.withLock { $0 -= 1 } }
+        }
     }
 
     private var note: String {
@@ -433,6 +446,7 @@ struct RallyEditView: View {
             let x = { (t: Double) in CGFloat((t - w0) / span) * w }
             let t = { (px: CGFloat) in w0 + Double(px / w) * span }
             let (lo, hi) = limits
+            let hits = allHits.filter { $0 >= w0 && $0 <= w1 }
             ZStack(alignment: .topLeading) {
                 HStack(spacing: 2) {
                     ForEach(thumbs.indices, id: \.self) { i in
@@ -541,18 +555,16 @@ struct RallyEditView: View {
 
     private func show(_ t: Double, _ which: String, exact: Bool = true) {
         clearStopper()
-        showing = which
-        player.pause()
-        let tol = exact ? CMTime.zero : CMTime(seconds: 0.1, preferredTimescale: 600)
-        player.seek(to: CMTime(seconds: max(0, t), preferredTimescale: 600), toleranceBefore: tol, toleranceAfter: tol)
+        if showing != which { showing = which }
+        if player.rate != 0 { player.pause() }
+        scrub.seek(player, max(0, t), tolerance: exact ? 0 : 0.1)
     }
 
     private func play(from: Double, to: Double) {
         clearStopper()
         let p = player
         stopper = p.addBoundaryTimeObserver(forTimes: [NSValue(time: CMTime(seconds: to, preferredTimescale: 600))], queue: .main) { [weak p] in p?.pause() }
-        p.seek(to: CMTime(seconds: max(0, from), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-        p.play()
+        scrub.seek(p, max(0, from), tolerance: 0) { p.play() }
     }
 
     private func clearStopper() {
@@ -580,6 +592,34 @@ struct RallyEditView: View {
         for i in 0..<thumbs.count {
             let t = w0 + (Double(i) + 0.5) / Double(thumbs.count) * (w1 - w0)
             if let img = try? await gen.image(at: CMTime(seconds: t, preferredTimescale: 600)).image { thumbs[i] = img }
+        }
+    }
+}
+
+/// Seeking while a finger drags (Apple's QA1820 "chase" seek): one seek at a time, and when it is done the newest time
+/// asked for in the meantime. Seeking at every step instead cancels the seek before it, so the picture hardly moves
+/// until the finger stops.
+@MainActor
+final class Scrubber {
+    private var busy = false
+    private var want: (CMTime, CMTime, (() -> Void)?)?
+
+    func seek(_ p: AVPlayer, _ t: Double, tolerance: Double, then done: (() -> Void)? = nil) {
+        let tol = tolerance > 0 ? CMTime(seconds: tolerance, preferredTimescale: 600) : .zero
+        want = (CMTime(seconds: t, preferredTimescale: 600), tol, done)
+        if !busy { next(p) }
+    }
+
+    private func next(_ p: AVPlayer) {
+        guard let (t, tol, done) = want else { busy = false; return }
+        want = nil
+        busy = true
+        p.seek(to: t, toleranceBefore: tol, toleranceAfter: tol) { [weak self, weak p] _ in
+            Task { @MainActor in
+                done?()
+                guard let self, let p else { return }
+                self.next(p)
+            }
         }
     }
 }

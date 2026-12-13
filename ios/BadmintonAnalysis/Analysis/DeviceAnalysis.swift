@@ -181,7 +181,7 @@ final class DeviceAnalysis {
     /// the ones rallies.mp4 and longest.mp4 were cut from (cut.json), cut them again from full.mp4 (720p; the
     /// original is gone). Each is written beside and then moved in, so the old one stays if this fails.
     /// Returns whether anything was cut.
-    func recutRallyVideos(progress: @escaping (Progress) -> Void) async throws -> Bool {
+    func recutRallyVideos(stopped: @escaping @Sendable () -> Bool = { false }, progress: @escaping (Progress) -> Void) async throws -> Bool {
         let fm = FileManager.default
         let full = dir.appendingPathComponent(DeviceJobs.fullName)
         guard fm.fileExists(atPath: full.path) else { return false }
@@ -200,7 +200,7 @@ final class DeviceAnalysis {
         let cut = RallyCut.json(src, durationS: duration)
         if let o = old, RallyCut.json(o.0, durationS: o.1).serialized(indent: nil) == cut.serialized(indent: nil) { return false }
         let jobs = Self.rallyJobs(src, durationS: duration)
-        let writer = RallyVideoWriter(video: full, firstPTS: 0) { false }
+        let writer = RallyVideoWriter(video: full, firstPTS: 0, stopped: stopped)
         let weights = jobs.map { max(1, $0.2.reduce(0) { $0 + $1.durationS }) }
         let all = weights.reduce(0, +)
         var before = 0.0
