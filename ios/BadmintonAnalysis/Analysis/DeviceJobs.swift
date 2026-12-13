@@ -17,8 +17,9 @@ import UIKit
 ///   when the user leaves the app or locks the phone, with iOS's own progress notice; iOS may still
 ///   end it (then it is paused). Since iOS 27 the Neural Engine can only be used in the background
 ///   with the entitlement com.apple.developer.background-tasks.continued-processing.inference (the
-///   models run there); the GPU is not available in the background on iPhones (GPUShrink falls back
-///   to the CPU, same bytes);
+///   models run there). The GPU (GPUShrink) needs com.apple.developer.background-tasks.continued-processing.gpu
+///   and a device that offers it (BGTaskScheduler.supportedResources); without it GPUShrink falls back
+///   to the CPU (same bytes);
 /// * a paused job goes on by itself when the app is opened again, or overnight while the phone is
 ///   charging (BGProcessingTask with external power);
 /// * nothing is lost when a run is cut off: DeviceAnalysis keeps a checkpoint every 15 s.
@@ -794,6 +795,10 @@ final class DeviceJobs: ObservableObject {
         guard ok else { Self.log.error("register \(ident, privacy: .public) failed"); return }
         let r = BGContinuedProcessingTaskRequest(identifier: ident, title: String(localized: "分析 \(job.displayTitle)"), subtitle: String(localized: "在手机上找人和球"))
         r.strategy = .queue
+        // the GPU in the background (GPUShrink), where the phone offers it; otherwise the CPU does that step
+        let gpu = BGTaskScheduler.supportedResources.contains(.gpu)
+        if gpu { r.requiredResources = .gpu }
+        Self.log.notice("background GPU supported: \(gpu)")
         do { try BGTaskScheduler.shared.submit(r); Self.log.notice("submitted \(ident, privacy: .public)") } catch {
             Self.log.error("submit \(ident, privacy: .public) failed: \(error, privacy: .public)")
             update(job.id) { $0.note = String(localized: "iOS 没有给后台时间（\(error.localizedDescription)）：请留在 App 里，或者锁屏后回来接着分析") }
