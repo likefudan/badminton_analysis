@@ -778,11 +778,13 @@ final class DeviceJobs: ObservableObject {
                 guard let self, let t = task as? BGContinuedProcessingTask else { task.setTaskCompleted(success: false); return }
                 self.continued = t
                 Self.log.notice("continued task started \(ident, privacy: .public)")
+                Self.note("started \(ident)")
                 t.progress.totalUnitCount = 1000
                 t.expirationHandler = { [weak self] in
                     Task { @MainActor in
                         guard let self else { return }
                         Self.log.notice("continued task expired")
+                        Self.note("expired")
                         if let id = self.runningId { self.update(id) { $0.note = String(localized: "iOS 停了后台分析，打开 App 会接着分析") } }
                         self.stopWork()
                         Self.scheduleLater()
@@ -799,6 +801,7 @@ final class DeviceJobs: ObservableObject {
         let gpu = BGTaskScheduler.supportedResources.contains(.gpu)
         if gpu { r.requiredResources = .gpu }
         Self.log.notice("background GPU supported: \(gpu)")
+        Self.note("submit \(ident) gpu supported=\(gpu) resources=\(BGTaskScheduler.supportedResources.rawValue)")
         do { try BGTaskScheduler.shared.submit(r); Self.log.notice("submitted \(ident, privacy: .public)") } catch {
             Self.log.error("submit \(ident, privacy: .public) failed: \(error, privacy: .public)")
             update(job.id) { $0.note = String(localized: "iOS 没有给后台时间（\(error.localizedDescription)）：请留在 App 里，或者锁屏后回来接着分析") }
@@ -815,6 +818,16 @@ final class DeviceJobs: ObservableObject {
     }
 
     // MARK: helpers
+
+    /// A line in Documents/background.log (the phone's system log can't be read from the Mac without
+    /// root; this file can be copied off with devicectl). Kept under 64 KB.
+    nonisolated static func note(_ line: String) {
+        let u = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("background.log")
+        var text = (try? String(contentsOf: u, encoding: .utf8)) ?? ""
+        if text.utf8.count > 64_000 { text = String(text.suffix(32_000)) }
+        text += ISO8601DateFormatter().string(from: Date()) + " " + line + "\n"
+        try? text.write(to: u, atomically: true, encoding: .utf8)
+    }
 
     /// Stops the running analysis, or the model download before it (the job is then paused).
     private func stopWork() {
