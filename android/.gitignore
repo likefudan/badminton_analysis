@@ -1,0 +1,4 @@
+# converted models (hundreds of MB): rebuild with scripts/android/convert_models.py
+models/*
+!models/convert_report.json
+models_onnx/
