@@ -246,16 +246,50 @@ def test_shuttle_moving_and_where_the_rally_ends():
 
 def test_rally_starts_and_ends_come_from_the_shuttle(camera, monkeypatch):
     strokes = [_stroke(1.0, 1, "near"), _stroke(2.0, 2, "far"), _stroke(3.0, 1, "near"),
-               _stroke(6.0, 2, "far"), _stroke(7.0, 1, "near")]
+               _stroke(10.0, 2, "far"), _stroke(11.0, 1, "near")]
     scene = _Scene(camera, 400, [], monkeypatch)
     scene.xy[30] = (500.0, 300.0)
-    scene.xy[150:180] = np.linspace((500.0, 300.0), (900.0, 600.0), 30)
+    scene.xy[270:300] = np.linspace((500.0, 300.0), (900.0, 600.0), 30)
     rallies = scene.judge(strokes)
     assert [(r["hits"], r["dead_ball"], r["serve_seen"]) for r in rallies] == [(3, False, False), (2, False, False)]
     first, second = rallies
     assert first["start_s"] == 1.0 - P.START_LEAD_S and first["end_s"] >= 3.0
-    assert second["start_s"] == round(150 / FPS - P.START_LEAD_S, 3)  # the shuttle is seen from frame 150, the hit is at 180
+    assert second["start_s"] == round(270 / FPS - P.START_LEAD_S, 3)  # the shuttle is seen from frame 270, the hit is at 300
     P.check_rallies([{"start_s": r["start_s"], "end_s": r["end_s"]} for r in rallies])
+
+
+def _tidy(strokes, speeds, moving):
+    xy = np.full((len(moving), 2), np.nan)
+    runs = P.tidy_runs(P.split_play(strokes, FPS, moving, speeds), FPS, moving, xy)
+    return [(len(r["hits"]), r["rally"]) for r in runs]
+
+
+def test_the_last_hits_cut_off_a_rally_join_it():
+    # a rally, the shuttle still for a moment (the track lost it), then two more hits
+    rally = [_stroke(t, 1 + i % 2, ("near", "far")[i % 2]) for i, t in enumerate((1.0, 1.8, 2.6))]
+    tail = [_stroke(4.6, 2, "far"), _stroke(5.4, 1, "near")]
+    moving = _moving(400, [(1.0, 3.2), (4.0, 6.0)])
+    assert _tidy(rally + tail, [0.2, 1, 1, 1, 1], moving) == [(5, True)]
+    late = [_stroke(5.6, 2, "far"), _stroke(6.4, 1, "near")]  # starts 2.4 s after the rally ended: its own run
+    assert _tidy(rally + late, [0.2, 1, 1, 1, 1], _moving(400, [(1.0, 3.2), (5.0, 7.0)])) == [(3, True), (2, False)]
+
+
+def test_a_rally_cut_in_two_is_one():
+    a = [_stroke(t, 1 + i % 2, ("near", "far")[i % 2]) for i, t in enumerate((0.2, 1.0, 1.8, 2.6))]
+    b = [_stroke(t, 1 + i % 2, ("near", "far")[i % 2]) for i, t in enumerate((4.0, 4.8, 5.6, 6.4))]
+    moving = _moving(400, [(0.2, 3.2), (3.95, 7.0)])  # too little moving between 2.6 and 4.0 to link them
+    assert _tidy(a + b, [0.2, 1, 1, 1, 1, 1, 1, 1], moving) == [(8, True)]
+    # the second starts with a serve: two rallies
+    assert _tidy(a + b, [0.2, 1, 1, 1, 0.2, 1, 1, 1], moving) == [(4, True), (4, True)]
+
+
+def test_the_shuttle_hit_over_to_the_server_is_no_rally():
+    feed = [_stroke(t, 1 + i % 2, ("near", "far")[i % 2]) for i, t in enumerate((1.0, 1.8, 2.6))]
+    serve = [_stroke(t, 1 + i % 2, ("near", "far")[i % 2]) for i, t in enumerate((6.0, 6.8, 7.6, 8.4))]
+    moving = _moving(400, [(1.0, 3.0), (5.8, 9.0)])
+    assert _tidy(feed + serve, [0.2, 1, 1, 0.2, 1, 1, 1], moving) == [(3, False), (4, True)]
+    later = [dict(s, frame=s["frame"] + 150, time_s=s["time_s"] + 5.0) for s in serve]  # 5 s more: a short rally of its own
+    assert _tidy(feed + later, [0.2, 1, 1, 0.2, 1, 1, 1], _moving(400, [(1.0, 3.0), (10.8, 14.0)])) == [(3, True), (4, True)]
 
 
 def test_rally_start_goes_back_to_where_the_shuttle_is_first_seen():
