@@ -776,12 +776,12 @@ final class DeviceJobs: ObservableObject {
             MainActor.assumeIsolated {
                 guard let self, let t = task as? BGContinuedProcessingTask else { task.setTaskCompleted(success: false); return }
                 self.continued = t
-                Self.log.info("continued task started \(ident, privacy: .public)")
+                Self.log.notice("continued task started \(ident, privacy: .public)")
                 t.progress.totalUnitCount = 1000
                 t.expirationHandler = { [weak self] in
                     Task { @MainActor in
                         guard let self else { return }
-                        Self.log.info("continued task expired")
+                        Self.log.notice("continued task expired")
                         if let id = self.runningId { self.update(id) { $0.note = String(localized: "iOS 停了后台分析，打开 App 会接着分析") } }
                         self.stopWork()
                         Self.scheduleLater()
@@ -794,7 +794,7 @@ final class DeviceJobs: ObservableObject {
         guard ok else { Self.log.error("register \(ident, privacy: .public) failed"); return }
         let r = BGContinuedProcessingTaskRequest(identifier: ident, title: String(localized: "分析 \(job.displayTitle)"), subtitle: String(localized: "在手机上找人和球"))
         r.strategy = .queue
-        do { try BGTaskScheduler.shared.submit(r); Self.log.info("submitted \(ident, privacy: .public)") } catch {
+        do { try BGTaskScheduler.shared.submit(r); Self.log.notice("submitted \(ident, privacy: .public)") } catch {
             Self.log.error("submit \(ident, privacy: .public) failed: \(error, privacy: .public)")
             update(job.id) { $0.note = String(localized: "iOS 没有给后台时间（\(error.localizedDescription)）：请留在 App 里，或者锁屏后回来接着分析") }
         }
