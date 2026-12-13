@@ -17,8 +17,9 @@ import UIKit
 ///   when the user leaves the app or locks the phone, with iOS's own progress notice; iOS may still
 ///   end it (then it is paused). Since iOS 27 the Neural Engine can only be used in the background
 ///   with the entitlement com.apple.developer.background-tasks.continued-processing.inference (the
-///   models run there); the GPU is not available in the background on iPhones (GPUShrink falls back
-///   to the CPU, same bytes);
+///   models run there). The GPU (GPUShrink) needs com.apple.developer.background-tasks.continued-processing.gpu
+///   and a device that offers it (BGTaskScheduler.supportedResources); without it GPUShrink falls back
+///   to the CPU (same bytes);
 /// * a paused job goes on by itself when the app is opened again, or overnight while the phone is
 ///   charging (BGProcessingTask with external power);
 /// * nothing is lost when a run is cut off: DeviceAnalysis keeps a checkpoint every 15 s.
@@ -777,11 +778,13 @@ final class DeviceJobs: ObservableObject {
                 guard let self, let t = task as? BGContinuedProcessingTask else { task.setTaskCompleted(success: false); return }
                 self.continued = t
                 Self.log.notice("continued task started \(ident, privacy: .public)")
+                Self.note("started \(ident)")
                 t.progress.totalUnitCount = 1000
                 t.expirationHandler = { [weak self] in
                     Task { @MainActor in
                         guard let self else { return }
                         Self.log.notice("continued task expired")
+                        Self.note("expired")
                         if let id = self.runningId { self.update(id) { $0.note = String(localized: "iOS 停了后台分析，打开 App 会接着分析") } }
                         self.stopWork()
                         Self.scheduleLater()
@@ -794,6 +797,11 @@ final class DeviceJobs: ObservableObject {
         guard ok else { Self.log.error("register \(ident, privacy: .public) failed"); return }
         let r = BGContinuedProcessingTaskRequest(identifier: ident, title: String(localized: "分析 \(job.displayTitle)"), subtitle: String(localized: "在手机上找人和球"))
         r.strategy = .queue
+        // the GPU in the background (GPUShrink), where the phone offers it; otherwise the CPU does that step
+        let gpu = BGTaskScheduler.supportedResources.contains(.gpu)
+        if gpu { r.requiredResources = .gpu }
+        Self.log.notice("background GPU supported: \(gpu)")
+        Self.note("submit \(ident) gpu supported=\(gpu) resources=\(BGTaskScheduler.supportedResources.rawValue)")
         do { try BGTaskScheduler.shared.submit(r); Self.log.notice("submitted \(ident, privacy: .public)") } catch {
             Self.log.error("submit \(ident, privacy: .public) failed: \(error, privacy: .public)")
             update(job.id) { $0.note = String(localized: "iOS 没有给后台时间（\(error.localizedDescription)）：请留在 App 里，或者锁屏后回来接着分析") }
@@ -810,6 +818,16 @@ final class DeviceJobs: ObservableObject {
     }
 
     // MARK: helpers
+
+    /// A line in Documents/background.log (the phone's system log can't be read from the Mac without
+    /// root; this file can be copied off with devicectl). Kept under 64 KB.
+    nonisolated static func note(_ line: String) {
+        let u = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("background.log")
+        var text = (try? String(contentsOf: u, encoding: .utf8)) ?? ""
+        if text.utf8.count > 64_000 { text = String(text.suffix(32_000)) }
+        text += ISO8601DateFormatter().string(from: Date()) + " " + line + "\n"
+        try? text.write(to: u, atomically: true, encoding: .utf8)
+    }
 
     /// Stops the running analysis, or the model download before it (the job is then paused).
     private func stopWork() {
