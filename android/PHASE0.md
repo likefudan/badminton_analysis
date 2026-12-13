@@ -2,7 +2,7 @@
 
 2026-12-12，Mac（M5）上做。iOS App、项目 `.venv`、Mac 处理节点都没动。
 
-一句话：三个模型都能用 litert-torch 转成 TFLite，转换前后结果一致；AnalysisKit 不用改源代码，就能用官方的 Swift SDK for Android 编译。还缺两样：高通真机测速（等 AI Hub token），以及在 Android 模拟器上跑测试（要接受 Android SDK 许可）。
+一句话：三个模型都能用 litert-torch 转成 TFLite，转换前后结果一致。AnalysisKit 不用改源代码，就能用官方的 Swift SDK for Android 编译，在 Android 15 arm64 模拟器上测试全部通过，包括两段真实录像的标定和找球金标准。还缺高通真机测速（等 AI Hub token）。
 
 ## 1. 模型转换（`scripts/android/convert_models.py`）
 
@@ -73,7 +73,14 @@
 - 结果：
   - **库（release）不改源代码，一次编译通过**，32 秒，产物是 aarch64 ELF 的 libAnalysisKit.a。
   - 测试也能编译。只改了一处测试代码：`FastPathTests.swift` 里用了 `exp(Float)`。Darwin 上 Foundation 会顺带提供它，Android 上要另外 `import Android`。加了 `#if canImport(Android)`，iOS 和 macOS 不受影响。编出了 `AnalysisKitTests.so` 和 test-runner。
-- **还没在 Android 模拟器上跑测试**：装模拟器和系统镜像要用 sdkmanager，sdkmanager 要先接受 Android SDK 许可协议。这要你来同意，我没有替你接受。你同意后，我会装 emulator 和 arm64 系统镜像（约 2–3 GB），把 test-runner、Swift 运行库、Fixtures 推到模拟器里跑。
+- **模拟器上的测试（2026-12-13，用户同意了 Android SDK 许可）**：
+  - 模拟器配置：sdkmanager 装了 emulator、platform-tools、`system-images;android-35;aosp_atd;arm64-v8a`，建了 AVD `ba-ak`（Android 15，arm64-v8a，无窗口）。
+  - 运行方式：把 debug 的 test-runner、AnalysisKitTests.so、两个资源 bundle、Swift 运行库和 NDK 的 libc++_shared.so 推到 `/data/local/tmp/ak`，用 `LD_LIBRARY_PATH=.` 直接跑。
+  - **全部测试：65 个，0 失败，9 个跳过，用时 88 秒。** 跳过的和 Mac 上一样：7 个要真实录像的金标准目录（环境变量），1 个只认 Apple Silicon 上导出的 numpy argsort 结果，1 个是测速。
+  - **真实录像金标准**：用当前代码重新导出了两段录像，在模拟器上补跑：
+    - 自动标定：`export_golden.py autocal-real`，IMG_8923_stab 和 jay_cdl_stab 各 6 个时间点。**通过**：12 个点里 11 个标记点误差 0.000 px，置信度差 1e-10 量级；jay_cdl 的 141.7 s 那个点误差 0.010 px，置信度差 3e-7，在容差内。在模拟器上跑的是 debug 版，每个点约 40 秒，不能代表真机速度。
+    - 找球后续：`export_golden_shuttle.py real`，jay_cdl，包括击球、截片段、击球类型、回合得分。**通过。**
+  - 所以 CLapack 走空实现，对这两段录像的标定结果没有影响：拟合直线的符号问题没有在结果里出现。不过这只是两段录像，不能保证所有录像都一样。
 - CLapack：只在 Apple 平台上连 Accelerate 的 dgesdd。在 Android 上（和 Linux 一样）走 `#else` 分支，返回 0，调用方改用自己算的特征向量。所以 Android 上拟合直线的**方向符号可能和 iPhone、numpy（macOS）不同**。想做到逐位一致，Android 需要一个 LAPACK：
   - 交叉编译 reference LAPACK 或 OpenBLAS 的 dgesdd，静态链接。
   - 要先确认它给出的符号和 Accelerate 一样。不一样的话，就在调用处把符号统一，例如让第一个非零分量为正。但这会改变 iOS 的结果，所以只能在 Android 分支里做。
@@ -86,4 +93,4 @@
 ## 下一步
 
 1. 你配好 AI Hub token → 跑 `aihub_profile.py`，补上真机数字（第 2 节）。
-2. 你同意 Android SDK 许可 → 在模拟器上跑 AnalysisKit 的测试，看金标准测试里有哪些因为 SVD 符号不同而失败。
+2. 补其余真实录像金标准（match、review、technique、coach）：需要同一段录像的完整 Mac 分析输出，这次没导出。
