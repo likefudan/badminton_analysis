@@ -10,8 +10,8 @@
 	</array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
-		<string>dev.llmat.badmintonanalysis.analyze-later</string>
-		<string>dev.llmat.badmintonanalysis.analyze.*</string>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).analyze-later</string>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).analyze.*</string>
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
