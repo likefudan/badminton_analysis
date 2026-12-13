@@ -64,6 +64,12 @@ struct RallyTable {
             guard let frame = Int(frameKey), !rows.isEmpty else { continue }
             let best = rows.indices.min { abs(rows[$0].lastFrame - frame) < abs(rows[$1].lastFrame - frame) }!
             if Double(abs(rows[best].lastFrame - frame)) > 1.5 * fps { continue }
+            // 「不算回合」 said before a span was set by hand there does not hide it: a span set by hand is a rally,
+            // and 「不算」 on it afterwards is kept with the span (its winner "none")
+            if winner == "none", rows[best].editId != nil || !rows[best].raw["edited"].isNull {
+                let byHand = edits.first { $0.id == rows[best].editId }?.winner ?? rows[best].raw["edited"]["winner_side"].string
+                if byHand == nil { continue }
+            }
             rows[best].labelFrame = frame
             rows[best].labelWinner = winner
             rows[best].confidence = "manual"

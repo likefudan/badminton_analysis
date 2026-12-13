@@ -49,4 +49,26 @@ final class PointsSpanTests: XCTestCase {
         XCTAssertEqual(out.count, 1)
         XCTAssertNil(user[0])
     }
+
+    func rally(_ last: Double, edited: Points.UserSpan?) -> Points.Rally {
+        var r = Points.Rally(startS: last - 5, endS: last + 1, hits: 4, deadBall: false, last: hit(last, "near"),
+                             errorKindIfLost: "unforced", program: (nil, nil, false))
+        r.edited = edited
+        return r
+    }
+
+    func testNoneBeforeASpanDoesNotHideIt() {
+        // 「不算」 said on a stretch, then the user adds a missed rally there: the rally stays
+        var rs = [rally(10, edited: Points.UserSpan(startS: 5, endS: 11))]
+        XCTAssertEqual(Points.applyLabels(&rs, [(frame: 300, winner: "none")], fps: fps), 0)
+        XCTAssertFalse(rs[0].deadBall)
+        XCTAssertEqual(rs[0].n, 1)
+        // a near / far call still counts
+        XCTAssertEqual(Points.applyLabels(&rs, [(frame: 300, winner: "far")], fps: fps), 1)
+        XCTAssertEqual(rs[0].winner, "far")
+        // without a hand-set span 「不算」 hides it as before
+        var plain = [rally(10, edited: nil)]
+        XCTAssertEqual(Points.applyLabels(&plain, [(frame: 300, winner: "none")], fps: fps), 1)
+        XCTAssertTrue(plain[0].deadBall)
+    }
 }

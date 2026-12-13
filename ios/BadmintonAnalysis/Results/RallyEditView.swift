@@ -26,10 +26,11 @@ struct RallyEditStart: Identifiable, Hashable {
     }
 
     /// A rally the program missed, around `at` and between the rallies on either side.
+    /// In a short gap the span still fits between the two rallies (else saving it would move the next rally instead).
     init(missedAt at: Double, after lo: Double, before hi: Double) {
-        let a = max(lo + 0.2, at - 3), b = min(hi - 0.2, max(a + 2, at + 7))
+        let a = min(max(lo + 0.2, at - 3), max(lo, hi - 1.2)), b = min(hi - 0.2, max(a + 2, at + 7))
         startS = a
-        endS = max(a + 1, b)
+        endS = min(max(a + 1, b), max(hi, a + 1))
     }
 }
 
