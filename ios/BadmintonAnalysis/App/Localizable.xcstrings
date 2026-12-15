@@ -2048,6 +2048,22 @@
         }
       }
     },
+    "不是最终比分" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not the final score"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不是最終比分"
+          }
+        }
+      }
+    },
     "不用登录。把提示词（每位球员一份短报告的草稿：一个优点、最多两个改进点和对应的训练，只有文字）复制出来，粘贴到你常用的 AI 里，它会改写成更自然的教练点评，也可以接着追问。" : {
       "localizations" : {
         "en" : {
@@ -2930,6 +2946,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "關於"
+          }
+        }
+      }
+    },
+    "关掉小窗" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close the small player"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "關掉小視窗"
           }
         }
       }
@@ -4842,6 +4874,22 @@
         }
       }
     },
+    "回到大视频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to the big video"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回到大畫面"
+          }
+        }
+      }
+    },
     "回到截图" : {
       "localizations" : {
         "en" : {
@@ -4854,6 +4902,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "回到截圖"
+          }
+        }
+      }
+    },
+    "回到视频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to the video"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回到影片"
           }
         }
       }
@@ -5608,6 +5672,22 @@
         }
       }
     },
+    "展开标签栏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the tabs"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "展開標籤列"
+          }
+        }
+      }
+    },
     "左" : {
       "localizations" : {
         "en" : {
@@ -5792,6 +5872,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已全部裝好"
+          }
+        }
+      }
+    },
+    "已判 %lld/%lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld judged"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已判 %1$lld/%2$lld"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已判 %1$lld/%2$lld"
           }
         }
       }
@@ -7236,6 +7338,22 @@
         }
       }
     },
+    "播放" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放"
+          }
+        }
+      }
+    },
     "播放预览" : {
       "localizations" : {
         "en" : {
@@ -8538,6 +8656,22 @@
         }
       }
     },
+    "比分" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Score"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "比分"
+          }
+        }
+      }
+    },
     "永久删除账号" : {
       "localizations" : {
         "en" : {
@@ -8886,6 +9020,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "沒測過"
+          }
+        }
+      }
+    },
+    "没留原录像，看不了全程" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No original kept: full video unavailable"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沒留原始影片，看不了完整影片"
           }
         }
       }
@@ -10652,6 +10802,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "虛線：程式原本的開始"
+          }
+        }
+      }
+    },
+    "补上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "補上"
           }
         }
       }

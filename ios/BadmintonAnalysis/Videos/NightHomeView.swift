@@ -11,6 +11,10 @@ struct NightHomeView: View {
     @State private var showMe = DemoData.arg("-demoSheet") == "me"
     @State private var path: [String] = DemoData.arg("-demoOpen").map { [$0] } ?? SelfTest.openActive
 
+    @State private var collapsed = false     // 往下滚时主按钮缩成一个加号
+    @Namespace private var zoom              // 点一段录像，它的卡片放大成结果页
+    @State private var titleGone = false     // 「录像」两个大字滚出去了
+
     private var unfinished: [DeviceJobs.Job] { jobs.unfinished }
     private var featured: Video? { store.videos.first }
     private var earlier: [Video] { Array(store.videos.dropFirst()) }
@@ -25,7 +29,7 @@ struct NightHomeView: View {
                             NightEmptyHome { showNew = true }
                         } else {
                             if let f = featured {
-                                NavigationLink(value: f.id) { NightFeaturedCard(video: f, info: summary.info[f.id]) }
+                                NavigationLink(value: f.id) { NightFeaturedCard(video: f, info: summary.info[f.id]).matchedTransitionSource(id: f.id, in: zoom) }
                                     .buttonStyle(.plain)
                             }
                             inProgress
@@ -36,12 +40,16 @@ struct NightHomeView: View {
                     .padding(.top, 4)
                     .padding(.bottom, 24)
             }
+            .collapsesOnScroll($collapsed)
+            .nightTopTitle(shown: titleGone) {
+                Text("录像").font(.system(size: 16, weight: .semibold)).foregroundStyle(Night.text)
+                    .padding(.horizontal, 20).frame(height: 44).nightGlass(in: Capsule()).padding(.top, 4)
+            }
             .overlay(alignment: .topTrailing) { meButton.padding(.trailing, 20).padding(.top, 2) }
-            .nightFloatingBar(edge: .bottom) { if !isEmpty { startButton } }
-            .nightStatusBarScrim()
+            .nightGlassBar { if !isEmpty { startButton } }
             .background(Night.bg.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: String.self) { NightRecordingView(id: $0) }
+            .navigationDestination(for: String.self) { NightRecordingView(id: $0).navigationTransition(.zoom(sourceID: $0, in: zoom)) }
             .fullScreenCover(isPresented: $showNew) { NightAnalyzeSheet().environmentObject(jobs) }
             .sheet(isPresented: $showMe, onDismiss: { AppLanguage.shared.settle() }) {
                 NightMeSheet().environmentObject(app).environmentObject(store).environmentObject(jobs)
@@ -55,6 +63,7 @@ struct NightHomeView: View {
     private var header: some View {
         Text("录像").font(.system(size: 34, weight: .bold)).foregroundStyle(Night.text)
             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .onGeometryChange(for: Bool.self) { $0.frame(in: .global).maxY < 84 } action: { titleGone = $0 }
     }
 
     /// 右上角的头像一直浮在那里，列表从它下面滚过去。
@@ -74,7 +83,7 @@ struct NightHomeView: View {
         if !unfinished.isEmpty {
             VStack(spacing: 10) {
                 ForEach(unfinished) { job in
-                    NavigationLink(value: job.id) { NightJobRow(job: job) }.buttonStyle(.plain)
+                    NavigationLink(value: job.id) { NightJobRow(job: job).matchedTransitionSource(id: job.id, in: zoom) }.buttonStyle(.plain)
                 }
             }
         }
@@ -90,27 +99,32 @@ struct NightHomeView: View {
                     Text("\(earlier.count) 段").font(.system(size: 14)).foregroundStyle(Night.secondary)
                 }
                 ForEach(earlier) { v in
-                    NavigationLink(value: v.id) { NightVideoRow(video: v) }.buttonStyle(.plain)
+                    NavigationLink(value: v.id) { NightVideoRow(video: v).matchedTransitionSource(id: v.id, in: zoom) }.buttonStyle(.plain)
                 }
             }
         }
     }
 
-    /// 底部悬浮的主按钮，后面不垫整条底色。
+    /// 底部悬浮的主按钮：一块米白的玻璃。往下看列表时缩成右下角的加号，往回滚又展开。
     private var startButton: some View {
-        Button { showNew = true } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "plus").font(.system(size: 17, weight: .bold))
-                Text("分析新录像").font(.system(size: 17, weight: .bold))
+        HStack(spacing: 0) {
+            if collapsed { Spacer(minLength: 0) }
+            Button { showNew = true } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "plus").font(.system(size: 18, weight: .bold))
+                    if !collapsed { Text("分析新录像").font(.system(size: 17, weight: .bold)).fixedSize().transition(.opacity) }
+                }
+                .foregroundStyle(Night.onAccent)
+                .padding(.horizontal, collapsed ? 0 : 26)
+                .frame(minWidth: 56).frame(height: 56)
+                .contentShape(Capsule())
+                .nightGlass(in: Capsule(), interactive: true, tint: Night.accent.opacity(0.82))
             }
-            .foregroundStyle(Night.onAccent)
-            .padding(.horizontal, 26)
-            .frame(height: 54)
-            .background(Night.accent, in: Capsule())
-            .shadow(color: .black.opacity(0.45), radius: 16, y: 6)
+            .buttonStyle(.plain)
+            .accessibilityLabel("分析新录像")
         }
-        .buttonStyle(.plain)
-        .padding(.top, 8).padding(.bottom, 2)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 2)
     }
 }
 
@@ -173,10 +187,10 @@ struct NightFeaturedCard: View {
                             HStack(spacing: 0) {
                                 Text("\(info.near)").foregroundStyle(Night.near)
                                 Text(" : ").foregroundStyle(Night.dim)
-                                Text("\(info.far)").foregroundStyle(Night.text)
+                                Text("\(info.far)").foregroundStyle(Night.far)
                             }
                             .font(Night.num(26))
-                            Text("判出的比分").font(.system(size: 12)).foregroundStyle(Night.secondary)
+                            Text(info.judged < info.total ? "已判 \(info.judged)/\(info.total)" : "比分").font(.system(size: 12)).foregroundStyle(Night.secondary)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
