@@ -16,6 +16,8 @@ struct NightRallyLabelView: View {
     @State private var stopper: Any?
     @State private var stopperOwner: AVPlayer?
     @State private var editing: RallyEditStart?
+    @State private var marks = 0        // 判了几次，每次震一下
+    @State private var skips = 0
 
     private var table: RallyTable? { model.table }
     private var fps: Double { model.points?["fps"].double ?? 30 }
@@ -35,6 +37,7 @@ struct NightRallyLabelView: View {
                 let rest = todo(t)
                 if let r = t.rows.first(where: { $0.lastFrame == at }) {
                     ScrollView { page(t, r, left: rest.count).padding(.bottom, 24) }
+                        .safeAreaInset(edge: .bottom, spacing: 0) { judge(t, r) }
                 } else if started {
                     done(t)
                 } else {
@@ -48,6 +51,9 @@ struct NightRallyLabelView: View {
         .background(Night.bg.ignoresSafeArea())
         .navigationTitle("谁赢了这一分")
         .navigationBarTitleDisplayMode(.inline)
+        .sensoryFeedback(.impact(weight: .medium), trigger: marks)
+        .sensoryFeedback(.selection, trigger: skips)
+        .sensoryFeedback(trigger: at) { old, new in old != nil && new == nil && marks > 0 ? .success : nil }   // 这一轮标完了
         .task(id: model.points == nil) {
             if !started, let t = table { started = true; go(next(t, after: nil)) }
         }
@@ -65,7 +71,7 @@ struct NightRallyLabelView: View {
                     .background(Color.black)
                     .overlay(alignment: .bottomTrailing) {
                         Button { replay(r) } label: {
-                            Image(systemName: "arrow.counterclockwise").font(.system(size: 16, weight: .semibold)).foregroundStyle(Night.text)
+                            Image(systemName: "arrow.counterclockwise").font(.ui(size: 16, weight: .semibold)).foregroundStyle(Night.text)
                                 .frame(width: 44, height: 44).background(Night.bg.opacity(0.72), in: Circle())
                         }
                         .padding(8)
@@ -76,31 +82,17 @@ struct NightRallyLabelView: View {
                 .padding(.horizontal, 16).padding(.top, 12)
             VStack(alignment: .leading, spacing: 6) {
                 Text(String(localized: "回合 \(r.n) · \(Fmt.clock(r.startS)) 开始") + (left > 0 ? String(localized: " · 还剩 \(left) 个没判") : ""))
-                    .font(.system(size: 13)).foregroundStyle(Night.secondary)
-                Text(headline(t, r)).font(.system(size: 24, weight: .bold)).foregroundStyle(Night.text)
-                Text(why(r)).font(.system(size: 14)).foregroundStyle(Night.secondary)
+                    .font(.ui(size: 13)).foregroundStyle(Night.secondary)
+                Text(headline(t, r)).font(.ui(size: 24, weight: .bold)).foregroundStyle(Night.text)
+                Text(why(r)).font(.ui(size: 14)).foregroundStyle(Night.secondary)
                 if let c = model.serveClashes(t).first(where: { $0.rally == r.lastFrame }) {
                     Label(clashText(c), systemImage: "exclamationmark.triangle.fill")
-                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.red).padding(.top, 4)
+                        .font(.ui(size: 14, weight: .semibold)).foregroundStyle(Night.red).padding(.top, 4)
                 }
             }
             .padding(.horizontal, 16).padding(.top, 22)
-            HStack(spacing: 12) {
-                winner(t, r, "near", "近端赢", Night.near)
-                winner(t, r, "far", "远端赢", Night.far)
-            }
-            .padding(.horizontal, 16).padding(.top, 22)
-            if full { adjustCard(t, r).padding(.horizontal, 16).padding(.top, 12) }
-            HStack(spacing: 12) {
-                plain(r.labelWinner == "none" ? "已标成不算" : "这不算一个回合") { Task { await label(t, r, "none") } }
-                if todo(t).contains(where: { $0.lastFrame == r.lastFrame }) {
-                    plain("跳过，看下一个") { skipped.insert(r.lastFrame); go(next(t, after: r.lastFrame)) }
-                } else {
-                    plain("回到全部回合") { go(nil) }
-                }
-            }
-            .padding(.horizontal, 16).padding(.top, 12)
             if full {
+                adjustCard(t, r).padding(.horizontal, 16).padding(.top, 22)
                 HStack(spacing: 12) {
                     plain("从头放这个回合", weight: .regular) { playWhole(r) }
                     plain("这里漏了一个回合", weight: .regular) { missedAfter(t, r) }
@@ -108,7 +100,29 @@ struct NightRallyLabelView: View {
                 .padding(.horizontal, 16).padding(.top, 12)
             }
             if let error { Text(error).font(.footnote).foregroundStyle(Night.red).padding(.horizontal, 16).padding(.top, 12) }
-            Spacer(minLength: 0)
+        }
+    }
+
+    /// 底部固定的一块：谁赢、不算、跳过，拇指够得到，一路点下去不用挪手。
+    private func judge(_ t: RallyTable, _ r: RallyTable.Row) -> some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 12) {
+                winner(t, r, "near", "近端赢", Night.near)
+                winner(t, r, "far", "远端赢", Night.far)
+            }
+            HStack(spacing: 12) {
+                plain(r.labelWinner == "none" ? "已标成不算" : "这不算一个回合") { Task { await label(t, r, "none") } }
+                if todo(t).contains(where: { $0.lastFrame == r.lastFrame }) {
+                    plain("跳过，看下一个") { skips += 1; skipped.insert(r.lastFrame); go(next(t, after: r.lastFrame)) }
+                } else {
+                    plain("回到全部回合") { go(nil) }
+                }
+            }
+        }
+        .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 6)
+        .background {
+            Night.bg.overlay(alignment: .top) { Rectangle().fill(Night.line).frame(height: 1) }
+                .ignoresSafeArea(edges: .bottom)
         }
     }
 
@@ -121,8 +135,8 @@ struct NightRallyLabelView: View {
             ScrollView {
                 VStack(spacing: 14) {
                     Image(systemName: clashes.isEmpty ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                        .font(.system(size: 44)).foregroundStyle(clashes.isEmpty ? Night.green : Night.red).padding(.top, 20)
-                    Text(todo(t).isEmpty ? "都标完了" : "这一轮看完了").font(.system(size: 24, weight: .bold)).foregroundStyle(Night.text)
+                        .font(.ui(size: 44)).foregroundStyle(clashes.isEmpty ? Night.green : Night.red).padding(.top, 20)
+                    Text(todo(t).isEmpty ? "都标完了" : "这一轮看完了").font(.ui(size: 24, weight: .bold)).foregroundStyle(Night.text)
                     HStack(spacing: 0) {
                         Text("\(t.sides["near"] ?? 0)").foregroundStyle(Night.near)
                         Text(" : ").foregroundStyle(Night.dim)
@@ -130,18 +144,18 @@ struct NightRallyLabelView: View {
                     }
                     .font(Night.num(44))
                     Text(String(localized: "\(t.total) 个回合里判出 \(t.judged) 个") + (todo(t).isEmpty ? "" : String(localized: "，还有 \(todo(t).count) 个跳过了")))
-                        .font(.system(size: 14)).foregroundStyle(Night.secondary)
+                        .font(.ui(size: 14)).foregroundStyle(Night.secondary)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(clashes.isEmpty ? LocalizedStringKey("和发球都对得上") : LocalizedStringKey("有 \(clashes.count) 个回合和发球对不上"))
-                            .font(.system(size: 16, weight: .bold)).foregroundStyle(clashes.isEmpty ? Night.text : Night.red)
+                            .font(.ui(size: 16, weight: .bold)).foregroundStyle(clashes.isEmpty ? Night.text : Night.red)
                         Text("赢了一分的一方，下一回合由他们发球。对不上的排在最前面，值得再看一眼：可能是标错了，也常常是程序把发球方认反了；隔了 1 分钟以上的（可能换了场地）不比。")
-                            .font(.system(size: 12)).foregroundStyle(Night.secondary).fixedSize(horizontal: false, vertical: true)
+                            .font(.ui(size: 13)).foregroundStyle(Night.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
                     .background(Night.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     VStack(spacing: 8) {
-                        Text("点一个回合可以看录像、改输赢").font(.system(size: 13)).foregroundStyle(Night.secondary)
+                        Text("点一个回合可以看录像、改输赢").font(.ui(size: 13)).foregroundStyle(Night.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         ForEach(real.filter { flagged.contains($0.lastFrame) } + real.filter { !flagged.contains($0.lastFrame) }, id: \.lastFrame) { r in
                             rallyRow(r, clashes.first { $0.rally == r.lastFrame })
@@ -168,17 +182,17 @@ struct NightRallyLabelView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 10) {
                     Text("\(r.n)").font(Night.num(17)).foregroundStyle(Night.text).frame(minWidth: 28, alignment: .leading)
-                    Text(String(localized: "\(Fmt.clock(r.startS)) · \(r.hits) 拍")).font(.system(size: 14)).foregroundStyle(Night.secondary)
+                    Text(String(localized: "\(Fmt.clock(r.startS)) · \(r.hits) 拍")).font(.ui(size: 14)).foregroundStyle(Night.secondary)
                     Spacer(minLength: 4)
                     Text(w.map { $0 == "far" ? String(localized: "远端赢") : String(localized: "近端赢") } ?? String(localized: "没判"))
-                        .font(.system(size: 13, weight: .bold)).foregroundStyle(w == nil ? Night.secondary : Night.onSide)
+                        .font(.ui(size: 13, weight: .bold)).foregroundStyle(w == nil ? Night.secondary : Night.onSide)
                         .padding(.horizontal, 10).frame(minHeight: 28)
                         .background(w.map { Night.side($0) } ?? Night.unjudged, in: Capsule())
-                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Night.dim)
+                    Image(systemName: "chevron.right").font(.ui(size: 12, weight: .semibold)).foregroundStyle(Night.dim)
                 }
                 if let clash {
                     Label(clashText(clash), systemImage: "exclamationmark.triangle.fill")
-                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.red)
+                        .font(.ui(size: 13, weight: .semibold)).foregroundStyle(Night.red)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -202,9 +216,9 @@ struct NightRallyLabelView: View {
         let names = t.players.filter { $0.side == side }.map { model.names(video)[$0.id] ?? L10n.player($0.id) }
         return Button { Task { await label(t, r, side) } } label: {
             VStack(spacing: 2) {
-                Text(title).font(.system(size: 18, weight: .bold)).foregroundStyle(on ? Night.onSide : color)
+                Text(title).font(.ui(size: 18, weight: .bold)).foregroundStyle(on ? Night.onSide : color)
                 if !names.isEmpty {
-                    Text(L10n.list(names)).font(.system(size: 13)).foregroundStyle(on ? Night.onSide.opacity(0.8) : Night.secondary).lineLimit(1)
+                    Text(L10n.list(names)).font(.ui(size: 13)).foregroundStyle(on ? Night.onSide.opacity(0.8) : Night.secondary).lineLimit(1)
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 76)
@@ -221,12 +235,12 @@ struct NightRallyLabelView: View {
     private func adjustCard(_ t: RallyTable, _ r: RallyTable.Row) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(r.editId == nil ? LocalizedStringKey("开头或结尾切得不对？") : LocalizedStringKey("开始和结束是你调过的")).font(.system(size: 15, weight: .bold)).foregroundStyle(Night.text)
-                Text("漏了发球、结束太早，或者其实是两个回合").font(.system(size: 12)).foregroundStyle(Night.secondary).lineLimit(2)
+                Text(r.editId == nil ? LocalizedStringKey("开头或结尾切得不对？") : LocalizedStringKey("开始和结束是你调过的")).font(.ui(size: 15, weight: .bold)).foregroundStyle(Night.text)
+                Text("漏了发球、结束太早，或者其实是两个回合").font(.ui(size: 13)).foregroundStyle(Night.secondary).lineLimit(2)
             }
             Spacer(minLength: 4)
             Button("调整起止") { clearStopper(); model.pauseAll(); editing = RallyEditStart(row: r) }
-                .font(.system(size: 14, weight: .bold)).foregroundStyle(Night.onAccent)
+                .font(.ui(size: 14, weight: .bold)).foregroundStyle(Night.onAccent)
                 .padding(.horizontal, 14).frame(minHeight: 44)
                 .background(Night.accent, in: Capsule())
         }
@@ -256,7 +270,7 @@ struct NightRallyLabelView: View {
 
     private func plain(_ title: LocalizedStringKey, weight: Font.Weight = .semibold, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.system(size: 15, weight: weight)).foregroundStyle(Night.text)
+            Text(title).font(.ui(size: 15, weight: weight)).foregroundStyle(Night.text)
                 .frame(maxWidth: .infinity, minHeight: 52)
                 .background(Night.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
@@ -320,6 +334,7 @@ struct NightRallyLabelView: View {
 
     /// 存在这台手机上；离开结果页时（或者生成 AI 报告前）再重算统计。
     private func label(_ t: RallyTable, _ r: RallyTable.Row, _ winner: String) async {
+        marks += 1
         model.setWinner(r, winner)
         error = nil
         if let t2 = table { go(next(t2, after: r.lastFrame)) }

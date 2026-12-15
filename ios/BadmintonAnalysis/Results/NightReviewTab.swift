@@ -6,32 +6,32 @@ extension ReviewTab {
     var night: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label("只根据算出来的数字写，没有看视频", systemImage: "sparkles")
-                .font(.system(size: 13)).foregroundStyle(Night.secondary)
+                .font(.ui(size: 13)).foregroundStyle(Night.secondary)
             if let r = model.report, !r.isEmpty {
                 // 旧报告很长，下面那张「正在写」要滚到底才看得到：切走再回来是在最上面，所以上面也放一张
                 if busy { nightBusy }
                 if jobs.job(video.id)?.reportStale == true && !busy {
                     Label("统计数字改过了，这份报告还是按原来的数字写的，可以在下面重新写一份。", systemImage: "arrow.triangle.2.circlepath")
-                        .font(.system(size: 14)).foregroundStyle(Night.soft)
+                        .font(.ui(size: 14)).foregroundStyle(Night.soft)
                         .nightCard(padding: 14, radius: 18)
                 }
                 MarkdownView(text: NameSwap.apply(r, video)).foregroundStyle(Night.text).nightCard(padding: 16)
             }
             if let a = model.answers, !a.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("追问").font(.system(size: 18, weight: .bold)).foregroundStyle(Night.text)
+                    Text("追问").font(.ui(size: 18, weight: .bold)).foregroundStyle(Night.text)
                     MarkdownView(text: NameSwap.apply(a, video)).foregroundStyle(Night.text)
                 }
                 .nightCard(padding: 16)
             }
             if let error {
-                Label(error, systemImage: "exclamationmark.triangle").font(.system(size: 14)).foregroundStyle(Night.red)
+                Label(error, systemImage: "exclamationmark.triangle").font(.ui(size: 14)).foregroundStyle(Night.red)
             }
             if busy {
                 nightBusy
             } else if !canMake {
                 if model.report == nil {
-                    Text("这段录像没有可以写报告的统计摘要。").font(.system(size: 15)).foregroundStyle(Night.secondary).nightCard(padding: 16, radius: 20)
+                    Text("这段录像没有可以写报告的统计摘要。").font(.ui(size: 15)).foregroundStyle(Night.secondary).nightCard(padding: 16, radius: 20)
                 }
             } else {
                 nightInApp
@@ -45,7 +45,7 @@ extension ReviewTab {
         HStack(spacing: 10) {
             ProgressView().tint(Night.secondary)
             Text(running?.question.map { String(localized: "正在回答「\($0)」，大约要一分钟…") } ?? String(localized: "正在写报告，大约要一分钟…"))
-                .font(.system(size: 15)).foregroundStyle(Night.secondary)
+                .font(.ui(size: 15)).foregroundStyle(Night.secondary)
             Spacer(minLength: 0)
         }
         .nightCard(padding: 16, radius: 20)
@@ -56,23 +56,23 @@ extension ReviewTab {
     private var nightInApp: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Text(model.report == nil ? "让 AI 教练写一份报告" : "接着问").font(.system(size: 18, weight: .bold)).foregroundStyle(Night.text)
-                Text("测试功能").font(.system(size: 11, weight: .semibold)).foregroundStyle(Night.secondary)
+                Text(model.report == nil ? "让 AI 教练写一份报告" : "接着问").font(.ui(size: 18, weight: .bold)).foregroundStyle(Night.text)
+                Text("测试功能").font(.ui(size: 12, weight: .semibold)).foregroundStyle(Night.secondary)
                     .padding(.horizontal, 7).padding(.vertical, 2).overlay(Capsule().stroke(Night.outline, lineWidth: 1))
             }
             if !app.isSignedIn {
                 Text("要登录（Apple 或 Google），并且要管理员给你的账号开通。生成时 App 只把这场比赛的统计摘要（文字）、你填的球员名字和你的提问发给服务器，服务器再转给第三方 AI 模型服务（\(AIConsent.providers)）来写；录像和其他结果不出手机。服务器不保存摘要和报告，只记用量。")
-                    .font(.system(size: 14)).foregroundStyle(Night.secondary)
+                    .font(.ui(size: 14)).foregroundStyle(Night.secondary)
                 Button("登录") { showLogin = true }.buttonStyle(NightOutlineButtonStyle())
             } else if model.ai?.approved == false {
                 Text("你的账号还没有开通，要管理员单独开。可以先用下面的「复制提示词」，拿去问你自己常用的 AI。")
-                    .font(.system(size: 14)).foregroundStyle(Night.secondary)
+                    .font(.ui(size: 14)).foregroundStyle(Night.secondary)
             } else if model.ai?.available == false {
-                Text("服务器暂时出不了 AI 报告。").font(.system(size: 14)).foregroundStyle(Night.secondary)
+                Text("服务器暂时出不了 AI 报告。").font(.ui(size: 14)).foregroundStyle(Night.secondary)
             } else if model.ai != nil {
                 nightControls
             } else {
-                HStack(spacing: 8) { ProgressView().tint(Night.secondary); Text("正在看这个月还能用几次…").font(.system(size: 14)).foregroundStyle(Night.secondary) }
+                HStack(spacing: 8) { ProgressView().tint(Night.secondary); Text("正在看这个月还能用几次…").font(.ui(size: 14)).foregroundStyle(Night.secondary) }
             }
         }
         .nightCard(padding: 16)
@@ -86,7 +86,7 @@ extension ReviewTab {
         let current = chosenModel ?? list.first { $0.id == fallback }
         let providers = list.reduce(into: [String]()) { r, m in if !r.contains(m.provider ?? "") { r.append(m.provider ?? "") } }
         return HStack(spacing: 8) {
-            Text("模型").font(.system(size: 14)).foregroundStyle(Night.secondary)
+            Text("模型").font(.ui(size: 14)).foregroundStyle(Night.secondary)
             Spacer(minLength: 8)
             Menu {
                 // 不用 Picker：菜单里的 Picker 不显示分组的标题，两家的 Claude Sonnet 就分不出来了
@@ -106,12 +106,12 @@ extension ReviewTab {
             } label: {
                 HStack(spacing: 6) {
                     VStack(alignment: .trailing, spacing: 1) {
-                        Text(current?.label ?? String(localized: "默认")).font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.text)
+                        Text(current?.label ?? String(localized: "默认")).font(.ui(size: 14, weight: .semibold)).foregroundStyle(Night.text)
                         if providers.count > 1, let p = current?.provider {
-                            Text(p).font(.system(size: 11)).foregroundStyle(Night.secondary)
+                            Text(p).font(.ui(size: 12)).foregroundStyle(Night.secondary)
                         }
                     }
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(Night.secondary)
+                    Image(systemName: "chevron.up.chevron.down").font(.ui(size: 11, weight: .semibold)).foregroundStyle(Night.secondary)
                 }
                 .padding(.horizontal, 14).frame(minHeight: 44)
                 .overlay(Capsule().stroke(Night.outline, lineWidth: 1))
@@ -124,13 +124,13 @@ extension ReviewTab {
     private var nightControls: some View {
         if let list = model.ai?.models, !list.isEmpty { modelPicker(list) }
         if model.report == nil {
-            Text("大约要一分钟。").font(.system(size: 14)).foregroundStyle(Night.secondary)
+            Text("大约要一分钟。").font(.ui(size: 14)).foregroundStyle(Night.secondary)
             Button("写一份报告") { run(question: nil) }.buttonStyle(NightPrimaryButtonStyle(height: 52))
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Self.starters + (video.isDoubles ? [String(localized: "我和搭档的站位有什么问题？")] : []), id: \.self) { q in
                     Button { question = q } label: {
-                        Text(q).font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.text)
+                        Text(q).font(.ui(size: 14, weight: .semibold)).foregroundStyle(Night.text)
                             .padding(.horizontal, 14).frame(minHeight: 44)
                             .background(Night.surface2, in: Capsule())
                     }
@@ -140,7 +140,7 @@ extension ReviewTab {
             HStack(alignment: .bottom, spacing: 8) {
                 TextField("问教练一个问题", text: $question, axis: .vertical)
                     .lineLimit(1...4)
-                    .font(.system(size: 16)).foregroundStyle(Night.text)
+                    .font(.ui(size: 16)).foregroundStyle(Night.text)
                     .padding(.horizontal, 14).padding(.vertical, 11)
                     .background(Night.bg, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Night.outline, lineWidth: 1))
@@ -149,7 +149,7 @@ extension ReviewTab {
                     question = ""
                     run(question: q)
                 } label: {
-                    Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)).foregroundStyle(Night.onAccent)
+                    Image(systemName: "arrow.up").font(.ui(size: 17, weight: .bold)).foregroundStyle(Night.onAccent)
                         .frame(width: 44, height: 44).background(Night.accent, in: Circle())
                 }
                 .disabled(q.isEmpty)
@@ -159,21 +159,21 @@ extension ReviewTab {
         }
         if let q = model.ai?.quota {
             Text("这个月还能生成 \(max(0, q.reports.limit - q.reports.used)) 次报告、追问 \(max(0, q.asks.limit - q.asks.used)) 次。")
-                .font(.system(size: 13)).foregroundStyle(Night.secondary)
+                .font(.ui(size: 13)).foregroundStyle(Night.secondary)
         }
         if model.report != nil {
             Button("重新写一份报告") { run(question: nil) }.buttonStyle(NightOutlineButtonStyle())
         }
         Text("统计摘要、球员名字和提问会经我们的服务器发给第三方 AI 模型服务（\(AIConsent.providers)），录像不会发送。")
-            .font(.system(size: 12)).foregroundStyle(Night.dim)
+            .font(.ui(size: 13)).foregroundStyle(Night.dim)
     }
 
     /// 不用登录：同样的提示词，拿去问自己的 AI。
     private var nightOwnAI: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("用你自己的 AI").font(.system(size: 18, weight: .bold)).foregroundStyle(Night.text)
+            Text("用你自己的 AI").font(.ui(size: 18, weight: .bold)).foregroundStyle(Night.text)
             Text("不用登录。把提示词（每位球员一份短报告的草稿：一个优点、最多两个改进点和对应的训练，只有文字）复制出来，粘贴到你常用的 AI 里，它会改写成更自然的教练点评，也可以接着追问。")
-                .font(.system(size: 14)).foregroundStyle(Night.secondary)
+                .font(.ui(size: 14)).foregroundStyle(Night.secondary)
             HStack(spacing: 10) {
                 Button("复制提示词") {
                     Task {
@@ -185,7 +185,7 @@ extension ReviewTab {
                 .buttonStyle(NightOutlineButtonStyle())
                 if let shared { ShareLink("分享…", item: shared).buttonStyle(NightOutlineButtonStyle()) }
             }
-            if let copied { Text(copied).font(.system(size: 13)).foregroundStyle(Night.secondary) }
+            if let copied { Text(copied).font(.ui(size: 13)).foregroundStyle(Night.secondary) }
         }
         .nightCard(padding: 16)
         .task(id: video.result("review.request.json")?.size) { shared = await prompt() }

@@ -15,6 +15,7 @@ struct BadmintonAnalysisApp: App {
         WindowGroup {
             RootView()
                 .tint(Night.tint)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)   // 再大一行只剩几个字，排不下
                 .preferredColorScheme(.dark)   // 只有深色一种样子，不跟系统的浅色模式走
                 .environmentObject(app)
                 .environmentObject(store)

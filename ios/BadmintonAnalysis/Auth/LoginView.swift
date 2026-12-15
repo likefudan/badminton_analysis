@@ -36,8 +36,8 @@ struct LoginView: View {
 
             Button { Task { await google() } } label: {
                 HStack(spacing: 8) {
-                    Text("G").font(.system(size: 20, weight: .bold)).foregroundStyle(.blue)
-                    Text("用 Google 登录").font(.system(size: 19, weight: .medium))
+                    Text("G").font(.ui(size: 20, weight: .bold)).foregroundStyle(.blue)
+                    Text("用 Google 登录").font(.ui(size: 19, weight: .medium))
                 }
                 .frame(maxWidth: .infinity, minHeight: 50)
                 .foregroundStyle(Color.primary)

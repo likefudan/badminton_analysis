@@ -45,6 +45,7 @@ struct RallyTimeline: View {
     let fallbackDuration: Double
 
     @StateObject private var clock = PlayerClock()
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var drag: Double?        // 正在拖：竖线在第几秒
     @State private var wasPlaying = false
 
@@ -95,15 +96,19 @@ struct RallyTimeline: View {
             .accessibilityValue(status.0.isEmpty ? status.1 : status.0 + (L10n.lang == "en" ? ", " : "，") + status.1)
             .accessibilityAdjustableAction { dir in step(dir == .increment ? 1 : -1) }
 
+            // 字大或者英文时一行放不下，图例放到下一行（按设置定，不按当前这行有多长，免得放着放着页面一跳一跳）
+            let wide = L10n.lang == "en" || typeSize > .xLarge
             HStack(spacing: 8) {
-                Text(status.0).font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.text).lineLimit(1)
-                Text(status.1).font(.system(size: 12).monospacedDigit()).foregroundStyle(Night.secondary).lineLimit(1)
+                Text(status.0).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Night.text).lineLimit(1)
+                Text(status.1).font(.ui(size: 13).monospacedDigit()).foregroundStyle(Night.secondary).lineLimit(1)
                 Spacer(minLength: 0)
-                dot(Night.near, "近端赢")
-                dot(Night.far, "远端赢")
+                if !wide { legend }
             }
-            .font(.system(size: 12)).foregroundStyle(Night.secondary)
+            .font(.ui(size: 13)).foregroundStyle(Night.secondary)
+            if wide { HStack(spacing: 12) { legend }.font(.ui(size: 13)).foregroundStyle(Night.secondary) }
         }
+        // 拖着经过一个回合，轻轻震一下
+        .sensoryFeedback(trigger: current) { _, _ in drag == nil ? nil : .selection }
         .onAppear { clock.attach(player) }
         .onChange(of: ObjectIdentifier(player)) { _, _ in clock.attach(player) }
     }
@@ -125,6 +130,11 @@ struct RallyTimeline: View {
         let at = "\(Fmt.clock(now)) / \(Fmt.clock(duration))"
         guard let i = current else { return ("", at) }
         return (String(localized: "回合 \(spans[i].n) · \(spans[i].hits) 拍"), at)
+    }
+
+    @ViewBuilder private var legend: some View {
+        dot(Night.near, "近端赢")
+        dot(Night.far, "远端赢")
     }
 
     private func dot(_ c: Color, _ t: LocalizedStringKey) -> some View {

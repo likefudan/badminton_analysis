@@ -294,7 +294,7 @@ struct CourtMap: View {
                     let c = pt((Double(j) + 0.5) * col, (Double(k) + 0.5) * third, s)
                     let share = grid[k][j] / most
                     if gridOnly {
-                        let label = Text("\(Int(grid[k][j].rounded()))").font(Night.num(share > 0.3 ? 26 : 20)) + Text("%").font(.system(size: 11, weight: .semibold))
+                        let label = Text("\(Int(grid[k][j].rounded()))").font(Night.canvasNum(share > 0.3 ? 26 : 20)) + Text("%").font(.system(size: 11, weight: .semibold))
                         ctx.draw(label.foregroundStyle(share > 0.55 ? Night.onSide : Night.text.opacity(share > 0.12 ? 1 : 0.6)), at: c)
                     } else {
                         let label = Text("\(Int(grid[k][j].rounded()))%").font(.system(size: 13, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(Night.text)
@@ -330,7 +330,7 @@ struct CourtMap: View {
                          String(localized: "court.edge.back", defaultValue: "后场")]
         for (k, name) in edgeNames.enumerated() {
             let y = pt(0, (Double(k) + 0.5) * third, s).y
-            let v = Text("\(Int(edge[k].reduce(0, +).rounded()))").font(Night.num(20)).foregroundStyle(Night.text)
+            let v = Text("\(Int(edge[k].reduce(0, +).rounded()))").font(Night.canvasNum(20)).foregroundStyle(Night.text)
                 + Text("%").font(.system(size: 12)).foregroundStyle(Night.secondary)
             ctx.draw(v, at: CGPoint(x: court.width + 14, y: y - 9), anchor: .leading)
             ctx.draw(fitted(name, 12, .regular).foregroundStyle(Night.secondary), at: CGPoint(x: court.width + 14, y: y + 11), anchor: .leading)
@@ -338,7 +338,7 @@ struct CourtMap: View {
         for (j, name) in [String(localized: "左"), String(localized: "中"), String(localized: "右")].enumerated() {
             let x = pt((Double(j) + 0.5) * col, 0, s).x
             let v = Text(verbatim: name + " ").font(.system(size: 12)).foregroundStyle(Night.secondary)
-                + Text("\(Int((0..<3).reduce(0) { $0 + edge[$1][j] }.rounded()))").font(Night.num(16)).foregroundStyle(Night.text)
+                + Text("\(Int((0..<3).reduce(0) { $0 + edge[$1][j] }.rounded()))").font(Night.canvasNum(16)).foregroundStyle(Night.text)
                 + Text("%").font(.system(size: 12)).foregroundStyle(Night.secondary)
             ctx.draw(v, at: CGPoint(x: x, y: court.height + 15))
         }

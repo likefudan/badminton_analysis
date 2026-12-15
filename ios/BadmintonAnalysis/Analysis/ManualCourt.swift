@@ -106,6 +106,7 @@ struct ManualCourtView: View {
     @State private var dragging: String?
     @State private var dragStart: CGPoint = .zero
     @State private var saving = false
+    @State private var saved = false
     @State private var error: String?
 
     private static let names = Court.markers.map(\.0)
@@ -121,25 +122,31 @@ struct ManualCourtView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 10) {
+            Group {
                 if let img = image {
-                    picture(img)
-                    prompt
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            picture(img).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            prompt
+                        }
+                        .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 16)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .safeAreaInset(edge: .bottom, spacing: 0) { buttons }
                 } else {
                     ContentUnavailableView("找不到标定用的画面", systemImage: "photo", description: Text("请删除这次分析，重新选录像。"))
                 }
-                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Night.bg.ignoresSafeArea())
             .navigationTitle("手动标定球场")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(saving ? "保存中…" : "完成") { Task { await save() } }.disabled(points.count < 4 || saving)
-                }
-            }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
         }
+        .preferredColorScheme(.dark)
+        .interactiveDismissDisabled(!order.isEmpty)   // 拖点的时候别把整页划掉
+        .sensoryFeedback(trigger: dragging) { old, new in new != nil ? .impact(weight: .light) : old != nil ? .selection : nil }
+        .sensoryFeedback(.success, trigger: saved)
         .task { load() }
     }
 
@@ -226,32 +233,65 @@ struct ManualCourtView: View {
         .allowsHitTesting(false)
     }
 
+    /// 现在要点哪个点，和已经点的准不准。
     private var prompt: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 12) {
             if let n = current {
-                Text("请点：\(Self.names.firstIndex(of: n)! + 1) · \(L10n.term(ManualCal.labels[n] ?? n))").font(.headline)
+                HStack(alignment: .center, spacing: 12) {
+                    Text("\(Self.names.firstIndex(of: n)! + 1)").font(Night.num(16)).foregroundStyle(Night.onAccent)
+                        .frame(minWidth: 32, minHeight: 32).background(Night.accent, in: Circle())
+                    Text(Self.heading(L10n.term(ManualCal.labels[n] ?? n))).font(.ui(size: 20, weight: .bold)).foregroundStyle(Night.text)
+                }
+                .accessibilityElement(children: .combine)
                 Text("看不到这个点就「跳过」。至少 4 个点，6 个以上远端更准。按住已经放好的点可以慢慢挪，放大镜里黄十字对准白线交叉处。")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.ui(size: 14)).foregroundStyle(Night.secondary)
             } else {
-                Text("所有点都问完了，检查绿线是否压在白线上，然后点「完成」。").font(.headline)
+                Text("所有点都问完了，检查绿线是否压在白线上，然后点「完成」。").font(.ui(size: 17, weight: .bold)).foregroundStyle(Night.text)
             }
             if let c = fit {
-                Text(String(localized: "\(points.count) 个点，平均误差 \(String(format: "%.1f", c.reprojectionErrorPx)) 像素")
-                     + (ManualCal.suspect(c).map { $0.1 < c.reprojectionErrorPx / 2 && c.reprojectionErrorPx > 3 ? String(localized: "，「\(L10n.term(ManualCal.labels[$0.0] ?? $0.0))」可能点偏了") : "" } ?? ""))
-                    .font(.footnote)
+                let off = ManualCal.suspect(c).flatMap { $0.1 < c.reprojectionErrorPx / 2 && c.reprojectionErrorPx > 3 ? $0.0 : nil }
+                let sure = points.count > 4   // 只有 4 个点时误差总是 0，说明不了准不准
+                Label {
+                    Text(String(localized: "\(points.count) 个点，平均误差 \(String(format: "%.1f", c.reprojectionErrorPx)) 像素")
+                         + (off.map { String(localized: "，「\(L10n.term(ManualCal.labels[$0] ?? $0))」可能点偏了") } ?? ""))
+                } icon: {
+                    Image(systemName: off != nil ? "exclamationmark.triangle.fill" : sure ? "checkmark.circle.fill" : "circle.dashed")
+                }
+                .font(.ui(size: 14, weight: .semibold)).foregroundStyle(off != nil ? Night.red : sure ? Night.green : Night.secondary)
             }
-            if let e = error { Text(e).font(.footnote).foregroundStyle(.red) }
-            HStack {
-                Button("跳过") { if let n = current { skipped.insert(n) } }.disabled(current == nil)
-                Button("撤销") {
+            if let e = error { Text(e).font(.ui(size: 14)).foregroundStyle(Night.red) }
+        }
+        .nightCard(padding: 16, radius: 20)
+    }
+
+    /// 英文的点名是小写的（别处夹在句子里用），单独做标题时首字母大写。
+    private static func heading(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
+
+    private var buttons: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                small("跳过", off: current == nil) { if let n = current { skipped.insert(n) } }
+                small("撤销", off: order.isEmpty && skipped.isEmpty) {
                     if let n = order.popLast() { points[n] = nil } else if let s = Self.names.last(where: skipped.contains) { skipped.remove(s) }
                 }
-                Spacer()
-                Button("全部清掉", role: .destructive) { points = [:]; order = []; skipped = [] }
+                small("全部清掉", color: Night.red, off: points.isEmpty && skipped.isEmpty) { points = [:]; order = []; skipped = [] }
             }
-            .buttonStyle(.bordered)
+            Button(saving ? "保存中…" : "完成") { Task { await save() } }
+                .buttonStyle(NightPrimaryButtonStyle(height: 52))
+                .opacity(points.count < 4 || saving ? 0.4 : 1).disabled(points.count < 4 || saving)
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 6)
+        .background { Night.bg.ignoresSafeArea(edges: .bottom) }
+    }
+
+    private func small(_ title: LocalizedStringKey, color: Color = Night.text, off: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.ui(size: 15, weight: .semibold)).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.7)
+                .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 48)
+                .background(Night.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .opacity(off ? 0.4 : 1)
+        }
+        .buttonStyle(.plain).disabled(off)
     }
 
     private func save() async {
@@ -261,6 +301,7 @@ struct ManualCourtView: View {
         let dir = dir, stem = stem
         do {
             try await Task.detached(priority: .userInitiated) { try ManualCourt.save(dir: dir, stem: stem, points: pts) }.value
+            saved = true
             onDone()
             dismiss()
         } catch {

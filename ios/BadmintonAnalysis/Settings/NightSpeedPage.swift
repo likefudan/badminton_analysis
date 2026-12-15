@@ -73,18 +73,18 @@ struct NightSpeedPage: View {
                                   size: 168, width: 12, color: test.running ? Night.tint : Night.dim)
                         VStack(spacing: 2) {
                             Text(headline).font(Night.num(40)).foregroundStyle(Night.text).lineLimit(1).minimumScaleFactor(0.6)
-                            Text(subline).font(.system(size: 13)).foregroundStyle(Night.secondary)
+                            Text(subline).font(.ui(size: 13)).foregroundStyle(Night.secondary)
                         }
                         .padding(.horizontal, 20)
                     }
                     .frame(width: 168, height: 168)
-                    Text(caption).font(.system(size: 14)).foregroundStyle(Night.secondary).multilineTextAlignment(.center)
+                    Text(caption).font(.ui(size: 14)).foregroundStyle(Night.secondary).multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
 
                 if let e = test.error {
-                    Label(e, systemImage: "exclamationmark.triangle").font(.system(size: 14)).foregroundStyle(Night.red)
+                    Label(e, systemImage: "exclamationmark.triangle").font(.ui(size: 14)).foregroundStyle(Night.red)
                 }
 
                 Button(buttonTitle) { test.start() }
@@ -93,7 +93,7 @@ struct NightSpeedPage: View {
                     .opacity(test.running || jobs.hasActive ? 0.4 : 1)
                 if jobs.hasActive && !test.running {
                     Text("有录像正在分析，等它分析完再测，不然两边会互相拖慢。")
-                        .font(.system(size: 13)).foregroundStyle(Night.secondary)
+                        .font(.ui(size: 13)).foregroundStyle(Night.secondary)
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
@@ -140,10 +140,10 @@ struct NightSpeedPage: View {
 
     private func line(_ icon: String, _ title: LocalizedStringKey, _ sub: LocalizedStringKey) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon).font(.system(size: 17)).foregroundStyle(Night.secondary).frame(width: 24)
+            Image(systemName: icon).font(.ui(size: 17)).foregroundStyle(Night.secondary).frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.text)
-                Text(sub).font(.system(size: 13)).foregroundStyle(Night.secondary)
+                Text(title).font(.ui(size: 15, weight: .semibold)).foregroundStyle(Night.text)
+                Text(sub).font(.ui(size: 13)).foregroundStyle(Night.secondary)
             }
         }
     }

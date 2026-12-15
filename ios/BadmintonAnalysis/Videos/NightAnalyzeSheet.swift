@@ -47,7 +47,7 @@ struct NightAnalyzeSheet: View {
                     facts
                     if !models.isReady { modelCard }
                     if let error {
-                        Label(error, systemImage: "exclamationmark.triangle").font(.system(size: 14)).foregroundStyle(Night.red)
+                        Label(error, systemImage: "exclamationmark.triangle").font(.ui(size: 14)).foregroundStyle(Night.red)
                     }
                 }
                 .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
@@ -73,9 +73,9 @@ struct NightAnalyzeSheet: View {
     private var picker: some View {
         PhotosPicker(selection: $picked, maxSelectionCount: 20, selectionBehavior: .ordered, matching: .videos, preferredItemEncoding: .current) {
             VStack(spacing: 10) {
-                Image(systemName: "video.badge.plus").font(.system(size: 34)).foregroundStyle(Night.tint)
-                Text("从相册选录像").font(.system(size: 19, weight: .bold)).foregroundStyle(Night.text)
-                Text("可以一次选几段，按选的顺序一段一段分析").font(.system(size: 14)).foregroundStyle(Night.secondary)
+                Image(systemName: "video.badge.plus").font(.ui(size: 34)).foregroundStyle(Night.tint)
+                Text("从相册选录像").font(.ui(size: 19, weight: .bold)).foregroundStyle(Night.text)
+                Text("可以一次选几段，按选的顺序一段一段分析").font(.ui(size: 14)).foregroundStyle(Night.secondary)
             }
             .frame(maxWidth: .infinity, minHeight: 168)
             .background(Night.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -90,10 +90,10 @@ struct NightAnalyzeSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Text(clips.count > 1 ? "\(clips.count) 段录像，按这个顺序分析" : "录像")
-                    .font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.secondary)
+                    .font(.ui(size: 15, weight: .semibold)).foregroundStyle(Night.secondary)
                 Spacer()
                 PhotosPicker(selection: $picked, maxSelectionCount: 20, selectionBehavior: .ordered, matching: .videos, preferredItemEncoding: .current) {
-                    Text("重选").font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.tint)
+                    Text("重选").font(.ui(size: 15, weight: .semibold)).foregroundStyle(Night.tint)
                 }
                 .disabled(loading)
             }
@@ -107,9 +107,9 @@ struct NightAnalyzeSheet: View {
             preview(c)
             if c.url != nil {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("名字").font(.system(size: 12, weight: .semibold)).foregroundStyle(Night.dim)
+                    Text("名字").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Night.dim)
                     TextField("", text: clip.title, prompt: Text(namePrompt(c)).foregroundStyle(Night.faint))
-                        .font(.system(size: 17, weight: .semibold)).foregroundStyle(Night.text)
+                        .font(.ui(size: 17, weight: .semibold)).foregroundStyle(Night.text)
                         .submitLabel(.done)
                         .focused($naming, equals: c.id)
                         .padding(.horizontal, 12).frame(height: 44)
@@ -123,7 +123,7 @@ struct NightAnalyzeSheet: View {
                 modeSwitch(clip.mode)
                 facts(c)
             } else if let e = c.error {
-                Label(e, systemImage: "exclamationmark.triangle").font(.system(size: 13)).foregroundStyle(Night.red)
+                Label(e, systemImage: "exclamationmark.triangle").font(.ui(size: 13)).foregroundStyle(Night.red)
             }
         }
         .nightCard(padding: 12, radius: 22)
@@ -145,11 +145,11 @@ struct NightAnalyzeSheet: View {
                 if c.loading {
                     VStack(spacing: 8) {
                         ProgressView().tint(Night.secondary)
-                        Text("从相册取原片…").font(.system(size: 13)).foregroundStyle(Night.secondary)
+                        Text("从相册取原片…").font(.ui(size: 13)).foregroundStyle(Night.secondary)
                     }
                 } else if c.url != nil {
                     Button { naming = nil; playing = c.id } label: {
-                        Image(systemName: "play.fill").font(.system(size: 20)).foregroundStyle(Night.text)
+                        Image(systemName: "play.fill").font(.ui(size: 20)).foregroundStyle(Night.text)
                             .frame(width: 52, height: 52).nightGlass(in: Circle())
                     }
                     .accessibilityLabel("播放预览")
@@ -161,7 +161,7 @@ struct NightAnalyzeSheet: View {
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(alignment: .topTrailing) {
             Button { remove(c.id) } label: {
-                Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Night.text)
+                Image(systemName: "xmark").font(.ui(size: 13, weight: .bold)).foregroundStyle(Night.text)
                     .frame(width: 30, height: 30).nightGlass(in: Circle())
             }
             .padding(8)
@@ -209,7 +209,7 @@ struct NightAnalyzeSheet: View {
     private func fact(_ value: String, _ label: LocalizedStringKey, strong: Bool = false) -> some View {
         VStack(spacing: 2) {
             Text(value).font(Night.num(16)).foregroundStyle(strong ? Night.tint : Night.text).lineLimit(1).minimumScaleFactor(0.7)
-            Text(label).font(.system(size: 11)).foregroundStyle(Night.secondary).lineLimit(1)
+            Text(label).font(.ui(size: 12)).foregroundStyle(Night.secondary).lineLimit(1)
         }
         .frame(maxWidth: .infinity)
     }
@@ -241,7 +241,7 @@ struct NightAnalyzeSheet: View {
         let on = mode.wrappedValue == value
         return Button { mode.wrappedValue = value } label: {
             Label(title, systemImage: icon)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.ui(size: 15, weight: .semibold))
                 .foregroundStyle(on ? Night.onAccent : Night.secondary)
                 .frame(maxWidth: .infinity, minHeight: 38)
                 .background(on ? Night.accent : Color.clear, in: Capsule())
@@ -267,10 +267,10 @@ struct NightAnalyzeSheet: View {
 
     private func fact(_ icon: String, _ title: LocalizedStringKey, _ sub: LocalizedStringKey) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon).font(.system(size: 17)).foregroundStyle(Night.secondary).frame(width: 24)
+            Image(systemName: icon).font(.ui(size: 17)).foregroundStyle(Night.secondary).frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.text)
-                Text(sub).font(.system(size: 13)).foregroundStyle(Night.secondary)
+                Text(title).font(.ui(size: 15, weight: .semibold)).foregroundStyle(Night.text)
+                Text(sub).font(.ui(size: 13)).foregroundStyle(Night.secondary)
             }
         }
     }
@@ -278,19 +278,19 @@ struct NightAnalyzeSheet: View {
     /// App 里不带分析模型：第一次分析时下载（ModelStore），不用登录。
     private var modelCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("第一次要先下载分析模型").font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.text)
+            Text("第一次要先下载分析模型").font(.ui(size: 15, weight: .semibold)).foregroundStyle(Night.text)
             switch models.phase {
             case .downloading, .installing:
                 ProgressView(value: models.fraction).tint(Night.tint)
                 Text(models.phase == .installing ? "在手机上准备模型…" : "已下载 \(models.received / 1_048_576)/\(models.total / 1_048_576) MB")
-                    .font(.system(size: 13)).foregroundStyle(Night.secondary)
+                    .font(.ui(size: 13)).foregroundStyle(Night.secondary)
             case .failed(let message):
-                Text(message).font(.system(size: 13)).foregroundStyle(Night.red)
+                Text(message).font(.ui(size: 13)).foregroundStyle(Night.red)
             default:
                 EmptyView()
             }
             Text("约 \(models.pendingBytes.map { $0 > 0 ? max(1, $0 / 1_048_576) : 200 } ?? 200) MB，建议连 Wi‑Fi。点「开始分析」后自动下载，下完就开始；断了会接着下，以后不用再下。")
-                .font(.system(size: 13)).foregroundStyle(Night.secondary)
+                .font(.ui(size: 13)).foregroundStyle(Night.secondary)
         }
         .nightCard(padding: 16, radius: 20)
     }
@@ -300,9 +300,9 @@ struct NightAnalyzeSheet: View {
         let ests = ready.compactMap { c in c.frames.flatMap { Pace.estimate(frames: $0, height: c.meta["height"]) } }
         return VStack(spacing: 8) {
             if loading {
-                HStack(spacing: 8) { ProgressView().tint(Night.secondary); Text("从相册取原片…").font(.system(size: 14)).foregroundStyle(Night.secondary) }
+                HStack(spacing: 8) { ProgressView().tint(Night.secondary); Text("从相册取原片…").font(.ui(size: 14)).foregroundStyle(Night.secondary) }
             } else if n > 1, ests.count == n {
-                Text("\(n) 段一共约 \(short(ests.map(\.seconds).reduce(0, +)))").font(.system(size: 14)).foregroundStyle(Night.secondary)
+                Text("\(n) 段一共约 \(short(ests.map(\.seconds).reduce(0, +)))").font(.ui(size: 14)).foregroundStyle(Night.secondary)
             }
             Button(n > 1 ? "开始分析这 \(n) 段" : "开始分析") { begin() }
                 .buttonStyle(NightPrimaryButtonStyle())

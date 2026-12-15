@@ -88,9 +88,10 @@ struct FullTimeline: View {
                 Spacer()
                 Text(Fmt.clock(shown.1))
             }
-            .font(.system(size: 11).monospacedDigit()).foregroundStyle(Night.dim).lineLimit(1).minimumScaleFactor(0.8)
+            .font(.ui(size: 12).monospacedDigit()).foregroundStyle(Night.dim).lineLimit(1).minimumScaleFactor(0.8)
             status.padding(.top, 6)
         }
+        .sensoryFeedback(trigger: current) { _, new in drag == nil || new == nil ? nil : .selection }   // dragging into a rally
         .onAppear { clock.attach(player) }
         .onChange(of: ObjectIdentifier(player)) { _, _ in clock.attach(player) }
     }
@@ -148,12 +149,12 @@ struct FullTimeline: View {
                         }
                         .overlay {
                             if x1 - x0 > 22 {
-                                Text("\(s.n)").font(.system(size: 11, weight: .semibold)).foregroundStyle(Night.onSide)
+                                Text("\(s.n)").font(.ui(size: 11, weight: .semibold)).foregroundStyle(Night.onSide)
                             }
                         }
                         .overlay(alignment: .topTrailing) {
                             if s.edited && x1 - x0 > 14 {
-                                Image(systemName: "pencil").font(.system(size: 8, weight: .bold)).foregroundStyle(Night.onSide).padding(3)
+                                Image(systemName: "pencil").font(.ui(size: 8, weight: .bold)).foregroundStyle(Night.onSide).padding(3)
                             }
                         }
                         .frame(width: max(3, x1 - x0), height: h)
@@ -203,8 +204,8 @@ struct FullTimeline: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(statusText.0).font(.system(size: 15, weight: .bold)).foregroundStyle(Night.text).lineLimit(1)
-                    Text(statusText.1).font(.system(size: 12).monospacedDigit()).foregroundStyle(Night.secondary).lineLimit(1)
+                    Text(statusText.0).font(.ui(size: 15, weight: .bold)).foregroundStyle(Night.text).lineLimit(1)
+                    Text(statusText.1).font(.ui(size: 13).monospacedDigit()).foregroundStyle(Night.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 if let i = current {
@@ -228,7 +229,7 @@ struct FullTimeline: View {
 
     private func stepButton(_ title: LocalizedStringKey, _ d: Int) -> some View {
         Button { step(d) } label: {
-            Text(title).font(.system(size: 13)).foregroundStyle(Night.soft)
+            Text(title).font(.ui(size: 13)).foregroundStyle(Night.soft)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background(Night.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
@@ -308,6 +309,8 @@ struct RallyEditView: View {
     @State private var length = 1.0
     @State private var limits = (0.0, 1.0)
     @State private var allHits: [Double] = []
+    @State private var nudges = 0
+    @State private var saved = false
 
     private let stripH: CGFloat = 56
     private let minLen = 1.0
@@ -336,6 +339,8 @@ struct RallyEditView: View {
     }
 
     private var hitsIn: Int { allHits.filter { $0 >= a && $0 <= b }.count }
+    /// A handle is against the rally next to it, or against the other handle.
+    private var stopped: Bool { ready && (a <= limits.0 + 0.001 || b >= limits.1 - 0.001 || b - a <= minLen + 0.001) }
     private var changed: Bool { abs(a - start.startS) > 0.01 || abs(b - start.endS) > 0.01 }
 
     var body: some View {
@@ -346,7 +351,7 @@ struct RallyEditView: View {
                     .background(Color.black)
                     .overlay(alignment: .topLeading) {
                         Text(showing == "开始" ? LocalizedStringKey("画面：开始 \(Fmt.clockTenths(a))") : LocalizedStringKey("画面：结束 \(Fmt.clockTenths(b))"))
-                            .font(.system(size: 12)).foregroundStyle(Night.soft)
+                            .font(.ui(size: 13)).foregroundStyle(Night.soft)
                             .padding(.horizontal, 9).padding(.vertical, 4)
                             .background(Night.bg.opacity(0.72), in: Capsule())
                             .padding(10)
@@ -361,7 +366,7 @@ struct RallyEditView: View {
                         Spacer()
                         Text(Fmt.clock(window.1))
                     }
-                    .font(.system(size: 11).monospacedDigit()).foregroundStyle(Night.dim).padding(.horizontal, 16).padding(.top, 6)
+                    .font(.ui(size: 12).monospacedDigit()).foregroundStyle(Night.dim).padding(.horizontal, 16).padding(.top, 6)
                     HStack(spacing: 10) {
                         endCard("开始", value: a, program: start.programStartS, isStart: true)
                         endCard("结束", value: b, program: start.programEndS, isStart: false)
@@ -374,7 +379,7 @@ struct RallyEditView: View {
                             .buttonStyle(NightOutlineButtonStyle(height: 48))
                     }
                     .padding(.horizontal, 16).padding(.top, 12)
-                    Text(note).font(.system(size: 13)).foregroundStyle(Night.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(note).font(.ui(size: 13)).foregroundStyle(Night.secondary).fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 16).padding(.top, 14)
                     if start.editId != nil {
                         wide("还原成程序切的", Night.text) {
@@ -400,6 +405,11 @@ struct RallyEditView: View {
         .navigationTitle(start.n.map { String(localized: "调整回合 \($0)") } ?? String(localized: "加一个回合"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        // a tick for every hit a handle passes, a knock where it cannot go further
+        .sensoryFeedback(trigger: hitsIn) { _, _ in grab == nil ? nil : .selection }
+        .sensoryFeedback(trigger: stopped) { _, now in now && grab != nil ? .impact(weight: .medium) : nil }
+        .sensoryFeedback(.impact(weight: .light), trigger: nudges)
+        .sensoryFeedback(.success, trigger: saved)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("保存") { save() }.fontWeight(.bold).disabled(!(changed || start.editId == nil && start.lastFrame == nil))
@@ -515,9 +525,9 @@ struct RallyEditView: View {
             return d < 0 ? String(localized: "提前 \(v) 秒") : String(localized: "推后 \(v) 秒")
         }()
         return VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.system(size: 12)).foregroundStyle(Night.secondary)
+            Text(title).font(.ui(size: 13)).foregroundStyle(Night.secondary)
             Text(Fmt.clockTenths(value)).font(Night.num(24)).foregroundStyle(Night.text)
-            Text(delta).font(.system(size: 12)).foregroundStyle(d.map { abs($0) < 0.05 } ?? true ? Night.dim : Night.far)
+            Text(delta).font(.ui(size: 13)).foregroundStyle(d.map { abs($0) < 0.05 } ?? true ? Night.dim : Night.far)
             HStack(spacing: 6) {
                 nudge("早 0.5 秒") { move(isStart, -0.5) }
                 nudge("晚 0.5 秒") { move(isStart, 0.5) }
@@ -530,7 +540,7 @@ struct RallyEditView: View {
 
     private func nudge(_ title: LocalizedStringKey, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.system(size: 14)).foregroundStyle(Night.text).lineLimit(1).minimumScaleFactor(0.8)
+            Text(title).font(.ui(size: 14)).foregroundStyle(Night.text).lineLimit(1).minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background(Night.chip, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
@@ -539,7 +549,7 @@ struct RallyEditView: View {
 
     private func wide(_ title: LocalizedStringKey, _ color: Color, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(color)
+            Text(title).font(.ui(size: 14, weight: .semibold)).foregroundStyle(color)
                 .frame(maxWidth: .infinity, minHeight: 46)
                 .background(Night.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
@@ -549,6 +559,7 @@ struct RallyEditView: View {
     // MARK: actions
 
     private func move(_ isStart: Bool, _ d: Double) {
+        nudges += 1
         let (lo, hi) = limits
         if isStart { a = min(b - minLen, max(lo, a + d)); show(a, "开始") } else { b = max(a + minLen, min(hi, b + d)); show(b, "结束") }
     }
@@ -577,6 +588,7 @@ struct RallyEditView: View {
                           programStartS: start.programStartS, programEndS: start.programEndS,
                           winner: start.winner)
         model.saveEdit(e)
+        saved = true
         dismiss()
     }
 

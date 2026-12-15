@@ -84,7 +84,7 @@ struct NightResultView: View {
                     if let s = jobs.refinishStatus[v.id], jobs.refinishing == v.id {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small).tint(Night.secondary)
-                            Text(s).font(.system(size: 12)).foregroundStyle(Night.secondary).lineLimit(1)
+                            Text(s).font(.ui(size: 13)).foregroundStyle(Night.secondary).lineLimit(1)
                         }
                         .padding(.horizontal, 16).padding(.top, 10)
                     }
@@ -170,15 +170,15 @@ struct NightResultView: View {
     private func attachOriginal(_ v: Video) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             if let f = jobs.attaching[v.id] {
-                ProgressView(value: f) { Text("正在存全程视频 \(Int(f * 100))%").font(.system(size: 12)).foregroundStyle(Night.secondary) }
+                ProgressView(value: f) { Text("正在存全程视频 \(Int(f * 100))%").font(.ui(size: 13)).foregroundStyle(Night.secondary) }
                     .tint(Night.accent)
             } else {
                 Button { askOriginal = true } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: "film").font(.system(size: 14)).foregroundStyle(Night.secondary)
-                        Text("没留原录像，看不了全程").font(.system(size: 13)).foregroundStyle(Night.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                        Image(systemName: "film").font(.ui(size: 14)).foregroundStyle(Night.secondary)
+                        Text("没留原录像，看不了全程").font(.ui(size: 13)).foregroundStyle(Night.secondary).lineLimit(1).minimumScaleFactor(0.8)
                         Spacer(minLength: 8)
-                        Text("补上").font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.tint)
+                        Text("补上").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Night.tint)
                         NightChevron()
                     }
                     .padding(.horizontal, 14).frame(minHeight: 44)
@@ -221,7 +221,7 @@ struct NightResultView: View {
                 .overlay {
                     if let cover = v.coverName {
                         RemoteImage(videoId: v.id, name: cover, size: v.result(cover)?.size, contentMode: .fill)
-                    } else { Night.surface2.overlay(Image(systemName: "video").font(.system(size: 30)).foregroundStyle(Night.dim)) }
+                    } else { Night.surface2.overlay(Image(systemName: "video").font(.ui(size: 30)).foregroundStyle(Night.dim)) }
                 }
                 .clipped()
         }
@@ -229,8 +229,8 @@ struct NightResultView: View {
 
     private func titleBlock(_ v: Video) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(v.displayTitle).font(.system(size: 24, weight: .bold)).foregroundStyle(Night.text).lineLimit(2)
-            Text(metaLine(v)).font(.system(size: 13)).foregroundStyle(Night.secondary)
+            Text(v.displayTitle).font(.ui(size: 24, weight: .bold)).foregroundStyle(Night.text).lineLimit(2)
+            Text(metaLine(v)).font(.ui(size: 13)).foregroundStyle(Night.secondary)
         }
         .padding(.horizontal, 16).padding(.top, 18)
         .onGeometryChange(for: Bool.self) { $0.frame(in: .global).maxY < 96 } action: { titleGone = $0 }
@@ -240,7 +240,7 @@ struct NightResultView: View {
     private func smallTitle(_ v: Video, _ t: RallyTable?, tap: @escaping () -> Void) -> some View {
         Button(action: tap) {
             HStack(spacing: 10) {
-                Text(v.displayTitle).font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.text).lineLimit(1)
+                Text(v.displayTitle).font(.ui(size: 15, weight: .semibold)).foregroundStyle(Night.text).lineLimit(1)
                 if let t, t.judged > 0 {
                     HStack(spacing: 0) {
                         Text("\(t.sides["near"] ?? 0)").foregroundStyle(Night.near)
@@ -249,11 +249,11 @@ struct NightResultView: View {
                     }
                     .font(Night.num(15)).fixedSize()
                     if t.judged < t.total {
-                        Text("已判 \(t.judged)/\(t.total)").font(.system(size: 11, weight: .medium).monospacedDigit()).foregroundStyle(Night.secondary).fixedSize()
+                        Text("已判 \(t.judged)/\(t.total)").font(.ui(size: 12, weight: .medium).monospacedDigit()).foregroundStyle(Night.secondary).fixedSize()
                     }
                 }
             }
-            .padding(.horizontal, 18).frame(height: 44)
+            .padding(.horizontal, 18).frame(minHeight: 44)
             .contentShape(Capsule())
             .nightGlass(in: Capsule(), interactive: true)
         }
@@ -398,7 +398,7 @@ struct RallyStrip: View {
                     dot(Night.near, "近端赢")
                     dot(Night.far, "远端赢")
                 }
-                .font(.system(size: 12)).foregroundStyle(Night.secondary)
+                .font(.ui(size: 13)).foregroundStyle(Night.secondary)
             }
         }
     }
@@ -453,7 +453,7 @@ struct NightOverview: View {
                     .font(Night.num(44)).fixedSize()
                     // 没判完的时候说清楚，免得把它当成最终比分
                     if t.judged < t.total {
-                        Text("已判 \(t.judged)/\(t.total)").font(.system(size: 12, weight: .semibold).monospacedDigit()).foregroundStyle(Night.soft)
+                        Text("已判 \(t.judged)/\(t.total)").font(.ui(size: 13, weight: .semibold).monospacedDigit()).foregroundStyle(Night.soft)
                             .padding(.horizontal, 10).padding(.vertical, 3).background(Night.chip, in: Capsule()).fixedSize()
                     }
                 }
@@ -462,16 +462,16 @@ struct NightOverview: View {
             Rectangle().fill(Night.line).frame(height: 1)
             HStack {
                 Text(t.judged < t.total ? "不是最终比分" : "\(t.total) 个回合都判出来了")
-                    .font(.system(size: 13)).foregroundStyle(Night.secondary)
+                    .font(.ui(size: 13)).foregroundStyle(Night.secondary)
                 Spacer()
                 if edit && t.judged < t.total {
                     Button("补标剩下的 \(t.total - t.judged) 个", action: label)
-                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.tint)
+                        .font(.ui(size: 14, weight: .semibold)).foregroundStyle(Night.tint)
                         .frame(minHeight: 44)
                 } else if edit && clashN > 0 {
-                    Button("\(clashN) 个和发球对不上", action: label).font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.red).frame(minHeight: 44)
+                    Button("\(clashN) 个和发球对不上", action: label).font(.ui(size: 14, weight: .semibold)).foregroundStyle(Night.red).frame(minHeight: 44)
                 } else if edit {
-                    Button("改判", action: label).font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.tint).frame(minHeight: 44)
+                    Button("改判", action: label).font(.ui(size: 14, weight: .semibold)).foregroundStyle(Night.tint).frame(minHeight: 44)
                 }
             }
         }
@@ -480,8 +480,8 @@ struct NightOverview: View {
 
     private func sideBlock(_ title: LocalizedStringKey, _ names: [String], _ color: Color, _ align: HorizontalAlignment) -> some View {
         VStack(alignment: align, spacing: 3) {
-            Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(color)
-            ForEach(names, id: \.self) { Text($0).font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.text).lineLimit(1) }
+            Text(title).font(.ui(size: 13, weight: .semibold)).foregroundStyle(color)
+            ForEach(names, id: \.self) { Text($0).font(.ui(size: 15, weight: .semibold)).foregroundStyle(Night.text).lineLimit(1) }
         }
         .frame(maxWidth: .infinity, alignment: align == .leading ? .leading : .trailing)
     }
@@ -499,17 +499,17 @@ struct NightOverview: View {
         let players = mv["players"].array
         let most = max(1, players.compactMap { $0["distance_m"].double }.max() ?? 1)
         return VStack(alignment: .leading, spacing: 16) {
-            Text("跑动").font(.system(size: 18, weight: .bold)).foregroundStyle(Night.text)
+            Text("跑动").font(.ui(size: 18, weight: .bold)).foregroundStyle(Night.text)
             ForEach(players.indices, id: \.self) { i in
                 let p = players[i]
                 let id = p["id"].string ?? "?"
                 let d = p["distance_m"].double ?? 0
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(name(id)).font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.text)
+                        Text(name(id)).font(.ui(size: 15, weight: .semibold)).foregroundStyle(Night.text)
                         Spacer()
                         Text("\(Int(d.rounded()))").font(Night.num(20)).foregroundStyle(Night.text)
-                        Text("米").font(.system(size: 12, weight: .semibold)).foregroundStyle(Night.secondary)
+                        Text("米").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Night.secondary)
                     }
                     GeometryReader { g in
                         ZStack(alignment: .leading) {
@@ -519,7 +519,7 @@ struct NightOverview: View {
                     }
                     .frame(height: 8)
                     Text("平均 \(Fmt.num(p["mean_speed_mps"].double, 1)) 米/秒 · 最快 \(Fmt.num(p["max_speed_mps"].double, 1)) 米/秒")
-                        .font(.system(size: 12)).foregroundStyle(Night.secondary)
+                        .font(.ui(size: 13)).foregroundStyle(Night.secondary)
                 }
             }
         }
@@ -528,12 +528,12 @@ struct NightOverview: View {
 
     private func points(_ t: RallyTable) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("得失分").font(.system(size: 18, weight: .bold)).foregroundStyle(Night.text).padding(.bottom, 8)
+            Text("得失分").font(.ui(size: 18, weight: .bold)).foregroundStyle(Night.text).padding(.bottom, 8)
             Grid(alignment: .trailing, horizontalSpacing: 8, verticalSpacing: 0) {
                 GridRow {
                     Text("").gridColumnAlignment(.leading)
                     ForEach([String(localized: "制胜球"), String(localized: "主动失误"), String(localized: "受迫失误")], id: \.self) {
-                        Text($0).font(.system(size: 12)).foregroundStyle(Night.secondary)
+                        Text($0).font(.ui(size: 13)).foregroundStyle(Night.secondary)
                             .frame(maxWidth: .infinity, minHeight: 28, alignment: .trailing)
                     }
                 }
@@ -543,7 +543,7 @@ struct NightOverview: View {
                     GridRow {
                         HStack(spacing: 8) {
                             Circle().fill(Night.side(p.side)).frame(width: 8, height: 8)
-                            Text(name(p.id)).font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.text).lineLimit(1)
+                            Text(name(p.id)).font(.ui(size: 15, weight: .semibold)).foregroundStyle(Night.text).lineLimit(1).minimumScaleFactor(0.7)
                         }
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         cell(p.winners, Night.text)
@@ -552,7 +552,7 @@ struct NightOverview: View {
                     }
                 }
             }
-            Text("只算判出谁赢的 \(t.judged) 个回合。").font(.system(size: 12)).foregroundStyle(Night.secondary).padding(.top, 8)
+            Text("只算判出谁赢的 \(t.judged) 个回合。").font(.ui(size: 13)).foregroundStyle(Night.secondary).padding(.top, 8)
         }
         .nightCard(padding: 16)
     }
@@ -566,8 +566,8 @@ struct NightOverview: View {
         let list = (model.movement?["players"].array ?? []).map { name($0["id"].string ?? "?") }
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("球员名字").font(.system(size: 16, weight: .semibold)).foregroundStyle(Night.text)
-                Text(L10n.list(list)).font(.system(size: 13)).foregroundStyle(Night.secondary).lineLimit(1)
+                Text("球员名字").font(.ui(size: 16, weight: .semibold)).foregroundStyle(Night.text)
+                Text(L10n.list(list)).font(.ui(size: 13)).foregroundStyle(Night.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
             if edit { Button("改名字", action: names).buttonStyle(NightOutlineButtonStyle()) }
