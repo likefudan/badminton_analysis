@@ -11,7 +11,8 @@ let package = Package(
         .target(name: "CJNI"),
         // LiteRT's C API; libLiteRt.so is linked from the Maven package (build_native.sh passes -L)
         .target(name: "CLiteRT", linkerSettings: [.linkedLibrary("LiteRt")]),
-        .target(name: "BANative", dependencies: ["CJNI", "CLiteRT", .product(name: "AnalysisKit", package: "AnalysisKit")]),
+        .target(name: "CNDKMedia", linkerSettings: [.linkedLibrary("mediandk"), .linkedLibrary("android")]),
+        .target(name: "BANative", dependencies: ["CJNI", "CLiteRT", "CNDKMedia", .product(name: "AnalysisKit", package: "AnalysisKit")]),
     ],
     swiftLanguageModes: [.v5]
 )

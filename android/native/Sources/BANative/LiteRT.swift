@@ -11,6 +11,7 @@ final class LiteRTModel {
     struct Tensor {
         let name: String
         let shape: [Int]
+        var isInt32 = false
         var count: Int { shape.reduce(1, *) }
     }
 
@@ -74,7 +75,9 @@ final class LiteRTModel {
                 }
                 var type = LiteRtRankedTensorType()
                 try check(LiteRtGetRankedTensorType(t, &type), "张量类型")
-                guard type.element_type == kLiteRtElementTypeFloat32 else { throw BridgeError("模型的输入输出不是 float32") }
+                guard type.element_type == kLiteRtElementTypeFloat32 || type.element_type == kLiteRtElementTypeInt32 else {
+                    throw BridgeError("模型的输入输出不是 float32 / int32")
+                }
                 let rank = Int(type.layout.rank)
                 let shape = withUnsafeBytes(of: type.layout.dimensions) { Array($0.bindMemory(to: Int32.self).prefix(rank)).map(Int.init) }
                 var req: LiteRtTensorBufferRequirements?
@@ -82,7 +85,7 @@ final class LiteRTModel {
                 else { try check(LiteRtGetCompiledModelOutputBufferRequirements(cm, 0, i, &req), "输出要求") }
                 var buf: LiteRtTensorBuffer?
                 try check(LiteRtCreateManagedTensorBufferFromRequirements(env, &type, req, &buf), "张量内存")
-                ts.append(Tensor(name: name.map { String(cString: $0) } ?? "\(i)", shape: shape))
+                ts.append(Tensor(name: name.map { String(cString: $0) } ?? "\(i)", shape: shape, isInt32: type.element_type == kLiteRtElementTypeInt32))
                 bufs.append(buf)
             }
             return (ts, bufs)
@@ -106,6 +109,15 @@ final class LiteRTModel {
         try check(LiteRtLockTensorBuffer(inBufs[i], &p, kLiteRtTensorBufferLockModeWrite), "写输入")
         defer { LiteRtUnlockTensorBuffer(inBufs[i]) }
         return try body(UnsafeMutableBufferPointer(start: p!.assumingMemoryBound(to: Float.self), count: inputs[i].count))
+    }
+
+    /// Fill an int32 input.
+    func writeInt32(input i: Int, _ values: [Int32]) throws {
+        var p: UnsafeMutableRawPointer?
+        try check(LiteRtLockTensorBuffer(inBufs[i], &p, kLiteRtTensorBufferLockModeWrite), "写输入")
+        defer { LiteRtUnlockTensorBuffer(inBufs[i]) }
+        let dst = p!.assumingMemoryBound(to: Int32.self)
+        for k in 0..<inputs[i].count { dst[k] = k < values.count ? values[k] : 0 }
     }
 
     /// Read output `i` after `run`.

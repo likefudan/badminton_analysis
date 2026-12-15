@@ -1,0 +1,16 @@
+{
+  "准备分析": {"en": "Getting ready", "zh-Hant": "準備分析"},
+  "羽毛球分析": {"en": "Badminton Analysis", "zh-Hant": "羽球分析"},
+  "分析通知": {"en": "Analysis", "zh-Hant": "分析通知"},
+  "找不到录像，请重新添加": {"en": "The recording is gone; add it again", "zh-Hant": "找不到錄影，請重新加入"},
+  "还没有下载分析模型": {"en": "The analysis models are not downloaded yet", "zh-Hant": "還沒有下載分析模型"},
+  "录像在这台手机上分析，不用登录，也不上传。": {"en": "Recordings are analyzed on this phone. No sign-in, no upload.", "zh-Hant": "錄影在這支手機上分析，不用登入，也不上傳。"},
+  "可以锁屏或去用别的 App，通知栏里能看到进度": {"en": "You can lock the phone or use other apps; the progress shows in the notifications.", "zh-Hant": "可以鎖定螢幕或去用別的 App，通知欄裡能看到進度"},
+  "通知栏里能看到进度。被系统停下的话，回到 App 时会从停下的地方接着分析。": {"en": "The progress shows in the notifications. If the system stops it, it goes on from there when you open the app again.", "zh-Hant": "通知欄裡能看到進度。被系統停下的話，回到 App 時會從停下的地方接著分析。"},
+  "录像和结果只留在这台手机里": {"en": "Recordings and results stay on this phone", "zh-Hant": "錄影和結果只留在這支手機裡"},
+  "录像和分析结果都留在这台手机里。": {"en": "Your recordings and results stay on this phone.", "zh-Hant": "錄影和分析結果都留在這支手機裡。"},
+  "录像在这台手机上分析，用的就是这一套分析模型。它不在安装包里，第一次分析前要下载一次。": {"en": "Recordings are analyzed on this phone with this set of models. They are not in the app download; they are downloaded once before the first analysis.", "zh-Hant": "錄影在這支手機上分析，用的就是這一套分析模型。它不在安裝包裡，第一次分析前要下載一次。"},
+  "每位球员一份短报告的草稿：程序从统计数字里选出一个优点、最多两个改进点，各配一条训练。想要更自然的说法，可以复制下面的提示词去问你自己的 AI。": {"en": "A short draft report for each player: the app picks one strength and at most two things to improve from the numbers, each with a drill. For more natural wording, copy the prompt below into your own AI.", "zh-Hant": "每位球員一份短報告的草稿：程式從統計數字裡選出一個優點、最多兩個改進點，各配一條訓練。想要更自然的說法，可以複製下面的提示詞去問你自己的 AI。"},
+  "把提示词（每位球员一份短报告的草稿：一个优点、最多两个改进点和对应的训练，只有文字）复制出来，粘贴到你常用的 AI 里，它会改写成更自然的教练点评，也可以接着追问。": {"en": "Copy the prompt (a short draft report for each player: one strength, at most two things to improve and the matching drills, text only), paste it into the AI you usually use, and it rewrites it as more natural coaching feedback. You can keep asking it questions too.", "zh-Hant": "把提示詞（每位球員一份短報告的草稿：一個優點、最多兩個改進點和對應的訓練，只有文字）複製出來，貼上到你常用的 AI 裡，它會改寫成更自然的教練點評，也可以接著追問。"},
+  "更多：改标题、球员名字、存视频、删除": {"en": "More: edit title, player names, save videos, delete", "zh-Hant": "更多：改標題、球員名字、存影片、刪除"}
+}

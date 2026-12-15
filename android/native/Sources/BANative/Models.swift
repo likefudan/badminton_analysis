@@ -234,3 +234,25 @@ final class PersonRunner {
 
 /// Milliseconds since some fixed point.
 func now() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e6 }
+
+/// BST-CG-AP (bst_CG_AP_JnB_bone, MIT) on LiteRT, float32 on the CPU (scripts/android/convert_bst.py): one clip
+/// a call (Strokes.Clip) -> the softmax of the 35 classes. The iPhone's BSTModel.
+final class BSTRunner {
+    let model: LiteRTModel
+    init(path: String) throws {
+        model = try LiteRTModel(path: path, accelerator: .cpu)  // small: the CPU gives PyTorch's numbers
+        guard model.inputs.count == 4, model.inputs[3].isInt32 else { throw BridgeError("击球类型模型的输入不对") }
+    }
+
+    func probs(_ clip: Strokes.Clip) throws -> [Double] {
+        func fill(_ i: Int, _ v: [Float]) throws {
+            try model.write(input: i) { dst in
+                for k in 0..<dst.count { dst[k] = k < v.count ? v[k] : 0 }
+            }
+        }
+        try fill(0, clip.pose); try fill(1, clip.shuttle); try fill(2, clip.pos)
+        try model.writeInt32(input: 3, [Int32(clip.length)])
+        try model.run()
+        return try model.read(output: 0) { $0.map(Double.init) }
+    }
+}
