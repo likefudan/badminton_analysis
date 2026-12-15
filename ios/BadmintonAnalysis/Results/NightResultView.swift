@@ -17,8 +17,13 @@ struct NightResultView: View {
     @State private var editing: RallyEditStart?
     @State private var originalPick: PhotosPickerItem?
     @State private var scroll = ScrollPosition()
+    @State private var collapsed = false     // 往下滚时底栏收起来
+    @State private var titleGone = false     // 页面里的标题滚出去了，顶上滑进来一条小标题
+    @State private var forward = true        // 新标签在右边还是左边，内容从那一边滑进来
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var still
 
+    static let icons: [ResultModel.Tab: String] = [.overview: "square.grid.2x2", .strokes: "figure.badminton", .cards: "sportscourt", .review: "sparkles"]
     static var tabs: [(ResultModel.Tab, String)] { [(.overview, String(localized: "概览")), (.strokes, String(localized: "击球")),
                                                     (.cards, String(localized: "tab.cards", defaultValue: "跑位")), (.review, String(localized: "AI 教练"))] }
 
@@ -34,7 +39,13 @@ struct NightResultView: View {
             if let v = video {
                 content(v)
             } else {
-                ContentUnavailableView("找不到这段录像", systemImage: "video.slash", description: Text("可能已经删除"))
+                ContentUnavailableView {
+                    Label("找不到这段录像", systemImage: "video.slash")
+                } description: {
+                    Text("可能已经删除")
+                } actions: {
+                    Button("返回") { dismiss() }.buttonStyle(NightOutlineButtonStyle())
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -43,8 +54,6 @@ struct NightResultView: View {
         // 顶栏藏起来以后状态栏归这一页管，内嵌的播放器会把它也藏掉，这里说明要留着
         .statusBarHidden(false)
         .background(SwipeBackEnabler())
-        .nightFloatingBar(edge: .bottom) { bottomBar }
-        .nightStatusBarScrim()
     }
 
     private func content(_ v: Video) -> some View {
@@ -75,9 +84,11 @@ struct NightResultView: View {
                         }
                         .padding(.horizontal, 16).padding(.top, 10)
                     }
-                    titleBlock(v)
+                    titleBlock(v).id("title")
                     tab(v, edit: edit, table: table)
                         .environmentObject(model)
+                        .id(model.tab)
+                        .transition(still ? .opacity : .asymmetric(insertion: .offset(x: forward ? 40 : -40).combined(with: .opacity), removal: .opacity))
                         .padding(.horizontal, 16).padding(.top, 14)
                 }
                 .padding(.bottom, 24)
@@ -91,6 +102,12 @@ struct NightResultView: View {
                 }
             }
             .scrollPosition($scroll)
+            .collapsesOnScroll($collapsed)
+            .nightTopTitle(shown: titleGone) { smallTitle(v, table) { withAnimation { proxy.scrollTo("top", anchor: .top) } } }
+            .nightGlassBar {
+                NightTabBar(items: Self.tabs.map { .init(id: $0.0, label: $0.1, icon: Self.icons[$0.0] ?? "circle") },
+                            selection: model.tab, collapsed: $collapsed, select: { pick($0, proxy) }, back: { dismiss() }, more: { manage = .menu })
+            }
             .onChange(of: model.seekTick) { _, _ in withAnimation { proxy.scrollTo("top", anchor: .top) } }
         }
         .refreshable { await store.refresh(); await model.load(v, canEdit: edit) }
@@ -189,50 +206,45 @@ struct NightResultView: View {
             Text(metaLine(v)).font(.system(size: 13)).foregroundStyle(Night.secondary)
         }
         .padding(.horizontal, 16).padding(.top, 18)
+        .onGeometryChange(for: Bool.self) { $0.frame(in: .global).maxY < 96 } action: { titleGone = $0 }
+    }
+
+    /// 顶上滑进来的小标题：名字和比分，点一下回到视频。
+    private func smallTitle(_ v: Video, _ t: RallyTable?, tap: @escaping () -> Void) -> some View {
+        Button(action: tap) {
+            HStack(spacing: 10) {
+                Text(v.displayTitle).font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.text).lineLimit(1)
+                if let t, t.judged > 0 {
+                    HStack(spacing: 0) {
+                        Text("\(t.sides["near"] ?? 0)").foregroundStyle(Night.near)
+                        Text(" : ").foregroundStyle(Night.secondary)
+                        Text("\(t.sides["far"] ?? 0)").foregroundStyle(Night.far)
+                    }
+                    .font(Night.num(15)).fixedSize()
+                }
+            }
+            .padding(.horizontal, 18).frame(height: 44)
+            .contentShape(Capsule())
+            .nightGlass(in: Capsule(), interactive: true)
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 40)
+        .accessibilityHint("回到视频")
+    }
+
+    /// 换标签。已经滚到视频下面时，新标签从它的开头看起，不停在上一个标签滚到的地方。
+    private func pick(_ t: ResultModel.Tab, _ proxy: ScrollViewProxy) {
+        guard t != model.tab else { return }
+        let order = Self.tabs.map(\.0)
+        forward = (order.firstIndex(of: t) ?? 0) > (order.firstIndex(of: model.tab) ?? 0)
+        if titleGone { proxy.scrollTo("title", anchor: .top) }
+        withAnimation(.smooth(duration: 0.3)) { model.tab = t }
     }
 
     private func metaLine(_ v: Video) -> String {
         var parts = [Fmt.short(v.shotAt), L10n.singles(!v.isDoubles)]
         if let d = v.meta?["duration"].double { parts.append(Fmt.dur(d)) }
         return parts.joined(separator: " · ")
-    }
-
-    /// 底部悬浮的栏：返回、四个标签、更多。
-    private var bottomBar: some View {
-        HStack(spacing: 8) {
-            NightGlassCircle(size: 52, action: { dismiss() }) {
-                Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold))
-            }
-            .accessibilityLabel("返回")
-            if video != nil {
-                HStack(spacing: 0) {
-                    ForEach(Self.tabs, id: \.0) { t, label in
-                        let on = model.tab == t
-                        Button { withAnimation(.snappy(duration: 0.2)) { model.tab = t } } label: {
-                            Text(label)
-                                .font(.system(size: 14, weight: on ? .bold : .medium))
-                                .foregroundStyle(on ? Night.onAccent : Night.soft)
-                                .lineLimit(1).minimumScaleFactor(0.7)  // English labels are longer
-                                .padding(.horizontal, 6)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                                .background(on ? Night.accent : Color.clear, in: Capsule())
-                                .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(on ? .isSelected : [])
-                    }
-                }
-                .padding(4)
-                .nightGlass(in: Capsule())
-                NightGlassCircle(size: 52, action: { manage = .menu }) {
-                    Image(systemName: "ellipsis").font(.system(size: 18, weight: .semibold))
-                }
-                .accessibilityLabel("更多：改标题、球员名字、存视频、重新分析、删除")
-            } else {
-                Spacer()
-            }
-        }
-        .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 2)
     }
 
     @ViewBuilder

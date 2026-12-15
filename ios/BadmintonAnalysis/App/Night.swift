@@ -278,9 +278,11 @@ extension View {
 
     /// 悬浮栏和悬浮按钮的底：iOS 26 起是系统的玻璃，更早的系统用半透明材质。
     @ViewBuilder
-    func nightGlass<S: Shape>(in shape: S, interactive: Bool = false) -> some View {
+    func nightGlass<S: Shape>(in shape: S, interactive: Bool = false, tint: Color? = nil) -> some View {
         if #available(iOS 26.0, *), !Night.legacyBars {
-            glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+            glassEffect(.regular.tint(tint).interactive(interactive), in: shape)
+        } else if let tint {
+            background(tint, in: shape)
         } else {
             background(.ultraThinMaterial, in: shape).overlay(shape.stroke(Night.line, lineWidth: 1))
         }
