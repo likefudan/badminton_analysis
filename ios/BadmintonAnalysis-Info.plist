@@ -13,6 +13,11 @@
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).analyze-later</string>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).analyze.*</string>
 	</array>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 </dict>

@@ -5,7 +5,7 @@ import SwiftUI
 
 /// 结果页：回放视频顶到状态栏下面，下面一条时间条（一格一个回合，竖线可以拖），再下面是当前标签的内容。
 /// 没有顶栏：返回、四个标签（概览、击球、跑位、AI 教练）和「…」（改标题、重新分析、删除）都在底部一条悬浮的栏里，
-/// 滚到哪里都够得着。
+/// 往下滚时收起，往回滚展开。视频滚出去以后缩成右下角的小窗，标题从顶上滑进来。
 struct NightResultView: View {
     let videoId: String
     @EnvironmentObject var store: VideoStore
@@ -19,6 +19,10 @@ struct NightResultView: View {
     @State private var scroll = ScrollPosition()
     @State private var collapsed = false     // 往下滚时底栏收起来
     @State private var titleGone = false     // 页面里的标题滚出去了，顶上滑进来一条小标题
+    @State private var heroGone = false      // 顶部的视频滚出去了，右下角放小窗
+    @State private var miniClosed = false    // 这次滚下来把小窗关掉了；回到顶部或者点了某一拍再打开
+    @State private var askOriginal = false
+    @State private var pickOriginal = false
     @State private var forward = true        // 新标签在右边还是左边，内容从那一边滑进来
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var still
@@ -63,6 +67,7 @@ struct NightResultView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     hero(v).id("top")
+                        .onGeometryChange(for: Bool.self) { $0.frame(in: .global).maxY < 130 } action: { heroGone = $0 }
                     if let table, !table.rows.isEmpty, let name = model.mainVideo(v) {
                         if name == DeviceJobs.fullName {
                             FullTimeline(spans: model.fullSpans(table), player: model.player(v, name),
@@ -76,7 +81,6 @@ struct NightResultView: View {
                                 .padding(.horizontal, 16).padding(.top, 4)
                         }
                     }
-                    if !v.has(DeviceJobs.fullName) && jobs.job(v.id)?.state == .done { attachOriginal(v) }
                     if let s = jobs.refinishStatus[v.id], jobs.refinishing == v.id {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small).tint(Night.secondary)
@@ -85,6 +89,7 @@ struct NightResultView: View {
                         .padding(.horizontal, 16).padding(.top, 10)
                     }
                     titleBlock(v).id("title")
+                    if !v.has(DeviceJobs.fullName) && jobs.job(v.id)?.state == .done { attachOriginal(v) }
                     tab(v, edit: edit, table: table)
                         .environmentObject(model)
                         .id(model.tab)
@@ -108,9 +113,21 @@ struct NightResultView: View {
                 NightTabBar(items: Self.tabs.map { .init(id: $0.0, label: $0.1, icon: Self.icons[$0.0] ?? "circle") },
                             selection: model.tab, collapsed: $collapsed, select: { pick($0, proxy) }, back: { dismiss() }, more: { manage = .menu })
             }
-            .onChange(of: model.seekTick) { _, _ in withAnimation { proxy.scrollTo("top", anchor: .top) } }
+            .overlay(alignment: .bottomTrailing) {
+                if heroGone, !miniClosed, let name = model.mainVideo(v) {
+                    MiniPlayer(player: model.player(v, name),
+                               expand: { withAnimation { proxy.scrollTo("top", anchor: .top) } },
+                               close: { withAnimation(.smooth(duration: 0.3)) { miniClosed = true } })
+                        .padding(.trailing, 12)
+                        .padding(.bottom, collapsed ? 4 : 68)   // 底栏收起时右下角空着，小窗落下来
+                        .transition(still ? .opacity : .scale(scale: 0.6, anchor: .bottomTrailing).combined(with: .opacity))
+                }
+            }
+            .animation(.smooth(duration: 0.3), value: heroGone)
+            // 点了某一拍：看得见大视频就在上面放；滚下来了就在小窗里放，页面不动
+            .onChange(of: model.seekTick) { _, _ in if heroGone { withAnimation(.smooth(duration: 0.3)) { miniClosed = false } } }
+            .onChange(of: heroGone) { _, gone in if !gone { miniClosed = false } }
         }
-        .refreshable { await store.refresh(); await model.load(v, canEdit: edit) }
         .sheet(item: $manage) { start in
             NightManageSheet(video: v, start: start)
                 .environmentObject(model).environmentObject(store).environmentObject(jobs)
@@ -149,27 +166,37 @@ struct NightResultView: View {
     // MARK: pieces
 
     /// Analysed before the app kept full.mp4: pick the original again to see the whole recording and fix rallies.
-    @ViewBuilder
+    /// One line; what it is for is told when it is tapped.
     private func attachOriginal(_ v: Video) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("这段是旧版本分析的，App 里没留原录像").font(.system(size: 15, weight: .bold)).foregroundStyle(Night.text)
-            Text("从相册再选一次同一段录像，就能在上面看全程、调回合的开始和结束。App 会另存一份 720p 的（每 10 分钟约 150 MB）。")
-                .font(.system(size: 12)).foregroundStyle(Night.secondary).fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 6) {
             if let f = jobs.attaching[v.id] {
                 ProgressView(value: f) { Text("正在存全程视频 \(Int(f * 100))%").font(.system(size: 12)).foregroundStyle(Night.secondary) }
                     .tint(Night.accent)
             } else {
-                PhotosPicker(selection: $originalPick, matching: .videos, preferredItemEncoding: .current) {
-                    Text("从相册选原录像").font(.system(size: 14, weight: .bold)).foregroundStyle(Night.onAccent)
-                        .padding(.horizontal, 18).frame(minHeight: 44)
-                        .background(Night.accent, in: Capsule())
+                Button { askOriginal = true } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "film").font(.system(size: 14)).foregroundStyle(Night.secondary)
+                        Text("没留原录像，看不了全程").font(.system(size: 13)).foregroundStyle(Night.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                        Spacer(minLength: 8)
+                        Text("补上").font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.tint)
+                        NightChevron()
+                    }
+                    .padding(.horizontal, 14).frame(minHeight: 44)
+                    .background(Night.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .contentShape(Rectangle())
                 }
-                if let e = jobs.attachError[v.id] { Text(e).font(.footnote).foregroundStyle(Night.red) }
+                .buttonStyle(.plain)
             }
+            if let e = jobs.attachError[v.id] { Text(e).font(.footnote).foregroundStyle(Night.red) }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .nightCard(padding: 14, radius: 18)
         .padding(.horizontal, 16).padding(.top, 12)
+        .alert("这段是旧版本分析的，App 里没留原录像", isPresented: $askOriginal) {
+            Button("从相册选原录像") { pickOriginal = true }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("从相册再选一次同一段录像，就能在上面看全程、调回合的开始和结束。App 会另存一份 720p 的（每 10 分钟约 150 MB）。")
+        }
+        .photosPicker(isPresented: $pickOriginal, selection: $originalPick, matching: .videos, preferredItemEncoding: .current)
         .onChange(of: originalPick) { _, item in
             guard let item else { return }
             originalPick = nil
@@ -221,6 +248,9 @@ struct NightResultView: View {
                         Text("\(t.sides["far"] ?? 0)").foregroundStyle(Night.far)
                     }
                     .font(Night.num(15)).fixedSize()
+                    if t.judged < t.total {
+                        Text("已判 \(t.judged)/\(t.total)").font(.system(size: 11, weight: .medium).monospacedDigit()).foregroundStyle(Night.secondary).fixedSize()
+                    }
                 }
             }
             .padding(.horizontal, 18).frame(height: 44)
@@ -414,17 +444,24 @@ struct NightOverview: View {
         return VStack(spacing: 14) {
             HStack(alignment: .center) {
                 sideBlock("近端", sideNames(t, "near"), Night.near, .leading)
-                HStack(spacing: 0) {
-                    Text("\(t.sides["near"] ?? 0)").foregroundStyle(Night.near)
-                    Text(" : ").foregroundStyle(Night.dim)
-                    Text("\(t.sides["far"] ?? 0)").foregroundStyle(Night.far)
+                VStack(spacing: 2) {
+                    HStack(spacing: 0) {
+                        Text("\(t.sides["near"] ?? 0)").foregroundStyle(Night.near)
+                        Text(" : ").foregroundStyle(Night.dim)
+                        Text("\(t.sides["far"] ?? 0)").foregroundStyle(Night.far)
+                    }
+                    .font(Night.num(44)).fixedSize()
+                    // 没判完的时候说清楚，免得把它当成最终比分
+                    if t.judged < t.total {
+                        Text("已判 \(t.judged)/\(t.total)").font(.system(size: 12, weight: .semibold).monospacedDigit()).foregroundStyle(Night.soft)
+                            .padding(.horizontal, 10).padding(.vertical, 3).background(Night.chip, in: Capsule()).fixedSize()
+                    }
                 }
-                .font(Night.num(44)).fixedSize()
                 sideBlock("远端", sideNames(t, "far"), Night.far, .trailing)
             }
             Rectangle().fill(Night.line).frame(height: 1)
             HStack {
-                Text(t.judged < t.total ? "\(t.total) 个回合里判出 \(t.judged) 个" : "\(t.total) 个回合都判出来了")
+                Text(t.judged < t.total ? "不是最终比分" : "\(t.total) 个回合都判出来了")
                     .font(.system(size: 13)).foregroundStyle(Night.secondary)
                 Spacer()
                 if edit && t.judged < t.total {

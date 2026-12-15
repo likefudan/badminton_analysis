@@ -12,6 +12,7 @@ struct NightHomeView: View {
     @State private var path: [String] = DemoData.arg("-demoOpen").map { [$0] } ?? SelfTest.openActive
 
     @State private var collapsed = false     // 往下滚时主按钮缩成一个加号
+    @Namespace private var zoom              // 点一段录像，它的卡片放大成结果页
     @State private var titleGone = false     // 「录像」两个大字滚出去了
 
     private var unfinished: [DeviceJobs.Job] { jobs.unfinished }
@@ -28,7 +29,7 @@ struct NightHomeView: View {
                             NightEmptyHome { showNew = true }
                         } else {
                             if let f = featured {
-                                NavigationLink(value: f.id) { NightFeaturedCard(video: f, info: summary.info[f.id]) }
+                                NavigationLink(value: f.id) { NightFeaturedCard(video: f, info: summary.info[f.id]).matchedTransitionSource(id: f.id, in: zoom) }
                                     .buttonStyle(.plain)
                             }
                             inProgress
@@ -48,7 +49,7 @@ struct NightHomeView: View {
             .nightGlassBar { if !isEmpty { startButton } }
             .background(Night.bg.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: String.self) { NightRecordingView(id: $0) }
+            .navigationDestination(for: String.self) { NightRecordingView(id: $0).navigationTransition(.zoom(sourceID: $0, in: zoom)) }
             .fullScreenCover(isPresented: $showNew) { NightAnalyzeSheet().environmentObject(jobs) }
             .sheet(isPresented: $showMe, onDismiss: { AppLanguage.shared.settle() }) {
                 NightMeSheet().environmentObject(app).environmentObject(store).environmentObject(jobs)
@@ -82,7 +83,7 @@ struct NightHomeView: View {
         if !unfinished.isEmpty {
             VStack(spacing: 10) {
                 ForEach(unfinished) { job in
-                    NavigationLink(value: job.id) { NightJobRow(job: job) }.buttonStyle(.plain)
+                    NavigationLink(value: job.id) { NightJobRow(job: job).matchedTransitionSource(id: job.id, in: zoom) }.buttonStyle(.plain)
                 }
             }
         }
@@ -98,7 +99,7 @@ struct NightHomeView: View {
                     Text("\(earlier.count) 段").font(.system(size: 14)).foregroundStyle(Night.secondary)
                 }
                 ForEach(earlier) { v in
-                    NavigationLink(value: v.id) { NightVideoRow(video: v) }.buttonStyle(.plain)
+                    NavigationLink(value: v.id) { NightVideoRow(video: v).matchedTransitionSource(id: v.id, in: zoom) }.buttonStyle(.plain)
                 }
             }
         }
@@ -186,10 +187,10 @@ struct NightFeaturedCard: View {
                             HStack(spacing: 0) {
                                 Text("\(info.near)").foregroundStyle(Night.near)
                                 Text(" : ").foregroundStyle(Night.dim)
-                                Text("\(info.far)").foregroundStyle(Night.text)
+                                Text("\(info.far)").foregroundStyle(Night.far)
                             }
                             .font(Night.num(26))
-                            Text("判出的比分").font(.system(size: 12)).foregroundStyle(Night.secondary)
+                            Text(info.judged < info.total ? "已判 \(info.judged)/\(info.total)" : "比分").font(.system(size: 12)).foregroundStyle(Night.secondary)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
