@@ -9,7 +9,9 @@ let package = Package(
     dependencies: [.package(path: "../../ios/AnalysisKit")],
     targets: [
         .target(name: "CJNI"),
-        .target(name: "BANative", dependencies: ["CJNI", .product(name: "AnalysisKit", package: "AnalysisKit")]),
+        // LiteRT's C API; libLiteRt.so is linked from the Maven package (build_native.sh passes -L)
+        .target(name: "CLiteRT", linkerSettings: [.linkedLibrary("LiteRt")]),
+        .target(name: "BANative", dependencies: ["CJNI", "CLiteRT", .product(name: "AnalysisKit", package: "AnalysisKit")]),
     ],
     swiftLanguageModes: [.v5]
 )

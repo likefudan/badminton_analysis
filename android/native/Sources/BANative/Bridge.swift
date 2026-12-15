@@ -10,6 +10,7 @@ enum Bridge {
             switch method {
             case "version": res = .object([("bridge", .int(1))])
             case "selfTest": res = try SelfTest.run(arg)
+            case "modelCheck": res = try ModelCheck.run(arg)
             default: throw BridgeError("unknown method \(method)")
             }
             return Data(res.serialized(indent: nil).utf8)

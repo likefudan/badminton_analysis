@@ -14,6 +14,7 @@ val buildSwift by tasks.registering(Exec::class) {
     inputs.dir("${rootProject.projectDir}/native/Sources")
     inputs.file("${rootProject.projectDir}/native/Package.swift")
     inputs.file("${root}/scripts/android/build_native.sh")
+    inputs.file("${rootProject.projectDir}/gradle/libs.versions.toml")
     outputs.dir(swiftOut)
 }
 
@@ -50,6 +51,7 @@ tasks.named("preBuild") { dependsOn(buildSwift) }
 
 dependencies {
     implementation(libs.androidx.core.ktx)
+    implementation(libs.litert)  // libLiteRt.so, which libBANative.so calls (LiteRT C API)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(platform(libs.compose.bom))
