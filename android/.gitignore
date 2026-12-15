@@ -2,3 +2,9 @@
 models/*
 !models/convert_report.json
 models_onnx/
+.gradle/
+build/
+app/build/
+native/.build-android/
+native/.build/
+local.properties
