@@ -19,7 +19,7 @@ struct MiniPlayer: View {
             .background(Color.black)
             .overlay {
                 if !playing {
-                    Image(systemName: "play.fill").font(.system(size: 22)).foregroundStyle(.white).shadow(color: .black.opacity(0.6), radius: 6)
+                    Image(systemName: "play.fill").font(.ui(size: 22)).foregroundStyle(.white).shadow(color: .black.opacity(0.6), radius: 6)
                 }
             }
             .contentShape(Rectangle())
@@ -61,7 +61,7 @@ struct MiniPlayer: View {
 
     private func corner(_ icon: String, _ label: LocalizedStringKey, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+            Image(systemName: icon).font(.ui(size: 10, weight: .bold)).foregroundStyle(.white)
                 .frame(width: 24, height: 24).background(.black.opacity(0.5), in: Circle())
                 .padding(6).padding(4)      // 看着小，点得到的地方 44 点
                 .contentShape(Rectangle())

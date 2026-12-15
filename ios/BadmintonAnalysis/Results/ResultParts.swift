@@ -12,70 +12,67 @@ struct WaitingNote: View {
         Text(video.jobStatus == "archived"
              ? "这一段的结果已经清理。"
              : "这段录像没有这一项结果。")
-            .font(.subheadline).foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .card()
+            .font(.ui(size: 15)).foregroundStyle(Night.secondary)
+            .nightCard(radius: 20)
     }
 }
 
-struct SectionTitle: View {
-    let text: LocalizedStringKey
-    init(_ text: LocalizedStringKey) { self.text = text }
-    var body: some View { Text(text).font(.title3.bold()) }
-}
-
+/// 「球员名字」那一页：上面是带编号的图，下面一行一个人。
 struct PlayersBox: View {
     let video: Video
-    let edit: Bool
     @EnvironmentObject var model: ResultModel
-    @EnvironmentObject var store: VideoStore
     @State private var inputs: [String: String] = [:]
     @State private var note: String?
     @State private var saving = false
+    @State private var saved = 0
+    @FocusState private var typing: String?
 
     private var list: [JSONValue] { model.movement?["players"].array ?? [] }
+    private var ids: [String] { list.map { $0["id"].string ?? "?" } }
     private var pic: ResultFile? { video.results.first { $0.name == "players.png" || $0.name == "players.jpg" } }
 
     var body: some View {
-        if pic != nil || !list.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                SectionTitle("球员是谁")
-                if let pic { ZoomableResultImage(videoId: video.id, name: pic.name, size: pic.size) }
-                if edit && !list.isEmpty { editor } else { readOnly }
+        VStack(alignment: .leading, spacing: 16) {
+            if let pic {
+                ZoomableResultImage(videoId: video.id, name: pic.name, size: pic.size)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             }
-            .card()
-            .onAppear { inputs = video.playerNames ?? [:] }
-        }
-    }
-
-    private func side(_ p: JSONValue) -> String { p["side"].string.map { L10n.side($0) } ?? "" }
-
-    private var readOnly: some View {
-        let names = model.names(video)
-        return VStack(alignment: .leading, spacing: 4) {
-            ForEach(list.indices, id: \.self) { i in
-                let id = list[i]["id"].string ?? "?"
-                Text("**\(id) 号** \(side(list[i]))：\(names[id] ?? L10n.player(id))")
+            if list.isEmpty {
+                WaitingNote(video: video)
+            } else {
+                Text("照着上面图里的编号填名字，空着就还叫「球员 N」。名字只属于这一段录像。")
+                    .font(.ui(size: 14)).foregroundStyle(Night.secondary).padding(.horizontal, 4)
+                fields
+                Button(saving ? "保存中…" : "保存名字") { Task { await save() } }
+                    .buttonStyle(NightPrimaryButtonStyle(height: 52)).opacity(saving ? 0.5 : 1).disabled(saving)
+                if let note { Text(note).font(.ui(size: 14)).foregroundStyle(Night.secondary).padding(.horizontal, 4) }
             }
         }
+        .sensoryFeedback(.success, trigger: saved)
+        .onAppear { inputs = video.playerNames ?? [:] }
     }
 
-    private var editor: some View {
+    private var fields: some View {
         let baked = model.bakedNames()
-        return VStack(alignment: .leading, spacing: 8) {
-            Text("照着上面图里的编号填名字，空着就还叫「球员 N」。名字只属于这一段录像。")
-                .font(.footnote).foregroundStyle(.secondary)
+        return NightGroup {
             ForEach(list.indices, id: \.self) { i in
-                let id = list[i]["id"].string ?? "?"
-                HStack {
-                    Text(String(localized: "\(id) 号") + (side(list[i]).isEmpty ? "" : " · " + side(list[i]))).lineLimit(1).minimumScaleFactor(0.75).frame(width: L10n.lang == "en" ? 124 : 90, alignment: .leading)
-                    TextField(baked[id].map(L10n.name) ?? L10n.player(id), text: Binding(get: { inputs[id] ?? "" }, set: { inputs[id] = String($0.prefix(20)) }))
-                        .textFieldStyle(.roundedBorder)
+                let id = ids[i], side = list[i]["side"].string
+                HStack(spacing: 12) {
+                    Text(id).font(Night.num(15)).foregroundStyle(Night.onSide)
+                        .frame(minWidth: 30, minHeight: 30).background(Night.side(side), in: Circle())
+                    TextField(text: Binding(get: { inputs[id] ?? "" }, set: { inputs[id] = String($0.prefix(20)) }),
+                              prompt: Text(verbatim: baked[id].map(L10n.name) ?? L10n.player(id)).foregroundStyle(Night.dim)) { Text("\(id) 号") }
+                        .font(.ui(size: 17, weight: .semibold)).foregroundStyle(Night.text)
+                        .autocorrectionDisabled()
+                        .focused($typing, equals: id)
+                        .submitLabel(i + 1 < list.count ? .next : .done)
+                        .onSubmit { typing = i + 1 < list.count ? ids[i + 1] : nil }
+                    if let side { Text(L10n.side(side)).font(.ui(size: 13)).foregroundStyle(Night.secondary).fixedSize() }
                 }
+                .padding(.horizontal, 16).frame(minHeight: 60)
+                .contentShape(Rectangle())
+                .onTapGesture { typing = id }
             }
-            Button(saving ? "保存中…" : "保存名字") { Task { await save() } }
-                .buttonStyle(.soft).disabled(saving)
-            if let note { Text(note).font(.footnote).foregroundStyle(.secondary) }
         }
     }
 
@@ -88,8 +85,10 @@ struct PlayersBox: View {
             if !v.isEmpty { body["names"]![id] = v }
             body["shown"]![id] = names[id] ?? "球员 \(id)"   // 写进结果文件的默认名字和 Mac 上一样，显示时再翻译
         }
+        typing = nil
         saving = true
         defer { saving = false }
+        saved += 1
         let jobs = DeviceJobs.shared
         jobs.setNames(video.id, names: body["names"]!, shown: body["shown"]!)
         if jobs.canRefinish(video.id) {

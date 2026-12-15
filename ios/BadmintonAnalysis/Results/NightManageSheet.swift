@@ -36,8 +36,8 @@ struct NightManageSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(video.displayTitle).font(.system(size: 24, weight: .bold)).foregroundStyle(Night.text).lineLimit(2)
-                        Text(meta).font(.system(size: 13)).foregroundStyle(Night.secondary)
+                        Text(video.displayTitle).font(.ui(size: 24, weight: .bold)).foregroundStyle(Night.text).lineLimit(2)
+                        Text(meta).font(.ui(size: 13)).foregroundStyle(Night.secondary)
                     }
                     .padding(.horizontal, 4)
                     NightGroup {
@@ -76,7 +76,7 @@ struct NightManageSheet: View {
                         }
                     }
                     Text("删除只删这台手机上的分析结果和回合视频，相册里的原片不受影响。")
-                        .font(.system(size: 13)).foregroundStyle(Night.secondary).padding(.horizontal, 4)
+                        .font(.ui(size: 13)).foregroundStyle(Night.secondary).padding(.horizontal, 4)
                 }
                 .buttonStyle(.plain)
                 .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 32)
@@ -142,21 +142,21 @@ struct NightManageSheet: View {
     private func content(_ page: Page) -> some View {
         switch page {
         case .names:
-            PlayersBox(video: video, edit: true)
+            PlayersBox(video: video)
         case .save:
             ForEach(files, id: \.0.name) { r, title in
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(Night.text)
+                    Text(title).font(.ui(size: 16, weight: .semibold)).foregroundStyle(Night.text)
                     SaveVideoButton(video: video, file: r)
                 }
                 .nightCard(padding: 16, radius: 20)
             }
-            Text("存的是剪好的回合视频。原片一直在相册里，App 不留。").font(.system(size: 13)).foregroundStyle(Night.secondary)
+            Text("存的是剪好的回合视频。原片一直在相册里，App 不留。").font(.ui(size: 13)).foregroundStyle(Night.secondary)
         case .court:
             ForEach(courtPictures, id: \.0.name) { r, note in
                 VStack(alignment: .leading, spacing: 10) {
                     ZoomableResultImage(videoId: video.id, name: r.name, size: r.size)
-                    Text(note).font(.system(size: 13)).foregroundStyle(Night.secondary)
+                    Text(note).font(.ui(size: 13)).foregroundStyle(Night.secondary)
                 }
                 .nightCard(padding: 12, radius: 20)
             }

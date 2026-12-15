@@ -144,7 +144,7 @@ struct NightTabBar<ID: Hashable>: View {
         NightGlassGroup {
             HStack(spacing: 8) {
                 NightGlassCircle(size: collapsed ? 48 : height, action: back) {
-                    Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold))
+                    Image(systemName: "chevron.left").font(.ui(size: 18, weight: .semibold))
                 }
                 .accessibilityLabel("返回")
                 tabs
@@ -152,7 +152,7 @@ struct NightTabBar<ID: Hashable>: View {
                     Spacer(minLength: 0)
                 } else {
                     NightGlassCircle(size: height, action: more) {
-                        Image(systemName: "ellipsis").font(.system(size: 18, weight: .semibold))
+                        Image(systemName: "ellipsis").font(.ui(size: 18, weight: .semibold))
                     }
                     .accessibilityLabel("更多：改标题、球员名字、存视频、重新分析、删除")
                     .transition(still ? .opacity : .move(edge: .trailing).combined(with: .opacity))
@@ -162,6 +162,7 @@ struct NightTabBar<ID: Hashable>: View {
         // 高度不跟着收起变：变了会改滚动的边距，内容会跳
         .frame(height: height)
         .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 2)
+        .dynamicTypeSize(...DynamicTypeSize.large)   // 和系统的标签栏一样不放大，按住会在屏幕中间放大显示
         .sensoryFeedback(.selection, trigger: ticks)
         .sensoryFeedback(.selection, trigger: selection)
     }
@@ -171,8 +172,8 @@ struct NightTabBar<ID: Hashable>: View {
             if collapsed {
                 Button { withAnimation(.smooth(duration: 0.35)) { collapsed = false } } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: items[index].icon).font(.system(size: 16, weight: .semibold))
-                        Text(items[index].label).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                        Image(systemName: items[index].icon).font(.ui(size: 16, weight: .semibold))
+                        Text(items[index].label).font(.ui(size: 15, weight: .semibold)).lineLimit(1)
                     }
                     .foregroundStyle(Night.text)
                     .padding(.horizontal, 18).frame(height: 48)
@@ -206,8 +207,8 @@ struct NightTabBar<ID: Hashable>: View {
                 ForEach(items.indices, id: \.self) { i in
                     let on = over == i
                     VStack(spacing: 3) {
-                        Image(systemName: items[i].icon).font(.system(size: 17, weight: on ? .semibold : .regular)).frame(height: 20)
-                        Text(items[i].label).font(.system(size: 11, weight: on ? .semibold : .medium))
+                        Image(systemName: items[i].icon).font(.ui(size: 17, weight: on ? .semibold : .regular)).frame(height: 20)
+                        Text(items[i].label).font(.ui(size: 11, weight: on ? .semibold : .medium))
                             .lineLimit(1).minimumScaleFactor(0.7)
                     }
                     .foregroundStyle(on ? Night.text : Night.soft)
@@ -215,6 +216,7 @@ struct NightTabBar<ID: Hashable>: View {
                     .contentShape(Rectangle())
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(items[i].label)
+                    .accessibilityShowsLargeContentViewer { Label(items[i].label, systemImage: items[i].icon) }
                     .accessibilityAddTraits(index == i ? [.isButton, .isSelected] : .isButton)
                     .accessibilityAction { select(items[i].id) }
                 }

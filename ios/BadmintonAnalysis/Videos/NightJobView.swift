@@ -83,7 +83,7 @@ struct NightJobView: View {
                         NightRing(progress: job.overall, size: 176, width: 12, color: job.state == .running ? Night.tint : Night.dim)
                         HStack(alignment: .firstTextBaseline, spacing: 2) {
                             Text("\(Int((job.overall * 100).rounded()))").font(Night.num(56)).foregroundStyle(Night.text)
-                            Text("%").font(.system(size: 20, weight: .semibold)).foregroundStyle(Night.secondary)
+                            Text("%").font(.ui(size: 20, weight: .semibold)).foregroundStyle(Night.secondary)
                         }
                     }
                     VStack(spacing: 18) {
@@ -94,18 +94,18 @@ struct NightJobView: View {
                 }
                 .padding(.top, 8)
                 VStack(spacing: 4) {
-                    Text(headline).font(.system(size: 22, weight: .bold)).foregroundStyle(Night.text).multilineTextAlignment(.center)
-                    Text(subline).font(.system(size: 14)).foregroundStyle(Night.secondary).multilineTextAlignment(.center)
-                    Text(meta + (job.redoOf != nil ? String(localized: " · 重新分析") : "")).font(.system(size: 13)).foregroundStyle(Night.dim).padding(.top, 2)
+                    Text(headline).font(.ui(size: 22, weight: .bold)).foregroundStyle(Night.text).multilineTextAlignment(.center)
+                    Text(subline).font(.ui(size: 14)).foregroundStyle(Night.secondary).multilineTextAlignment(.center)
+                    Text(meta + (job.redoOf != nil ? String(localized: " · 重新分析") : "")).font(.ui(size: 13)).foregroundStyle(Night.dim).padding(.top, 2)
                 }
             }
             .frame(maxWidth: .infinity)
             VStack(spacing: 8) {
                 Button { withAnimation(.snappy(duration: 0.2)) { showPerf.toggle() } } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: "gauge.with.dots.needle.33percent").font(.system(size: 13, weight: .semibold))
-                        Text("性能详情").font(.system(size: 14, weight: .semibold))
-                        Image(systemName: showPerf ? "chevron.up" : "chevron.down").font(.system(size: 11, weight: .semibold))
+                        Image(systemName: "gauge.with.dots.needle.33percent").font(.ui(size: 13, weight: .semibold))
+                        Text("性能详情").font(.ui(size: 14, weight: .semibold))
+                        Image(systemName: showPerf ? "chevron.up" : "chevron.down").font(.ui(size: 11, weight: .semibold))
                     }
                     .foregroundStyle(Night.secondary)
                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -114,7 +114,7 @@ struct NightJobView: View {
             }
             steps
             Text("手机发热是正常的。被系统停下的话，回到 App 或者充电时会从停下的地方接着分析。")
-                .font(.system(size: 13)).foregroundStyle(Night.secondary)
+                .font(.ui(size: 13)).foregroundStyle(Night.secondary)
             HStack(spacing: 12) {
                 if job.state == .running {
                     Button("暂停") { jobs.pause(job.id) }.buttonStyle(NightOutlineButtonStyle(height: 52))
@@ -155,17 +155,17 @@ struct NightJobView: View {
                     icon(status).frame(width: 20, height: 20)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(s.label)
-                            .font(.system(size: 15, weight: status == "running" ? .semibold : .regular))
+                            .font(.ui(size: 15, weight: status == "running" ? .semibold : .regular))
                             .foregroundStyle(status == "pending" || status == "skipped" ? Night.dim : Night.text)
                         if status == "running" || status == "failed", let d = job.stepDetail[s.rawValue], !d.isEmpty {
-                            Text(d).font(.system(size: 13)).foregroundStyle(status == "failed" ? Night.red : Night.secondary)
+                            Text(d).font(.ui(size: 13)).foregroundStyle(status == "failed" ? Night.red : Night.secondary)
                         }
                     }
                     Spacer(minLength: 8)
                     if status == "done", let t = job.stepSeconds[s.rawValue], t >= 1 {
-                        Text(Fmt.dur(t)).font(.system(size: 13).monospacedDigit()).foregroundStyle(Night.dim)
+                        Text(Fmt.dur(t)).font(.ui(size: 13).monospacedDigit()).foregroundStyle(Night.dim)
                     } else if status == "skipped" {
-                        Text("跳过").font(.system(size: 13)).foregroundStyle(Night.dim)
+                        Text("跳过").font(.ui(size: 13)).foregroundStyle(Night.dim)
                     }
                 }
                 .padding(.vertical, 7)
@@ -178,11 +178,11 @@ struct NightJobView: View {
     @ViewBuilder
     private func icon(_ status: String) -> some View {
         switch status {
-        case "done": Image(systemName: "checkmark.circle.fill").font(.system(size: 17)).foregroundStyle(Night.green).accessibilityLabel("做完了")
+        case "done": Image(systemName: "checkmark.circle.fill").font(.ui(size: 17)).foregroundStyle(Night.green).accessibilityLabel("做完了")
         case "running": NightRing(progress: job.fraction, size: 17, width: 3, color: job.state == .running ? Night.tint : Night.dim)
-        case "failed": Image(systemName: "xmark.circle.fill").font(.system(size: 17)).foregroundStyle(Night.red).accessibilityLabel("出错")
-        case "skipped": Image(systemName: "minus.circle").font(.system(size: 17)).foregroundStyle(Night.dim)
-        default: Image(systemName: "circle").font(.system(size: 17)).foregroundStyle(Night.muted).accessibilityLabel("还没开始")
+        case "failed": Image(systemName: "xmark.circle.fill").font(.ui(size: 17)).foregroundStyle(Night.red).accessibilityLabel("出错")
+        case "skipped": Image(systemName: "minus.circle").font(.ui(size: 17)).foregroundStyle(Night.dim)
+        default: Image(systemName: "circle").font(.ui(size: 17)).foregroundStyle(Night.muted).accessibilityLabel("还没开始")
         }
     }
 
@@ -190,22 +190,22 @@ struct NightJobView: View {
 
     private func problem(tag: LocalizedStringKey, title: LocalizedStringKey, text: String) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 24)).foregroundStyle(Night.red)
+            Image(systemName: "exclamationmark.triangle.fill").font(.ui(size: 24)).foregroundStyle(Night.red)
                 .frame(width: 56, height: 56).background(Night.red.opacity(0.14), in: Circle())
                 .padding(.top, 8)
             VStack(alignment: .leading, spacing: 6) {
-                Text(tag).font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.red)
-                Text(title).font(.system(size: 26, weight: .bold)).foregroundStyle(Night.text)
-                Text(meta).font(.system(size: 13)).foregroundStyle(Night.dim)
+                Text(tag).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Night.red)
+                Text(title).font(.ui(size: 26, weight: .bold)).foregroundStyle(Night.text)
+                Text(meta).font(.ui(size: 13)).foregroundStyle(Night.dim)
             }
-            Text(text).font(.system(size: 16)).foregroundStyle(Night.soft).lineSpacing(3)
+            Text(text).font(.ui(size: 16)).foregroundStyle(Night.soft).lineSpacing(3)
                 .textSelection(.enabled)
         }
     }
 
     private func remove(_ title: LocalizedStringKey) -> some View {
         Button(title) { confirmRemove = true }
-            .font(.system(size: 16, weight: .semibold)).foregroundStyle(Night.red)
+            .font(.ui(size: 16, weight: .semibold)).foregroundStyle(Night.red)
             .frame(maxWidth: .infinity, minHeight: 48)
     }
 
@@ -213,15 +213,15 @@ struct NightJobView: View {
         VStack(alignment: .leading, spacing: 12) {
             Button { withAnimation(.snappy(duration: 0.2)) { showDetail.toggle() } } label: {
                 HStack(spacing: 6) {
-                    Text("看技术细节").font(.system(size: 14, weight: .semibold))
-                    Image(systemName: showDetail ? "chevron.up" : "chevron.down").font(.system(size: 11, weight: .semibold))
+                    Text("看技术细节").font(.ui(size: 14, weight: .semibold))
+                    Image(systemName: showDetail ? "chevron.up" : "chevron.down").font(.ui(size: 11, weight: .semibold))
                 }
                 .foregroundStyle(Night.secondary)
                 .frame(maxWidth: .infinity, minHeight: 44)
             }
             if showDetail {
                 if !job.detail.isEmpty {
-                    Text(job.detail).font(.system(size: 13)).foregroundStyle(Night.secondary).textSelection(.enabled)
+                    Text(job.detail).font(.ui(size: 13)).foregroundStyle(Night.secondary).textSelection(.enabled)
                 }
                 steps
             }

@@ -136,7 +136,7 @@ struct NightMeView: View {
     /// 一行右边的灰字加箭头。
     private func trailing(_ text: String?) -> some View {
         HStack(spacing: 8) {
-            if let text { Text(text).font(.system(size: 15).monospacedDigit()).foregroundStyle(Night.secondary) }
+            if let text { Text(text).font(.ui(size: 15).monospacedDigit()).foregroundStyle(Night.secondary) }
             NightChevron()
         }
     }
@@ -156,14 +156,14 @@ struct NightMeView: View {
     private var accountCard: some View {
         HStack(spacing: 14) {
             Group {
-                if let c = Self.initial(app.me) { Text(c).font(.system(size: 20, weight: .bold)) } else { Image(systemName: "person.fill").font(.system(size: 20)) }
+                if let c = Self.initial(app.me) { Text(c).font(.ui(size: 20, weight: .bold)) } else { Image(systemName: "person.fill").font(.ui(size: 20)) }
             }
             .foregroundStyle(Night.text)
             .frame(width: 52, height: 52).background(Night.surface2, in: Circle())
             VStack(alignment: .leading, spacing: 3) {
                 Text(app.isSignedIn ? (app.me?.name?.isEmpty == false ? app.me!.name! : app.me?.email ?? String(localized: "已登录")) : String(localized: "没有登录"))
-                    .font(.system(size: 18, weight: .bold)).foregroundStyle(Night.text).lineLimit(1)
-                Text(accountLine).font(.system(size: 13)).foregroundStyle(Night.secondary).lineLimit(2)
+                    .font(.ui(size: 18, weight: .bold)).foregroundStyle(Night.text).lineLimit(1)
+                Text(accountLine).font(.ui(size: 13)).foregroundStyle(Night.secondary).lineLimit(2)
             }
             Spacer(minLength: 8)
             NightChevron()
@@ -194,10 +194,10 @@ struct NightMeView: View {
             HStack(alignment: .firstTextBaseline) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(total.0).font(Night.num(34)).foregroundStyle(Night.text)
-                    Text(total.1).font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.secondary)
+                    Text(total.1).font(.ui(size: 15, weight: .semibold)).foregroundStyle(Night.secondary)
                 }
                 Spacer()
-                if let f = u.free { Text("iPhone 还剩 \(Fmt.bytes(Int(f)))").font(.system(size: 13)).foregroundStyle(Night.secondary) }
+                if let f = u.free { Text("iPhone 还剩 \(Fmt.bytes(Int(f)))").font(.ui(size: 13)).foregroundStyle(Night.secondary) }
             }
             .accessibilityElement(children: .combine)
             GeometryReader { g in
@@ -223,9 +223,9 @@ struct NightMeView: View {
     private static func legend(_ c: Color, _ title: LocalizedStringKey, _ bytes: Int64) -> some View {
         HStack(spacing: 8) {
             Circle().fill(c).frame(width: 9, height: 9)
-            Text(title).font(.system(size: 14)).foregroundStyle(Night.text)
+            Text(title).font(.ui(size: 14)).foregroundStyle(Night.text)
             Spacer()
-            Text(Fmt.bytes(Int(bytes))).font(.system(size: 14).monospacedDigit()).foregroundStyle(Night.secondary)
+            Text(Fmt.bytes(Int(bytes))).font(.ui(size: 14).monospacedDigit()).foregroundStyle(Night.secondary)
         }
         .accessibilityElement(children: .combine)
     }
@@ -282,7 +282,7 @@ struct NightMeView: View {
             link("doc.text", "服务条款", "terms.html")
             NavigationLink(value: Page.licenses) { NightRow(icon: "text.book.closed", title: "开源许可") }
             NightRow(icon: "number", title: "版本") {
-                Text(Bundle.main.versionText).font(.system(size: 15)).foregroundStyle(Night.secondary)
+                Text(Bundle.main.versionText).font(.ui(size: 15)).foregroundStyle(Night.secondary)
             }
         }
     }
@@ -292,7 +292,7 @@ struct NightMeView: View {
     private func link(_ icon: String, _ title: LocalizedStringKey, _ page: String) -> some View {
         Link(destination: APIClient.site.appendingPathComponent(page)) {
             NightRow(icon: icon, title: title) {
-                Image(systemName: "arrow.up.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Night.faint)
+                Image(systemName: "arrow.up.right").font(.ui(size: 12, weight: .semibold)).foregroundStyle(Night.faint)
             }
         }
     }
@@ -303,7 +303,7 @@ struct NightMeView: View {
                 PhoneBehindCourt().frame(height: 206)
                 NightFilmingTips()
                 Text("手机放得低、放在边线旁边，或者画面里有好几块场地的时候，程序容易把人和球认错。")
-                    .font(.system(size: 14)).foregroundStyle(Night.secondary)
+                    .font(.ui(size: 14)).foregroundStyle(Night.secondary)
             }
             .padding(20)
         }
@@ -348,7 +348,7 @@ private struct NightAccountPage: View {
                 NightRow(icon: "sparkles", title: "AI 教练", sub: quotaNote ?? String(localized: "这个月还剩")) {
                     if let q = ai?.quota, ai?.approved != false {
                         Text("\(max(0, q.reports.limit - q.reports.used)) 次报告 · \(max(0, q.asks.limit - q.asks.used)) 次追问")
-                            .font(.system(size: 14)).foregroundStyle(Night.secondary)
+                            .font(.ui(size: 14)).foregroundStyle(Night.secondary)
                     }
                 }
             }
@@ -358,12 +358,12 @@ private struct NightAccountPage: View {
                 Button { confirmDelete = true } label: { NightRow(icon: "trash", title: "删除账号", color: Night.red) { EmptyView() } }
             }
             .padding(.top, 12)
-            if let error { Text(error).font(.system(size: 13)).foregroundStyle(Night.red).padding(.horizontal, 4) }
+            if let error { Text(error).font(.ui(size: 13)).foregroundStyle(Night.red).padding(.horizontal, 4) }
         } else {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("不登录就能用").font(.system(size: 22, weight: .bold)).foregroundStyle(Night.text)
-                    Text("录像和分析结果都留在这台 iPhone 里。").font(.system(size: 15)).foregroundStyle(Night.secondary)
+                    Text("不登录就能用").font(.ui(size: 22, weight: .bold)).foregroundStyle(Night.text)
+                    Text("录像和分析结果都留在这台 iPhone 里。").font(.ui(size: 15)).foregroundStyle(Night.secondary)
                 }
                 VStack(alignment: .leading, spacing: 14) {
                     fact("sparkles", "只有 AI 教练要登录", "在 App 里让 AI 写报告是测试功能，登录后还要管理员给账号开通。")
@@ -377,10 +377,10 @@ private struct NightAccountPage: View {
 
     private func fact(_ icon: String, _ title: LocalizedStringKey, _ sub: LocalizedStringKey) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon).font(.system(size: 17)).foregroundStyle(Night.secondary).frame(width: 26)
+            Image(systemName: icon).font(.ui(size: 17)).foregroundStyle(Night.secondary).frame(width: 26)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(Night.text)
-                Text(sub).font(.system(size: 14)).foregroundStyle(Night.secondary)
+                Text(title).font(.ui(size: 16, weight: .semibold)).foregroundStyle(Night.text)
+                Text(sub).font(.ui(size: 14)).foregroundStyle(Night.secondary)
             }
         }
     }
@@ -393,7 +393,7 @@ private struct NightAccountPage: View {
     }
 
     private func note(_ t: LocalizedStringKey) -> some View {
-        Text(t).font(.system(size: 13)).foregroundStyle(Night.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
+        Text(t).font(.ui(size: 13)).foregroundStyle(Night.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
     }
 }
 
@@ -409,7 +409,7 @@ private struct NightLicensesPage: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 ForEach(Array(Self.paragraphs.enumerated()), id: \.offset) { _, p in
-                    Text(verbatim: p).font(.system(size: 12, design: .monospaced)).foregroundStyle(Night.soft)
+                    Text(verbatim: p).font(.ui(size: 13, design: .monospaced)).foregroundStyle(Night.soft)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
                 }
@@ -478,7 +478,7 @@ private struct NightModelsPage: View {
                 }
                 .padding(.top, 12)
                 Text("录像在这台 iPhone 上分析，用的就是这一套分析模型。它不在安装包里，第一次分析前要下载一次；以后有新版本，新的分析开始前会自动换上，也可以在这里先更新。")
-                    .font(.system(size: 13)).foregroundStyle(Night.secondary).padding(.horizontal, 4)
+                    .font(.ui(size: 13)).foregroundStyle(Night.secondary).padding(.horizontal, 4)
             }
             .padding(16)
         }
@@ -491,7 +491,7 @@ private struct NightModelsPage: View {
     }
 
     private func value(_ text: String) -> some View {
-        Text(text).font(.system(size: 15).monospacedDigit()).foregroundStyle(Night.secondary).textSelection(.enabled)
+        Text(text).font(.ui(size: 15).monospacedDigit()).foregroundStyle(Night.secondary).textSelection(.enabled)
     }
 
     @ViewBuilder private var status: some View {
@@ -525,17 +525,17 @@ private struct NightModelsPage: View {
                         .buttonStyle(NightOutlineButtonStyle())
                 }
             }
-            if let note { Text(note).font(.system(size: 13)).foregroundStyle(Night.red) }
+            if let note { Text(note).font(.ui(size: 13)).foregroundStyle(Night.red) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func head(_ icon: String, _ color: Color, _ title: LocalizedStringKey, _ sub: String?) -> some View {
         HStack(alignment: .top, spacing: 14) {
-            Image(systemName: icon).font(.system(size: 30)).foregroundStyle(color).frame(width: 36)
+            Image(systemName: icon).font(.ui(size: 30)).foregroundStyle(color).frame(width: 36)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.system(size: 20, weight: .bold)).foregroundStyle(Night.text)
-                if let sub { Text(sub).font(.system(size: 14)).foregroundStyle(Night.secondary).fixedSize(horizontal: false, vertical: true) }
+                Text(title).font(.ui(size: 20, weight: .bold)).foregroundStyle(Night.text)
+                if let sub { Text(sub).font(.ui(size: 14)).foregroundStyle(Night.secondary).fixedSize(horizontal: false, vertical: true) }
             }
         }
         .accessibilityElement(children: .combine)
@@ -576,15 +576,15 @@ private struct NightStoragePage: View {
                     NightMeView.storageCard(u)
                     NightSectionTitle("按录像清理").padding(.top, 12)
                     if u.items.isEmpty {
-                        Text("这台手机上没有录像。").font(.system(size: 15)).foregroundStyle(Night.secondary).padding(.horizontal, 4).padding(.top, 8)
+                        Text("这台手机上没有录像。").font(.ui(size: 15)).foregroundStyle(Night.secondary).padding(.horizontal, 4).padding(.top, 8)
                     } else {
                         NightGroup {
                             ForEach(u.items.sorted { $0.bytes > $1.bytes }) { item in
                                 NightRow(title: item.title, sub: item.sub) {
                                     HStack(spacing: 2) {
-                                        Text(Fmt.bytes(Int(item.bytes))).font(.system(size: 15).monospacedDigit()).foregroundStyle(Night.secondary)
+                                        Text(Fmt.bytes(Int(item.bytes))).font(.ui(size: 15).monospacedDigit()).foregroundStyle(Night.secondary)
                                         Button { removing = item } label: {
-                                            Image(systemName: "trash").font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.red)
+                                            Image(systemName: "trash").font(.ui(size: 15, weight: .semibold)).foregroundStyle(Night.red)
                                                 .frame(width: 44, height: 44)
                                         }
                                         .accessibilityLabel("删除 \(item.title)")
@@ -594,7 +594,7 @@ private struct NightStoragePage: View {
                         }
                     }
                     Text("删掉一段，它的分析结果和回合视频就从这台手机上没了，不能恢复。相册里的原片不算在内，也不会被 App 删掉，以后可以再分析一次。")
-                        .font(.system(size: 13)).foregroundStyle(Night.secondary).padding(.horizontal, 4)
+                        .font(.ui(size: 13)).foregroundStyle(Night.secondary).padding(.horizontal, 4)
                 } else {
                     ProgressView().tint(Night.secondary).frame(maxWidth: .infinity).padding(.top, 40)
                 }

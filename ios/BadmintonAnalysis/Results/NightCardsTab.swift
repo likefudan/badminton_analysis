@@ -78,20 +78,20 @@ struct NightCardsTab: View {
         let hits = mine["hits"].array.count
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text("站在哪").font(.system(size: 18, weight: .bold)).foregroundStyle(Night.text)
+                Text("站在哪").font(.ui(size: 18, weight: .bold)).foregroundStyle(Night.text)
                 Spacer()
-                Text("回合内 \(Fmt.dur(p["in_play_s"].double ?? 0))").font(.system(size: 13)).foregroundStyle(Night.secondary)
+                Text("回合内 \(Fmt.dur(p["in_play_s"].double ?? 0))").font(.ui(size: 13)).foregroundStyle(Night.secondary)
             }
             Text(CourtMap.headline(mine, heat: p["heatmap"], side: side, layers: shown))
-                .font(.system(size: 15, weight: .semibold)).foregroundStyle(color)
+                .font(.ui(size: 15, weight: .semibold)).foregroundStyle(color)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(offered) { l in
                         let on = shown.contains(l)
                         Button { toggle(l) } label: {
-                            Text(l.title).font(.system(size: 14, weight: .semibold)).lineLimit(1).fixedSize()
+                            Text(l.title).font(.ui(size: 14, weight: .semibold)).lineLimit(1).fixedSize()
                             .foregroundStyle(on ? Night.bg : Night.text)
-                            .padding(.horizontal, 12).frame(height: 34)
+                            .padding(.horizontal, 12).frame(minHeight: 34)
                             .background(on ? Night.text : Color.clear, in: Capsule())
                             .overlay(Capsule().stroke(on ? Color.clear : Night.outline, lineWidth: 1))
                             .frame(minHeight: 44).contentShape(Rectangle())
@@ -115,11 +115,11 @@ struct NightCardsTab: View {
                     key(Circle().stroke(Night.text, lineWidth: 2).frame(width: 11, height: 11), "对手击球时你站的位置，大圆环是平均")
                 }
                 if shown.contains(.grid) {
-                    key(Image(systemName: "square.grid.3x3").font(.system(size: 12)).foregroundStyle(Night.secondary), "每一格占回合内时间的百分之几")
+                    key(Image(systemName: "square.grid.3x3").font(.ui(size: 12)).foregroundStyle(Night.secondary), "每一格占回合内时间的百分之几")
                 }
                 if !has {
                     Text(jobs.spotting.contains(video.id) ? "正在补算击球点和回位点，很快就好。" : "这段录像是之前分析的，没有击球点和回位点，重新分析一次就有。")
-                        .font(.system(size: 12)).foregroundStyle(Night.secondary).padding(.top, 2)
+                        .font(.ui(size: 13)).foregroundStyle(Night.secondary).padding(.top, 2)
                 }
             }
         }
@@ -129,7 +129,7 @@ struct NightCardsTab: View {
     private func key<Mark: View>(_ mark: Mark, _ text: LocalizedStringKey) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             mark.frame(width: 16)
-            Text(text).font(.system(size: 12)).foregroundStyle(Night.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(text).font(.ui(size: 13)).foregroundStyle(Night.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -157,32 +157,32 @@ struct NightCardsTab: View {
         func block(_ title: LocalizedStringKey, _ f: JSONValue, _ a: String, _ b: String, _ meFirst: Bool, _ note: String) -> some View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.text)
+                    Text(title).font(.ui(size: 14, weight: .semibold)).foregroundStyle(Night.text)
                     Spacer(minLength: 0)
                     Text("\(Int((f["pct"].double ?? 0).rounded()))").font(Night.num(20)).foregroundStyle(Night.text)
-                    Text("%").font(.system(size: 12)).foregroundStyle(Night.secondary)
+                    Text("%").font(.ui(size: 13)).foregroundStyle(Night.secondary)
                 }
                 if let pa = xy(f[a]), let pb = xy(f[b]) {
                     FormationCourt(side: side, spots: [(pa, mark(meFirst ? me : mate), meFirst), (pb, mark(meFirst ? mate : me), !meFirst)], color: Night.side(side))
                 } else {
                     RoundedRectangle(cornerRadius: 10).fill(Night.court).aspectRatio(1 / HalfCourt.aspect, contentMode: .fit)
-                        .overlay(Text("没有这样站过").font(.system(size: 12)).foregroundStyle(Night.secondary))
+                        .overlay(Text("没有这样站过").font(.ui(size: 13)).foregroundStyle(Night.secondary))
                 }
-                Text(note).font(.system(size: 12)).foregroundStyle(Night.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                Text("两人相距 \(Fmt.num(f["spacing_m"].double, 1)) 米").font(.system(size: 12)).foregroundStyle(Night.secondary)
+                Text(note).font(.ui(size: 13)).foregroundStyle(Night.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Text("两人相距 \(Fmt.num(f["spacing_m"].double, 1)) 米").font(.ui(size: 13)).foregroundStyle(Night.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
         }
         let leftOne = meLeft ? me : mate, frontOne = meFront ? me : mate
         return VStack(alignment: .leading, spacing: 14) {
-            Text("和\(name(mate))的配合").font(.system(size: 18, weight: .bold)).foregroundStyle(Night.text)
+            Text("和\(name(mate))的配合").font(.ui(size: 18, weight: .bold)).foregroundStyle(Night.text)
             HStack(alignment: .top, spacing: 14) {
                 block("左右站", sb, "left_xy", "right_xy", meLeft, String(localized: "\(name(leftOne))多在左边（\(Int((sb["left_share"][leftOne].double ?? 0).rounded()))%）"))
                 block("前后站", fb, "front_xy", "back_xy", meFront, String(localized: "\(name(frontOne))多在前面（\(Int((fb["front_share"][frontOne].double ?? 0).rounded()))%）"))
             }
             Text("圆点是这种站位下两个人各自的平均位置；剩下 \(Int((pair["formation_pct"]["transition"].double ?? 0).rounded()))% 的时间在换位。")
-                .font(.system(size: 12)).foregroundStyle(Night.secondary)
+                .font(.ui(size: 13)).foregroundStyle(Night.secondary)
             VStack(spacing: 0) {
                 if let gap, let parts = Optional(gap.split(separator: "_").map(String.init)), parts.count == 2 {
                     stat("最大的空当", String(localized: "\(L10n.zone(parts[0], parts[1])) · 离人 \(Fmt.num(pair["open_court"]["mean_gap_m"].double, 1)) 米"))
@@ -218,7 +218,7 @@ struct NightCardsTab: View {
         }
         let coverText = ids.indices.compactMap { i in cover[i].map { "\(name(ids[i])) \(Int($0.rounded()))%" } }.joined(separator: " / ")
         return VStack(alignment: .leading, spacing: 14) {
-            Text("和\(name(mate))的配合").font(.system(size: 18, weight: .bold)).foregroundStyle(Night.text)
+            Text("和\(name(mate))的配合").font(.ui(size: 18, weight: .bold)).foregroundStyle(Night.text)
             HStack(alignment: .top, spacing: 18) {
                 HalfCourt(side: side, heat: layers, gapZone: gap)
                     .frame(width: 168, height: 168 * HalfCourt.aspect)
@@ -229,7 +229,7 @@ struct NightCardsTab: View {
                         HStack(alignment: .top, spacing: 6) {
                             Rectangle().stroke(Night.red, style: StrokeStyle(lineWidth: 1.5, dash: [3, 2])).frame(width: 10, height: 10).padding(.top, 4)
                             Text("最大的空当常在\(L10n.zone(parts[0], parts[1]))，离最近的人平均 \(Fmt.num(pair["open_court"]["mean_gap_m"].double, 1)) 米")
-                                .font(.system(size: 13)).foregroundStyle(Night.red)
+                                .font(.ui(size: 13)).foregroundStyle(Night.red)
                         }
                     }
                 }
@@ -249,12 +249,12 @@ struct NightCardsTab: View {
     private func pct(_ v: Double?) -> String { v.map { "\(Int($0.rounded()))%" } ?? "—" }
 
     private func legend(_ c: Color, _ t: String) -> some View {
-        HStack(spacing: 6) { Circle().fill(c).frame(width: 10, height: 10); Text(t).font(.system(size: 13)).foregroundStyle(Night.text).lineLimit(1) }
+        HStack(spacing: 6) { Circle().fill(c).frame(width: 10, height: 10); Text(t).font(.ui(size: 13)).foregroundStyle(Night.text).lineLimit(1) }
     }
 
     private func stat(_ label: LocalizedStringKey, _ value: String, last: Bool = false) -> some View {
         HStack {
-            Text(label).font(.system(size: 15)).foregroundStyle(Night.text)
+            Text(label).font(.ui(size: 15)).foregroundStyle(Night.text)
             Spacer(minLength: 8)
             Text(value).font(Night.num(16)).foregroundStyle(Night.text).lineLimit(1).minimumScaleFactor(0.7)
         }
@@ -267,16 +267,16 @@ struct NightCardsTab: View {
         VStack(alignment: .leading, spacing: 0) {
             Button { withAnimation(.snappy(duration: 0.2)) { showHow.toggle() } } label: {
                 HStack {
-                    Text("这些数字是怎么算的").font(.system(size: 16, weight: .semibold)).foregroundStyle(Night.text)
+                    Text("这些数字是怎么算的").font(.ui(size: 16, weight: .semibold)).foregroundStyle(Night.text)
                     Spacer()
-                    Image(systemName: showHow ? "chevron.up" : "chevron.down").font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.faint)
+                    Image(systemName: showHow ? "chevron.up" : "chevron.down").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Night.faint)
                 }
                 .frame(minHeight: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             if showHow {
                 Text("位置是把脚的位置按球场标定换算到地面上得到的，只算回合内的时间。前场、中场、后场是把自己这半场按深度分成三等份，左右按球员面向球网来分。冲刺是速度连续超过一定值的次数。空当是半场里离两个人都最远的那一点。远端的人离镜头远，位置误差比近端大。")
-                    .font(.system(size: 13)).foregroundStyle(Night.secondary)
+                    .font(.ui(size: 13)).foregroundStyle(Night.secondary)
                     .padding(.bottom, 10)
             }
         }

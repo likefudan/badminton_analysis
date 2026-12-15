@@ -21,10 +21,10 @@ struct NightPerfPanel: View {
             if live {
                 HStack(alignment: .bottom) {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text("最近 10 秒").font(.system(size: 12)).foregroundStyle(Night.secondary)
+                        Text("最近 10 秒").font(.ui(size: 12)).foregroundStyle(Night.secondary)
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text(num(s.recentFps)).font(Night.num(32)).foregroundStyle(slow ? Night.red : Night.text)
-                            Text("帧/秒").font(.system(size: 13)).foregroundStyle(Night.secondary)
+                            Text("帧/秒").font(.ui(size: 13)).foregroundStyle(Night.secondary)
                         }
                     }
                     Spacer()
@@ -32,13 +32,13 @@ struct NightPerfPanel: View {
                         Text("全程平均 \(num(s.averageFps))")
                         Text("开头 \(num(s.startFps))")
                     }
-                    .font(.system(size: 12).monospacedDigit()).foregroundStyle(Night.secondary)
+                    .font(.ui(size: 12).monospacedDigit()).foregroundStyle(Night.secondary)
                 }
                 .accessibilityElement(children: .combine)
 
                 if s.points.count > 1 { chart }
             } else {
-                Text("速度和各模型的耗时，到「逐帧找人和球」这一步才有。").font(.system(size: 13)).foregroundStyle(Night.secondary)
+                Text("速度和各模型的耗时，到「逐帧找人和球」这一步才有。").font(.ui(size: 13)).foregroundStyle(Night.secondary)
             }
 
             HStack(spacing: 8) {
@@ -49,12 +49,12 @@ struct NightPerfPanel: View {
             }
 
             if s.thermal == .critical {
-                Text("手机过热了，分析会停一停等它降温。").font(.system(size: 13)).foregroundStyle(Night.red)
+                Text("手机过热了，分析会停一停等它降温。").font(.ui(size: 13)).foregroundStyle(Night.red)
             }
 
             if live, !s.stages.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(s.startFps == nil ? "各模型单次耗时" : "各模型单次耗时（和开头比）").font(.system(size: 12)).foregroundStyle(Night.secondary)
+                    Text(s.startFps == nil ? "各模型单次耗时" : "各模型单次耗时（和开头比）").font(.ui(size: 12)).foregroundStyle(Night.secondary)
                     ForEach(s.stages) { st in
                         HStack(spacing: 10) {
                             (Text(st.name).foregroundStyle(Night.text) + Text(" · \(st.chip)").foregroundStyle(Night.dim))
@@ -64,13 +64,13 @@ struct NightPerfPanel: View {
                             Text(st.change.map { String(format: "%+.0f%%", $0 * 100) } ?? "—")
                                 .foregroundStyle(Self.changeColor(st.change)).frame(width: 46, alignment: .trailing)
                         }
-                        .font(.system(size: 13).monospacedDigit())
+                        .font(.ui(size: 13).monospacedDigit())
                         .accessibilityElement(children: .combine)
                     }
                 }
             }
 
-            Text(footer).font(.system(size: 11)).foregroundStyle(Night.dim)
+            Text(footer).font(.ui(size: 11)).foregroundStyle(Night.dim)
                 .padding(.top, 10).frame(maxWidth: .infinity, alignment: .leading)
                 .overlay(alignment: .top) { Rectangle().fill(Night.line).frame(height: 1) }
         }
@@ -91,9 +91,9 @@ struct NightPerfPanel: View {
 
     private func tile(_ title: LocalizedStringKey, _ value: String, _ note: String, color: Color = Night.text) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.system(size: 11)).foregroundStyle(Night.secondary)
-            Text(value).font(.system(size: 15, weight: .semibold).monospacedDigit()).foregroundStyle(color)
-            Text(note).font(.system(size: 11).monospacedDigit()).foregroundStyle(Night.dim)
+            Text(title).font(.ui(size: 11)).foregroundStyle(Night.secondary)
+            Text(value).font(.ui(size: 15, weight: .semibold).monospacedDigit()).foregroundStyle(color)
+            Text(note).font(.ui(size: 11).monospacedDigit()).foregroundStyle(Night.dim)
         }
         .lineLimit(1).minimumScaleFactor(0.7)
         .padding(8).frame(maxWidth: .infinity, alignment: .leading)
@@ -139,7 +139,7 @@ struct NightPerfPanel: View {
                 Spacer()
                 Text("现在")
             }
-            .font(.system(size: 11)).foregroundStyle(Night.dim)
+            .font(.ui(size: 11)).foregroundStyle(Night.dim)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("速度曲线，最近 \(Int((span / 60).rounded())) 分钟")
@@ -185,12 +185,13 @@ struct NightPerfDial: View {
         VStack(spacing: 4) {
             ZStack {
                 NightRing(progress: v.progress, size: 52, width: 5, color: v.color)
-                Text(v.text).font(.system(size: 14, weight: .bold, design: .rounded).monospacedDigit())
+                Text(v.text).font(.ui(size: 14, weight: .bold, design: .rounded).monospacedDigit())
                     .foregroundStyle(v.text == "—" ? Night.dim : Night.text)
                     .lineLimit(1).minimumScaleFactor(0.6).frame(width: 38)
             }
-            Text(v.label).font(.system(size: 11)).foregroundStyle(Night.secondary).lineLimit(1)
+            Text(v.label).font(.ui(size: 11)).foregroundStyle(Night.secondary).lineLimit(1)
         }
+        .dynamicTypeSize(...DynamicTypeSize.large)   // 圆环大小是定的
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(v.label) \(v.text)")
     }

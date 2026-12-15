@@ -37,7 +37,7 @@ struct NightStrokesTab: View {
     var body: some View {
         if ids.isEmpty {
             if video.has("movement.json") {
-                Text("这段录像没有认出击球，所以没有这一页。").font(.system(size: 15)).foregroundStyle(Night.secondary).nightCard()
+                Text("这段录像没有认出击球，所以没有这一页。").font(.ui(size: 15)).foregroundStyle(Night.secondary).nightCard()
             } else { WaitingNote(video: video) }
         } else if let id = current {
             VStack(alignment: .leading, spacing: 12) {
@@ -46,7 +46,7 @@ struct NightStrokesTab: View {
                 let mine = technique.filter { $0["player_id"].string == id }
                 if mine.isEmpty {
                     Text(technique.isEmpty ? "这段录像没有动作分析。" : "动作只分析近端的球员，\(name(id))在远端，离镜头太远看不清关节。")
-                        .font(.system(size: 14)).foregroundStyle(Night.secondary).nightCard(radius: 20)
+                        .font(.ui(size: 14)).foregroundStyle(Night.secondary).nightCard(radius: 20)
                 } else {
                     compare(mine)
                     noted(mine)
@@ -66,15 +66,15 @@ struct NightStrokesTab: View {
         let color = Night.side(p["side"].string)
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text("打了什么球").font(.system(size: 18, weight: .bold)).foregroundStyle(Night.text)
+                Text("打了什么球").font(.ui(size: 18, weight: .bold)).foregroundStyle(Night.text)
                 Spacer()
-                Text("\(p["hits"].int ?? 0) 拍").font(.system(size: 13)).foregroundStyle(Night.secondary)
+                Text("\(p["hits"].int ?? 0) 拍").font(.ui(size: 13)).foregroundStyle(Night.secondary)
             }
             VStack(spacing: 0) {
                 ForEach(groups, id: \.self) { g in
                     let s = sure[g] ?? 0, q = guess[g] ?? 0
                     HStack(spacing: 10) {
-                        Text(L10n.termLabel(g)).font(.system(size: 14)).foregroundStyle(Night.text).frame(width: L10n.lang == "en" ? 96 : 84, alignment: .leading).lineLimit(1).minimumScaleFactor(0.8)
+                        Text(L10n.termLabel(g)).font(.ui(size: 14)).foregroundStyle(Night.text).frame(width: L10n.lang == "en" ? 96 : 84, alignment: .leading).lineLimit(1).minimumScaleFactor(0.8)
                         GeometryReader { geo in
                             HStack(spacing: 0) {
                                 Rectangle().fill(color).frame(width: geo.size.width * CGFloat(s) / most)
@@ -84,9 +84,9 @@ struct NightStrokesTab: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .frame(height: 10)
-                        Text("\(s + q)").font(Night.num(16)).foregroundStyle(Night.text).frame(width: 30, alignment: .trailing)
+                        Text("\(s + q)").font(Night.num(16)).foregroundStyle(Night.text).frame(minWidth: 30, alignment: .trailing)
                     }
-                    .frame(height: 30)
+                    .frame(minHeight: 30)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(String(localized: "\(L10n.term(g)) \(s + q) 拍") + (q > 0 ? String(localized: "，其中 \(q) 拍没把握") : ""))
                 }
@@ -94,7 +94,7 @@ struct NightStrokesTab: View {
             if !guess.isEmpty {
                 HStack(spacing: 6) {
                     Capsule().fill(color.opacity(0.35)).frame(width: 14, height: 8)
-                    Text("浅色是模型没把握、按最像的类型算的").font(.system(size: 12)).foregroundStyle(Night.secondary)
+                    Text("浅色是模型没把握、按最像的类型算的").font(.ui(size: 13)).foregroundStyle(Night.secondary)
                 }
             }
         }
@@ -127,15 +127,15 @@ struct NightStrokesTab: View {
         }
         let worst = rows.max { max($0.low, $0.high) < max($1.low, $1.high) }
         return VStack(alignment: .leading, spacing: 14) {
-            Text("和职业选手比").font(.system(size: 18, weight: .bold)).foregroundStyle(Night.text)
+            Text("和职业选手比").font(.ui(size: 18, weight: .bold)).foregroundStyle(Night.text)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(gs, id: \.0) { item in
                         let on = item.0 == g.0
                         Button { group = item.0 } label: {
-                            Text(verbatim: "\(L10n.termLabel(item.0)) \(item.1.count)").font(.system(size: 13, weight: .semibold))
+                            Text(verbatim: "\(L10n.termLabel(item.0)) \(item.1.count)").font(.ui(size: 13, weight: .semibold))
                                 .foregroundStyle(on ? Night.bg : Night.soft)
-                                .padding(.horizontal, 12).frame(height: 36)
+                                .padding(.horizontal, 12).frame(minHeight: 36)
                                 .background(on ? Night.text : Night.surface2, in: Capsule())
                         }
                         .buttonStyle(.plain)
@@ -146,20 +146,20 @@ struct NightStrokesTab: View {
                 let up = w.high >= w.low
                 Text(up ? "\(L10n.term(g.0))时\(w.label)偏高：\(w.n) 拍里有 \(max(w.low, w.high)) 拍超出了职业选手的常见范围。"
                         : "\(L10n.term(g.0))时\(w.label)偏低：\(w.n) 拍里有 \(max(w.low, w.high)) 拍超出了职业选手的常见范围。")
-                    .font(.system(size: 14)).foregroundStyle(Night.text)
+                    .font(.ui(size: 14)).foregroundStyle(Night.text)
                     .padding(.horizontal, 14).padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Night.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             if rows.isEmpty {
-                Text("这一类没有可比的职业数据。").font(.system(size: 14)).foregroundStyle(Night.secondary)
+                Text("这一类没有可比的职业数据。").font(.ui(size: 14)).foregroundStyle(Night.secondary)
             } else {
                 ForEach(rows, id: \.label) { RangeRow(data: $0) }
                 HStack(spacing: 14) {
                     HStack(spacing: 5) { Capsule().fill(Night.band).frame(width: 18, height: 8); Text("职业选手的常见范围") }
                     HStack(spacing: 5) { Circle().fill(Night.near).frame(width: 10, height: 10); Text("你的中位数") }
                 }
-                .font(.system(size: 12)).foregroundStyle(Night.secondary)
+                .font(.ui(size: 13)).foregroundStyle(Night.secondary)
             }
         }
         .nightCard(padding: 16)
@@ -181,14 +181,14 @@ struct NightStrokesTab: View {
             if !list.isEmpty {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text("值得回看的几拍").font(.system(size: 18, weight: .bold)).foregroundStyle(Night.text)
+                        Text("值得回看的几拍").font(.ui(size: 18, weight: .bold)).foregroundStyle(Night.text)
                         Spacer()
-                        Text("\(list.count) 拍").font(.system(size: 13)).foregroundStyle(Night.secondary)
+                        Text("\(list.count) 拍").font(.ui(size: 13)).foregroundStyle(Night.secondary)
                     }
                     ForEach(shown.indices, id: \.self) { i in NightShot(video: video, stroke: shown[i]) }
                     if list.count > 3 {
                         Button(showAll ? "收起" : "看全部 \(list.count) 拍") { showAll.toggle() }
-                            .font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.tint)
+                            .font(.ui(size: 15, weight: .semibold)).foregroundStyle(Night.tint)
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                 }
@@ -205,9 +205,9 @@ struct NightStrokesTab: View {
         return VStack(alignment: .leading, spacing: 0) {
             Button { withAnimation(.snappy(duration: 0.2)) { showHow.toggle() } } label: {
                 HStack {
-                    Text("这些数字是怎么算的").font(.system(size: 16, weight: .semibold)).foregroundStyle(Night.text)
+                    Text("这些数字是怎么算的").font(.ui(size: 16, weight: .semibold)).foregroundStyle(Night.text)
                     Spacer()
-                    Image(systemName: showHow ? "chevron.up" : "chevron.down").font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.faint)
+                    Image(systemName: showHow ? "chevron.up" : "chevron.down").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Night.faint)
                 }
                 .frame(minHeight: 44).contentShape(Rectangle())
             }
@@ -216,7 +216,7 @@ struct NightStrokesTab: View {
                 Text(String(localized: "击球类型是模型认的，可能有错；每回合第一拍按规则算发球。动作只看近端球员，比的是中位数。击球点 = 手腕高出肩多少，步幅 = 两脚间距，都以躯干长（肩到髋）为单位；像杀球 = 吊球的引拍和自己杀球的差别，1 左右说明看不出来。常见范围是职业选手第 10 到第 90 百分位，来自 14 场职业单打转播里的近端球员。")
                      + (skipped > 0 ? String(localized: "另有 \(skipped) 拍关节看不清或类型可能判错，没有算。") : "")
                      + String(localized: "手腕速度、转体、起跳、发力顺序受机位影响大，算了但没列出。"))
-                    .font(.system(size: 13)).foregroundStyle(Night.secondary)
+                    .font(.ui(size: 13)).foregroundStyle(Night.secondary)
                     .padding(.bottom, 10)
             }
         }
@@ -236,9 +236,9 @@ struct NightChips: View {
                 ForEach(items, id: \.0) { id, label in
                     let on = id == selection
                     Button { pick(id) } label: {
-                        Text(label).font(.system(size: 14, weight: .semibold))
+                        Text(label).font(.ui(size: 14, weight: .semibold))
                             .foregroundStyle(on ? Night.bg : Night.text)
-                            .padding(.horizontal, 14).frame(height: 36)
+                            .padding(.horizontal, 14).frame(minHeight: 36)
                             .background(on ? Night.text : Color.clear, in: Capsule())
                             .overlay(Capsule().stroke(on ? Color.clear : Night.outline, lineWidth: 1))
                             .frame(minHeight: 44)
@@ -249,6 +249,7 @@ struct NightChips: View {
                 }
             }
         }
+        .sensoryFeedback(.selection, trigger: selection)
     }
 }
 
@@ -269,11 +270,11 @@ struct RangeRow: View {
         let pos = { (v: Double) in CGFloat((v - a) / (b - a)) }
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text(d.label).font(.system(size: 14)).foregroundStyle(Night.text)
-                if off { Text(d.mine > d.hi ? "偏高" : "偏低").font(.system(size: 12, weight: .semibold)).foregroundStyle(Night.red) }
+                Text(d.label).font(.ui(size: 14)).foregroundStyle(Night.text)
+                if off { Text(d.mine > d.hi ? "偏高" : "偏低").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Night.red) }
                 Spacer()
                 Text(Fmt.num(d.mine, d.digits) + d.unit).font(Night.num(16)).foregroundStyle(off ? Night.red : Night.near)
-                Text("职业 \(Fmt.num(d.mid, d.digits) + d.unit)").font(.system(size: 12)).foregroundStyle(Night.secondary)
+                Text("职业 \(Fmt.num(d.mid, d.digits) + d.unit)").font(.ui(size: 13)).foregroundStyle(Night.secondary)
             }
             GeometryReader { g in
                 let w = g.size.width
@@ -324,15 +325,15 @@ private struct NightShot: View {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Button { model.seek(video, t) } label: {
-                        Text(verbatim: "\(Fmt.clock(t)) · \(L10n.termLabel(stroke["type"].string ?? ""))").font(.system(size: 15, weight: .semibold)).foregroundStyle(Night.text)
+                        Text(verbatim: "\(Fmt.clock(t)) · \(L10n.termLabel(stroke["type"].string ?? ""))").font(.ui(size: 15, weight: .semibold)).foregroundStyle(Night.text)
                     }
                     .buttonStyle(.plain)
-                    Text(hint).font(.system(size: 13)).foregroundStyle(Night.red).lineLimit(2)
+                    Text(hint).font(.ui(size: 13)).foregroundStyle(Night.red).lineLimit(2)
                 }
                 Spacer(minLength: 4)
                 if video.has(mp4) {
                     Button { playing.toggle() } label: {
-                        Image(systemName: playing ? "photo" : "play.fill").font(.system(size: 14, weight: .semibold)).foregroundStyle(Night.text)
+                        Image(systemName: playing ? "photo" : "play.fill").font(.ui(size: 14, weight: .semibold)).foregroundStyle(Night.text)
                             .frame(width: 44, height: 44).background(Night.chip, in: Circle())
                     }
                     .accessibilityLabel(playing ? "回到截图" : "慢放这一拍")

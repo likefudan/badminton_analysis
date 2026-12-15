@@ -48,9 +48,45 @@ enum Night {
     static let legacyBars = UserDefaults.standard.bool(forKey: "legacyBars")
 
     /// 数字用圆体、等宽数字。
-    static func num(_ size: CGFloat) -> Font { .system(size: size, weight: .bold, design: .rounded).monospacedDigit() }
+    static func num(_ size: CGFloat) -> NightFont { .ui(size: size, weight: .bold, design: .rounded).monospacedDigit() }
+    /// 画在 Canvas 里的数字：图有多大就是多大，不跟系统字号变。
+    static func canvasNum(_ size: CGFloat) -> Font { .system(size: size, weight: .bold, design: .rounded).monospacedDigit() }
 
     static func side(_ s: String?) -> Color { s == "far" ? far : near }
+}
+
+/// 跟着系统「文字大小」变的字体：标准大小时就是写的这个字号。写法和 `.system(size:)` 一样，用 `.ui(size:)`。
+struct NightFont {
+    var size: CGFloat
+    var weight: Font.Weight = .regular
+    var design: Font.Design = .default
+    var digits = false
+
+    static func ui(size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> NightFont {
+        NightFont(size: size, weight: weight, design: design)
+    }
+
+    func monospacedDigit() -> NightFont { var f = self; f.digits = true; return f }
+}
+
+private struct NightFontModifier: ViewModifier {
+    let font: NightFont
+    @ScaledMetric private var size: CGFloat
+
+    init(_ font: NightFont) {
+        self.font = font
+        // 大字本来就够大，放大得慢一点
+        _size = ScaledMetric(wrappedValue: font.size, relativeTo: font.size >= 28 ? .largeTitle : font.size >= 20 ? .title2 : .body)
+    }
+
+    func body(content: Content) -> some View {
+        let f = Font.system(size: size, weight: font.weight, design: font.design)
+        content.font(font.digits ? f.monospacedDigit() : f)
+    }
+}
+
+extension View {
+    func font(_ f: NightFont) -> some View { modifier(NightFontModifier(f)) }
 }
 
 /// 深色卡片。
@@ -74,7 +110,7 @@ struct NightPrimaryButtonStyle: ButtonStyle {
     var height: CGFloat = 56
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 17, weight: .bold))
+            .font(.ui(size: 17, weight: .bold))
             .foregroundStyle(Night.onAccent)
             .frame(maxWidth: .infinity, minHeight: height)
             .background(Night.accent.opacity(configuration.isPressed ? 0.8 : 1), in: Capsule())
@@ -87,7 +123,7 @@ struct NightOutlineButtonStyle: ButtonStyle {
     var height: CGFloat = 44
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 14, weight: .semibold))
+            .font(.ui(size: 14, weight: .semibold))
             .foregroundStyle(color)
             .padding(.horizontal, 14)
             .frame(minHeight: height)
@@ -107,10 +143,10 @@ struct NightStat: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(value).font(Night.num(size)).foregroundStyle(Night.text)
-                if let unit { Text(unit).font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.secondary) }
+                if let unit { Text(unit).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Night.secondary) }
             }
             .lineLimit(1).minimumScaleFactor(0.6)
-            Text(label).font(.system(size: 12)).foregroundStyle(Night.secondary)
+            Text(label).font(.ui(size: 13)).foregroundStyle(Night.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -156,16 +192,16 @@ struct NightRow<Trailing: View>: View {
     var body: some View {
         HStack(spacing: 12) {
             if let icon {
-                Image(systemName: icon).font(.system(size: 17)).foregroundStyle(color == Night.text ? Night.secondary : color).frame(width: 26)
+                Image(systemName: icon).font(.ui(size: 17)).foregroundStyle(color == Night.text ? Night.secondary : color).frame(width: 26)
             }
             VStack(alignment: .leading, spacing: 2) {
-                title.font(.system(size: 16, weight: .semibold)).foregroundStyle(color)
-                if let sub, !sub.isEmpty { Text(sub).font(.system(size: 13)).foregroundStyle(Night.secondary).lineLimit(2) }
+                title.font(.ui(size: 16, weight: .semibold)).foregroundStyle(color)
+                if let sub, !sub.isEmpty { Text(sub).font(.ui(size: 13)).foregroundStyle(Night.secondary).lineLimit(2) }
             }
             Spacer(minLength: 8)
             trailing()
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 16).padding(.vertical, 8)
         .frame(minHeight: 56)
         .contentShape(Rectangle())
     }
@@ -183,7 +219,7 @@ extension NightRow where Trailing == NightChevron {
 
 struct NightChevron: View {
     var body: some View {
-        Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.faint)
+        Image(systemName: "chevron.right").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Night.faint)
     }
 }
 
@@ -209,7 +245,7 @@ struct NightSectionTitle: View {
     let text: LocalizedStringKey
     init(_ text: LocalizedStringKey) { self.text = text }
     var body: some View {
-        Text(text).font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.secondary)
+        Text(text).font(.ui(size: 13, weight: .semibold)).foregroundStyle(Night.secondary)
             .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 4)
     }
 }
@@ -227,6 +263,23 @@ final class MatchSummary: ObservableObject {
     @Published var info: [String: Info] = [:]
     private var keys: [String: String] = [:]
 
+    /// 一份一份地读（文件不小，首页一打开好几段一起读会抢）。不占主线程。
+    private actor Reader {
+        func read(points: URL?, movement: URL?, labels: [String: String], edits: [RallyEdit]) -> Info {
+            func doc(_ u: URL?) -> JSONValue? { u.flatMap { try? Data(contentsOf: $0) }.flatMap { JSONValue.parse($0) } }
+            var out = Info()
+            if let pts = doc(points) {
+                let t = RallyTable(doc: pts, labels: labels, edits: edits)
+                out = Info(near: t.sides["near"] ?? 0, far: t.sides["far"] ?? 0, judged: t.judged, total: t.total,
+                           longest: t.rows.filter { !$0.deadBall }.map(\.hits).max() ?? 0, hasPoints: t.total > 0)
+            } else if let mv = doc(movement) {
+                out.total = mv["rallies"].array.count
+            }
+            return out
+        }
+    }
+    private static let reader = Reader()
+
     func load(_ v: Video) async {
         let jobs = DeviceJobs.shared
         let labels = jobs.job(v.id)?.rallyWinners ?? [:]
@@ -234,19 +287,9 @@ final class MatchSummary: ObservableObject {
         let key = ["points.json", "movement.json"].map { "\(v.result($0)?.size ?? -1)" }.joined(separator: "|") + "|\(labels.hashValue)|\(edits.map(\.id))"
         if keys[v.id] == key { return }
         keys[v.id] = key
-        func doc(_ name: String) -> JSONValue? {
-            guard v.has(name), let u = jobs.resultURL(v.id, name), let d = try? Data(contentsOf: u) else { return nil }
-            return JSONValue.parse(d)
-        }
-        var out = Info()
-        if let pts = doc("points.json") {
-            let t = RallyTable(doc: pts, labels: labels, edits: edits)
-            out = Info(near: t.sides["near"] ?? 0, far: t.sides["far"] ?? 0, judged: t.judged, total: t.total,
-                       longest: t.rows.filter { !$0.deadBall }.map(\.hits).max() ?? 0, hasPoints: t.total > 0)
-        } else if let mv = doc("movement.json") {
-            out.total = mv["rallies"].array.count
-        }
-        info[v.id] = out
+        func url(_ name: String) -> URL? { v.has(name) ? jobs.resultURL(v.id, name) : nil }
+        let out = await Self.reader.read(points: url("points.json"), movement: url("movement.json"), labels: labels, edits: edits)
+        if keys[v.id] == key { info[v.id] = out }   // 读的时候又改了判分，以后一次读的为准
     }
 }
 

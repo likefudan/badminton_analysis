@@ -14,6 +14,12 @@ struct NightHomeView: View {
     @State private var collapsed = false     // 往下滚时主按钮缩成一个加号
     @Namespace private var zoom              // 点一段录像，它的卡片放大成结果页
     @State private var titleGone = false     // 「录像」两个大字滚出去了
+    @State private var renaming: Entry?
+    @State private var newTitle = ""
+    @State private var deleting: Entry?
+
+    /// 左滑或长按的那一段。
+    private struct Entry { var id: String; var title: String?; var filename: String; var shown: String; var finished: Bool }
 
     private var unfinished: [DeviceJobs.Job] { jobs.unfinished }
     private var featured: Video? { store.videos.first }
@@ -31,6 +37,8 @@ struct NightHomeView: View {
                             if let f = featured {
                                 NavigationLink(value: f.id) { NightFeaturedCard(video: f, info: summary.info[f.id]).matchedTransitionSource(id: f.id, in: zoom) }
                                     .buttonStyle(.plain)
+                                    .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 24, style: .continuous))
+                                    .contextMenu { menu(entry(f)) }
                             }
                             inProgress
                             earlierList
@@ -40,9 +48,10 @@ struct NightHomeView: View {
                     .padding(.top, 4)
                     .padding(.bottom, 24)
             }
+            .modifier(SwipeRows())
             .collapsesOnScroll($collapsed)
             .nightTopTitle(shown: titleGone) {
-                Text("录像").font(.system(size: 16, weight: .semibold)).foregroundStyle(Night.text)
+                Text("录像").font(.ui(size: 16, weight: .semibold)).foregroundStyle(Night.text)
                     .padding(.horizontal, 20).frame(height: 44).nightGlass(in: Capsule()).padding(.top, 4)
             }
             .overlay(alignment: .topTrailing) { meButton.padding(.trailing, 20).padding(.top, 2) }
@@ -54,14 +63,54 @@ struct NightHomeView: View {
             .sheet(isPresented: $showMe, onDismiss: { AppLanguage.shared.settle() }) {
                 NightMeSheet().environmentObject(app).environmentObject(store).environmentObject(jobs)
             }
-            .task(id: featured.map { "\($0.id)|\(jobs.job($0.id)?.resultsVersion ?? 0)|\(jobs.job($0.id)?.rallyWinners?.hashValue ?? 0)" }) {
-                if let f = featured { await summary.load(f) }
+            .task(id: featured.map(version)) { if let f = featured { await summary.load(f) } }
+            .alert("改标题", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { e in
+                TextField(e.filename, text: $newTitle)
+                Button("保存") { jobs.rename(e.id, title: newTitle) }
+                Button("取消", role: .cancel) {}
+            } message: { e in
+                Text("空着就用文件名 \(e.filename)。")
             }
+            .alert(deleting?.finished == false ? "删除这次分析？" : "删除这段录像的分析结果？",
+                   isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { e in
+                Button("删除", role: .destructive) { Task { await jobs.remove(e.id) } }
+                Button("取消", role: .cancel) {}
+            } message: { e in
+                Text(verbatim: e.shown + "\n") + (e.finished ? Text("结果和回合视频会从这台手机上删掉，不能恢复。相册里的原片不受影响。")
+                                                   : Text("App 里拷的原片和分析到一半的结果都会删掉，相册里的原片不受影响。"))
+            }
+            .sensoryFeedback(trigger: jobs.items.count) { old, new in new < old ? .impact(weight: .medium) : nil }   // 删掉了一段
         }
     }
 
+    /// 结果或判分变了，比分就要重读。
+    private func version(_ v: Video) -> String {
+        let j = jobs.job(v.id)
+        return "\(v.id)|\(j?.resultsVersion ?? 0)|\(j?.rallyWinners?.hashValue ?? 0)|\(j?.rallyEdits?.count ?? 0)"
+    }
+
+    // MARK: 左滑和长按
+
+    private func entry(_ v: Video) -> Entry { Entry(id: v.id, title: v.title, filename: v.filename, shown: v.displayTitle, finished: true) }
+    private func entry(_ j: DeviceJobs.Job) -> Entry { Entry(id: j.id, title: j.title, filename: j.filename, shown: j.displayTitle, finished: false) }
+
+    private func rename(_ e: Entry) { newTitle = e.title ?? ""; renaming = e }
+
+    @ViewBuilder
+    private func menu(_ e: Entry) -> some View {
+        Button { rename(e) } label: { Label("改标题", systemImage: "pencil") }
+        Button(role: .destructive) { deleting = e } label: { Label("删除", systemImage: "trash") }
+    }
+
+    /// 左滑出来的两个按钮。「删除」不标成 destructive：标了系统会先把这一行收掉，可还没确认呢。
+    @ViewBuilder
+    private func swipe(_ e: Entry) -> some View {
+        Button { deleting = e } label: { Label("删除", systemImage: "trash") }.tint(Night.hex(0xB4483A))
+        Button { rename(e) } label: { Label("改标题", systemImage: "pencil") }.tint(Night.hex(0x4A4A50))
+    }
+
     private var header: some View {
-        Text("录像").font(.system(size: 34, weight: .bold)).foregroundStyle(Night.text)
+        Text("录像").font(.ui(size: 34, weight: .bold)).foregroundStyle(Night.text)
             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
             .onGeometryChange(for: Bool.self) { $0.frame(in: .global).maxY < 84 } action: { titleGone = $0 }
     }
@@ -70,9 +119,9 @@ struct NightHomeView: View {
     private var meButton: some View {
         NightGlassCircle(size: 48, action: { showMe = true }) {
             if let c = NightMeView.initial(app.me) {
-                Text(c).font(.system(size: 16, weight: .semibold))
+                Text(c).font(.ui(size: 16, weight: .semibold))
             } else {
-                Image(systemName: "person.fill").font(.system(size: 17))
+                Image(systemName: "person.fill").font(.ui(size: 17))
             }
         }
         .accessibilityLabel("我：账号、存储空间、帮助")
@@ -84,6 +133,9 @@ struct NightHomeView: View {
             VStack(spacing: 10) {
                 ForEach(unfinished) { job in
                     NavigationLink(value: job.id) { NightJobRow(job: job).matchedTransitionSource(id: job.id, in: zoom) }.buttonStyle(.plain)
+                        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .contextMenu { menu(entry(job)) }
+                        .swipeActions(allowsFullSwipe: false) { swipe(entry(job)) }
                 }
             }
         }
@@ -94,12 +146,15 @@ struct NightHomeView: View {
         if !earlier.isEmpty {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("更早的").font(.system(size: 20, weight: .bold)).foregroundStyle(Night.text)
+                    Text("更早的").font(.ui(size: 20, weight: .bold)).foregroundStyle(Night.text)
                     Spacer()
-                    Text("\(earlier.count) 段").font(.system(size: 14)).foregroundStyle(Night.secondary)
+                    Text("\(earlier.count) 段").font(.ui(size: 14)).foregroundStyle(Night.secondary)
                 }
                 ForEach(earlier) { v in
-                    NavigationLink(value: v.id) { NightVideoRow(video: v).matchedTransitionSource(id: v.id, in: zoom) }.buttonStyle(.plain)
+                    NavigationLink(value: v.id) { NightVideoRow(video: v, info: summary.info[v.id]).matchedTransitionSource(id: v.id, in: zoom) }.buttonStyle(.plain)
+                        .contextMenu { menu(entry(v)) }
+                        .swipeActions(allowsFullSwipe: false) { swipe(entry(v)) }
+                        .task(id: version(v)) { await summary.load(v) }
                 }
             }
         }
@@ -111,8 +166,8 @@ struct NightHomeView: View {
             if collapsed { Spacer(minLength: 0) }
             Button { showNew = true } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: "plus").font(.system(size: 18, weight: .bold))
-                    if !collapsed { Text("分析新录像").font(.system(size: 17, weight: .bold)).fixedSize().transition(.opacity) }
+                    Image(systemName: "plus").font(.ui(size: 18, weight: .bold))
+                    if !collapsed { Text("分析新录像").font(.ui(size: 17, weight: .bold)).fixedSize().transition(.opacity) }
                 }
                 .foregroundStyle(Night.onAccent)
                 .padding(.horizontal, collapsed ? 0 : 26)
@@ -125,6 +180,17 @@ struct NightHomeView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 2)
+    }
+}
+
+/// 列表不是系统的 List，要 iOS 27 才能左滑；更早的系统用长按。
+private struct SwipeRows: ViewModifier {
+    func body(content: Content) -> some View {
+        #if compiler(>=6.4)   // Xcode 27 才有这个接口，CI 上的 Xcode 可能旧一些
+        if #available(iOS 27.0, *) { content.swipeActionsContainer() } else { content }
+        #else
+        content
+        #endif
     }
 }
 
@@ -175,8 +241,8 @@ struct NightFeaturedCard: View {
                 }
                 .overlay(alignment: .bottomLeading) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(video.displayTitle).font(.system(size: 22, weight: .bold)).foregroundStyle(Night.text).lineLimit(1)
-                        Text(meta).font(.system(size: 13)).foregroundStyle(Night.soft).lineLimit(1)
+                        Text(video.displayTitle).font(.ui(size: 22, weight: .bold)).foregroundStyle(Night.text).lineLimit(1)
+                        Text(meta).font(.ui(size: 13)).foregroundStyle(Night.soft).lineLimit(1)
                     }
                     .padding(.horizontal, 16).padding(.bottom, 12)
                 }
@@ -190,7 +256,7 @@ struct NightFeaturedCard: View {
                                 Text("\(info.far)").foregroundStyle(Night.far)
                             }
                             .font(Night.num(26))
-                            Text(info.judged < info.total ? "已判 \(info.judged)/\(info.total)" : "比分").font(.system(size: 12)).foregroundStyle(Night.secondary)
+                            Text(info.judged < info.total ? "已判 \(info.judged)/\(info.total)" : "比分").font(.ui(size: 13)).foregroundStyle(Night.secondary)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -212,26 +278,43 @@ struct NightFeaturedCard: View {
     }
 
     private func tag(_ t: LocalizedStringKey, fg: Color, bg: Color, weight: Font.Weight) -> some View {
-        Text(t).font(.system(size: 12, weight: weight)).foregroundStyle(fg)
+        Text(t).font(.ui(size: 13, weight: weight)).foregroundStyle(fg)
             .padding(.horizontal, 10).padding(.vertical, 4)
             .background(bg, in: Capsule())
     }
 }
 
-/// 更早的录像：小封面、标题、一行说明。
+/// 更早的录像：小封面、标题、一行说明，右边是比分。
 struct NightVideoRow: View {
     let video: Video
+    var info: MatchSummary.Info?
 
     var body: some View {
         HStack(spacing: 12) {
             thumb
             VStack(alignment: .leading, spacing: 3) {
-                Text(video.displayTitle).font(.system(size: 16, weight: .semibold)).foregroundStyle(Night.text).lineLimit(1)
+                Text(video.displayTitle).font(.ui(size: 16, weight: .semibold)).foregroundStyle(Night.text).lineLimit(1)
                 Text([Fmt.short(video.shotAt), L10n.singles(!video.isDoubles)].joined(separator: " · "))
-                    .font(.system(size: 13)).foregroundStyle(Night.secondary).lineLimit(1)
+                    .font(.ui(size: 13)).foregroundStyle(Night.secondary).lineLimit(2)
             }
             Spacer(minLength: 4)
-            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.faint)
+            if let info, info.judged > 0 {
+                VStack(alignment: .trailing, spacing: 1) {
+                    HStack(spacing: 0) {
+                        Text("\(info.near)").foregroundStyle(Night.near)
+                        Text(" : ").foregroundStyle(Night.dim)
+                        Text("\(info.far)").foregroundStyle(Night.far)
+                    }
+                    .font(Night.num(17))
+                    if info.judged < info.total {
+                        Text("已判 \(info.judged)/\(info.total)").font(.ui(size: 12).monospacedDigit()).foregroundStyle(Night.secondary)
+                    }
+                }
+                .fixedSize()
+                .accessibilityElement(children: .combine)
+            } else {
+                Image(systemName: "chevron.right").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Night.faint)
+            }
         }
         .frame(minHeight: 63)
         .contentShape(Rectangle())
@@ -249,7 +332,7 @@ struct NightVideoRow: View {
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(alignment: .bottomTrailing) {
             if let d = video.meta?["duration"].double {
-                Text(Fmt.clock(d)).font(.system(size: 11, weight: .semibold).monospacedDigit()).foregroundStyle(Night.text)
+                Text(Fmt.clock(d)).font(.ui(size: 12, weight: .semibold).monospacedDigit()).foregroundStyle(Night.text)
                     .padding(.horizontal, 5).padding(.vertical, 1)
                     .background(Night.bg.opacity(0.75), in: RoundedRectangle(cornerRadius: 6))
                     .padding(5)
@@ -267,18 +350,18 @@ struct NightJobRow: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Night.surface2)
                 if job.needsAttention {
-                    Image(systemName: "exclamationmark.triangle").font(.system(size: 20)).foregroundStyle(Night.red)
+                    Image(systemName: "exclamationmark.triangle").font(.ui(size: 20)).foregroundStyle(Night.red)
                 } else {
                     NightRing(progress: job.overall, color: job.state == .running ? Night.tint : Night.dim)
                 }
             }
             .frame(width: 56, height: 56)
             VStack(alignment: .leading, spacing: 3) {
-                Text(job.displayTitle).font(.system(size: 16, weight: .semibold)).foregroundStyle(Night.text).lineLimit(1)
-                Text(job.statusLine).font(.system(size: 13)).foregroundStyle(job.needsAttention ? Night.red : Night.secondary).lineLimit(2)
+                Text(job.displayTitle).font(.ui(size: 16, weight: .semibold)).foregroundStyle(Night.text).lineLimit(1)
+                Text(job.statusLine).font(.ui(size: 13)).foregroundStyle(job.needsAttention ? Night.red : Night.secondary).lineLimit(2)
             }
             Spacer(minLength: 4)
-            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Night.faint)
+            Image(systemName: "chevron.right").font(.ui(size: 13, weight: .semibold)).foregroundStyle(Night.faint)
         }
         .nightCard(padding: 12, radius: 20)
         .contentShape(RoundedRectangle(cornerRadius: 20))
@@ -318,12 +401,12 @@ struct NightEmptyHome: View {
         VStack(alignment: .leading, spacing: 22) {
             PhoneBehindCourt().frame(height: 206)
             VStack(alignment: .leading, spacing: 6) {
-                Text("拍一段球，看清自己怎么打的").font(.system(size: 24, weight: .bold)).foregroundStyle(Night.text)
-                Text("录像在这台 iPhone 上分析，不用登录，也不上传。").font(.system(size: 15)).foregroundStyle(Night.secondary)
+                Text("拍一段球，看清自己怎么打的").font(.ui(size: 24, weight: .bold)).foregroundStyle(Night.text)
+                Text("录像在这台 iPhone 上分析，不用登录，也不上传。").font(.ui(size: 15)).foregroundStyle(Night.secondary)
             }
             NightFilmingTips()
             Button(action: start) {
-                HStack(spacing: 8) { Image(systemName: "plus").font(.system(size: 17, weight: .bold)); Text("选一段录像来分析") }
+                HStack(spacing: 8) { Image(systemName: "plus").font(.ui(size: 17, weight: .bold)); Text("选一段录像来分析") }
             }
             .buttonStyle(NightPrimaryButtonStyle())
             .padding(.top, 8)
@@ -346,8 +429,8 @@ struct NightFilmingTips: View {
             Text("\(n)").font(Night.num(15)).foregroundStyle(Night.tint)
                 .frame(width: 28, height: 28).background(Night.surface2, in: Circle())
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(Night.text)
-                Text(sub).font(.system(size: 14)).foregroundStyle(Night.secondary)
+                Text(title).font(.ui(size: 16, weight: .semibold)).foregroundStyle(Night.text)
+                Text(sub).font(.ui(size: 14)).foregroundStyle(Night.secondary)
             }
         }
     }
