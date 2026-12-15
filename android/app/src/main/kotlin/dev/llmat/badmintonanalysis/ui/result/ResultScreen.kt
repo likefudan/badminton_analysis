@@ -181,10 +181,10 @@ private fun BottomBar(model: ResultModel, hasJob: Boolean, back: () -> Unit, mor
                     Box(
                         Modifier.weight(1f).defaultMinSize(minHeight = 44.dp).clip(CircleShape).background(if (on) Night.accent else Night.surface2.copy(alpha = 0f))
                             .semantics { selected = on }
-                            .clickable(role = Role.Tab) { model.tab = t }.padding(horizontal = 6.dp),
+                            .clickable(role = Role.Tab) { model.tab = t }.padding(horizontal = 2.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(tr(key), style = Night.text(if (L10n.lang == "en") 13.sp else 14.sp, if (on) FontWeight.Bold else FontWeight.Medium, if (on) Night.onAccent else Night.soft),
+                        Text(tr(key), style = Night.text(if (L10n.lang == "en") 12.sp else 14.sp, if (on) FontWeight.Bold else FontWeight.Medium, if (on) Night.onAccent else Night.soft),
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }

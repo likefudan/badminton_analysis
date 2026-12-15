@@ -47,15 +47,27 @@ adb shell am instrument -w -e class dev.llmat.badmintonanalysis.ModelCheckTest -
 adb logcat -d -s ModelCheck
 ```
 
+## 在模拟器上看界面
+
+无窗口模拟器的截图是黑的。调试版 App 收到广播会把自己的窗口画成图（视频画面和弹出的底部面板画不出来）：
+
+```bash
+adb shell am broadcast -a dev.llmat.badmintonanalysis.SNAP --es name home
+adb pull /sdcard/Android/data/dev.llmat.badmintonanalysis/files/snaps/home.png
+```
+
+整段分析：`AnalysisTest`（参数 video、models fp16|fp32、stop_after_s）只跑分析；`OutputsTest` 接着剪视频和截图。
+模型现在用 adb 推到 `<外部文件>/models/`；`scripts/android/make_model_set.py` 按下载要的样子排好一套（发布到服务器要先经你同意）。
+
 ## 进度
 
 | 步 | 内容 | 状态 |
 |---|---|---|
 | 1 | 工程骨架；AnalysisKit 进 App，App 内跑黄金数据自检 | 完成 |
 | 2 | 三个模型的 LiteRT 调用（NPU → GPU → CPU） | 完成；模拟器只有 CPU |
-| 3 | 分析流水线、断点续跑、后台运行 | |
-| 4 | 视频输出 | |
-| 5 | 界面 | |
+| 3 | 分析流水线、断点续跑、后台运行 | 完成；模拟器上从相册选片到出结果走通，暂停/继续接着上次的帧 |
+| 4 | 视频输出 | 完成：full.mp4（720p）、rallies.mp4、longest.mp4、逐拍片段、封面和球员图 |
+| 5 | 界面 | 完成，和 iPhone 深色界面同样的页面；简体/English/繁體 |
 | 6 | 模拟器上整段跑，和 iPhone/Mac 对比 | |
 
 ### 第 2 步结果（模拟器，CPU 4 线程，clip.mov 的 4 帧 18 人 + 2 个找球窗口）

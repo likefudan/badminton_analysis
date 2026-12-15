@@ -94,7 +94,7 @@ fun AnalyzeScreen(nav: Nav) {
     for (c in clips) LaunchedEffect(c.uri) {
         withContext(Dispatchers.IO) {
             runCatching {
-                ctx.contentResolver.query(c.uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cur -> if (cur.moveToFirst()) c.filename = cur.getString(0) ?: "" }
+                c.filename = JobStore.get(ctx).pickedName(ctx, c.uri)
                 MediaMetadataRetriever().use { r ->
                     r.setDataSource(ctx, c.uri)
                     val w = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toDoubleOrNull()
@@ -230,7 +230,7 @@ private fun Fact(value: String, label: String, modifier: Modifier) {
 @Composable
 private fun Facts() {
     Column(Modifier.nightCard(16.dp, 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        FactRow(Icons.Default.Info, tr("10 分钟的 4K60 录像大约要 30 分钟"), tr("手机发热会变慢，实际可能更久一些。"))
+        FactRow(Icons.Default.Info, tr("分析要的时间是录像的几倍"), tr("看手机快慢；手机发热会变慢。"))
         FactRow(Icons.Default.Lock, tr("可以锁屏或切到别的 App"), tr("通知栏里能看到进度。被系统停下的话，回到 App 时会从停下的地方接着分析。"))
         FactRow(Icons.Default.Lock, tr("录像和结果只留在这台手机里"), tr("不用登录，也不上传。"))
     }

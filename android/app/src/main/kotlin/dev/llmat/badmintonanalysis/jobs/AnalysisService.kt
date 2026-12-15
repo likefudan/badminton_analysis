@@ -67,7 +67,8 @@ class AnalysisService : Service() {
     private fun startInForeground(n: Notification) {
         val type = if (Build.VERSION.SDK_INT >= 35) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
         else if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
-        ServiceCompat.startForeground(this, NOTIF_ID, n, type)
+        // not ServiceCompat: it drops the media-processing type it does not know of, and Android 14+ then refuses
+        if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, type) else startForeground(NOTIF_ID, n)
     }
 
     private fun loop() {

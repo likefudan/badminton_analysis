@@ -49,16 +49,34 @@ class JobStore private constructor(private val ctx: Context) {
         _progress.value = if (p == null) _progress.value - id else _progress.value + (id to p)
     }
 
+    /**
+     * The recording's file name. The photo picker gives only a number ("1000000018", no extension): then a name
+     * from when it was filmed (VID_20261215_0231.mp4), as the camera app would have called it.
+     */
+    fun pickedName(ctx: Context, uri: Uri): String {
+        var name = ""
+        runCatching { ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) name = c.getString(0) ?: "" } }
+        if (name.contains('.') && !name.substringBeforeLast('.').all { it.isDigit() }) return name
+        val ext = when (ctx.contentResolver.getType(uri)) { "video/quicktime" -> "mov"; "video/x-matroska" -> "mkv"; else -> "mp4" }
+        val at = runCatching { android.media.MediaMetadataRetriever().use { r -> r.setDataSource(ctx, uri)
+            r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DATE) } }.getOrNull()
+            ?.let { runCatching { java.text.SimpleDateFormat("yyyyMMdd'T'HHmmss", java.util.Locale.ROOT).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+                .parse(it.take(15)) }.getOrNull() }
+            ?.takeIf { it.time > 978_307_200_000 }  // a 1904/1970 "no date" in the file
+            ?: runCatching { ctx.contentResolver.query(uri, arrayOf("date_taken"), null, null, null)?.use { c ->
+                if (c.moveToFirst() && !c.isNull(0)) java.util.Date(c.getLong(0)) else null } }.getOrNull()
+            ?: java.util.Date()
+        return "VID_" + java.text.SimpleDateFormat("yyyyMMdd_HHmm", java.util.Locale.ROOT).format(at) + "." + ext
+    }
+
     /** Copies a picked recording into a new job (the picker's permission does not last). */
     fun add(uri: Uri, singles: Boolean, names: Map<Int, String> = emptyMap(), region: JSONObject? = null): Job {
         var name = "video.mp4"
         var size = 0L
-        ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
-            if (c.moveToFirst()) {
-                c.getString(0)?.let { name = it }
-                size = c.getLong(1)
-            }
+        ctx.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst()) size = c.getLong(0)
         }
+        name = pickedName(ctx, uri)
         val id = UUID.randomUUID().toString().substring(0, 8)
         val d = dir(id).apply { mkdirs() }
         val ext = name.substringAfterLast('.', "mp4").lowercase()

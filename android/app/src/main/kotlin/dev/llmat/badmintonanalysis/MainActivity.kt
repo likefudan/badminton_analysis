@@ -54,9 +54,11 @@ class MainActivity : ComponentActivity() {
         }
         // jobs left queued (or cut off) go on
         if (JobStore.get(this).jobs.value.any { it.state == Job.State.QUEUED }) AnalysisService.start(this)
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) DebugSnap.register(this)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(background = Night.bg, surface = Night.surface, primary = Night.accent)) {
-                key(L10n.lang) { App() }  // the whole UI again in a newly picked language
+                val nav = remember { Nav() }
+                key(L10n.lang) { App(nav) }  // the whole UI again in a newly picked language, on the same page
             }
         }
     }
@@ -64,8 +66,7 @@ class MainActivity : ComponentActivity() {
 
 @UnstableApi
 @Composable
-private fun App() {
-    val nav = remember { Nav() }
+private fun App(nav: Nav) {
     BackHandler(nav.stack.size > 1) { nav.pop() }
     Box(Modifier.fillMaxSize().background(Night.bg)) {
         when (val s = nav.top) {
@@ -111,4 +112,24 @@ private fun JobOrBack(id: String, nav: Nav, content: @Composable (Job) -> Unit) 
     val store = JobStore.get(LocalContext.current)
     val jobs by store.jobs.collectAsState()
     jobs.firstOrNull { it.id == id }?.let { content(it) } ?: nav.pop()
+}
+
+/**
+ * Debug builds only: `adb shell am broadcast -a dev.llmat.badmintonanalysis.SNAP --es name x` draws the window into
+ * <external files>/snaps/x.png (the headless emulator's own screenshots come out black). Videos are not drawn.
+ */
+private object DebugSnap {
+    fun register(a: ComponentActivity) {
+        val r = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: android.content.Context, i: android.content.Intent) {
+                val v = a.window.decorView
+                val b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888)
+                v.draw(android.graphics.Canvas(b))
+                val dir = java.io.File(a.getExternalFilesDir(null), "snaps").apply { mkdirs() }
+                java.io.File(dir, (i.getStringExtra("name") ?: "snap") + ".png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            }
+        }
+        androidx.core.content.ContextCompat.registerReceiver(a, r, android.content.IntentFilter("dev.llmat.badmintonanalysis.SNAP"),
+            androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
+    }
 }
