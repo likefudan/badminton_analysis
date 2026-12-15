@@ -17,8 +17,9 @@ import UIKit
 ///   when the user leaves the app or locks the phone, with iOS's own progress notice; iOS may still
 ///   end it (then it is paused). Since iOS 27 the Neural Engine can only be used in the background
 ///   with the entitlement com.apple.developer.background-tasks.continued-processing.inference (the
-///   models run there); the GPU is not available in the background on iPhones (GPUShrink falls back
-///   to the CPU, same bytes);
+///   models run there). The GPU (GPUShrink) needs com.apple.developer.background-tasks.continued-processing.gpu
+///   and a device that offers it (BGTaskScheduler.supportedResources); without it GPUShrink falls back
+///   to the CPU (same bytes);
 /// * a paused job goes on by itself when the app is opened again, or overnight while the phone is
 ///   charging (BGProcessingTask with external power);
 /// * nothing is lost when a run is cut off: DeviceAnalysis keeps a checkpoint every 15 s.
@@ -557,6 +558,12 @@ final class DeviceJobs: ObservableObject {
     /// The whole recording, smaller (RallyVideoWriter.fullHeight), in the job's folder; listed with the results.
     nonisolated static let fullName = "full.mp4"
 
+    /// 调整起止 / 加一个回合 pages open now. While one is, the rally videos are not cut again: that decodes
+    /// full.mp4 and encodes a few hundred MB, and dragging the picture on the page crawled while it ran
+    /// (the user saves one missed rally and goes on to the next).
+    nonisolated static let scrubbing = OSAllocatedUnfairLock(initialState: 0)
+    nonisolated static var isScrubbing: Bool { scrubbing.withLock { $0 > 0 } }
+
     /// Recordings analysed before the app kept full.mp4: the original picked again from the photo library
     /// (`clip` is a copy, deleted here). Its length must match the one analysed.
     func attachOriginal(_ id: String, clip: PickedClip) async {
@@ -640,17 +647,27 @@ final class DeviceJobs: ObservableObject {
             if reportBasis() != basisBefore, fm.fileExists(atPath: results.appendingPathComponent("\(job.stem).review.md").path) {
                 update(id) { $0.reportStale = true }
             }
-            let now = self.job(id)
-            let same = now.map { ($0.rallyEdits ?? []) == inputs.0 && ($0.rallyWinners ?? [:]) == inputs.1 && ($0.names ?? [:]) == inputs.2 } ?? true
-            // the rally videos follow the new rallies (cut again from full.mp4; not when another run follows); a failure keeps the old ones
+            func unchanged() -> Bool {
+                self.job(id).map { ($0.rallyEdits ?? []) == inputs.0 && ($0.rallyWinners ?? [:]) == inputs.1 && ($0.names ?? [:]) == inputs.2 } ?? true
+            }
+            var same = unchanged()
+            // the rally videos follow the new rallies (cut again from full.mp4; not when another run follows); a failure keeps the old ones.
+            // Not while a 调整起止 page is open (it is stopped when one opens and done again after).
             var recutError: String?
-            if same { do {
+            while same { do {
                 refinishStatus[id] = String(localized: "重剪回合视频")
+                while Self.isScrubbing { try? await Task.sleep(for: .milliseconds(500)) }
+                same = unchanged()
+                if !same { break }
                 _ = try await Task.detached(priority: .userInitiated) {
-                    try await a.recutRallyVideos { p in Task { @MainActor in DeviceJobs.shared.refinishStatus[id] = String(localized: "重跑后处理：\(p.detail)") } }
+                    try await a.recutRallyVideos(stopped: { DeviceJobs.isScrubbing }) { p in Task { @MainActor in DeviceJobs.shared.refinishStatus[id] = String(localized: "重跑后处理：\(p.detail)") } }
                 }.value
+                break
+            } catch is CancellationError where Self.isScrubbing {
+                continue
             } catch {
                 recutError = String(localized: "回合视频没重剪：\(error.localizedDescription)")
+                break
             } }
             update(id) { if same { $0.needsRefinish = nil }; $0.resultsVersion = ($0.resultsVersion ?? 0) + 1 }
             refinishStatus[id] = String(localized: "重跑后处理完成，\(files.count) 个结果已更新")
@@ -777,11 +794,13 @@ final class DeviceJobs: ObservableObject {
                 guard let self, let t = task as? BGContinuedProcessingTask else { task.setTaskCompleted(success: false); return }
                 self.continued = t
                 Self.log.notice("continued task started \(ident, privacy: .public)")
+                Self.note("started \(ident)")
                 t.progress.totalUnitCount = 1000
                 t.expirationHandler = { [weak self] in
                     Task { @MainActor in
                         guard let self else { return }
                         Self.log.notice("continued task expired")
+                        Self.note("expired")
                         if let id = self.runningId { self.update(id) { $0.note = String(localized: "iOS 停了后台分析，打开 App 会接着分析") } }
                         self.stopWork()
                         Self.scheduleLater()
@@ -794,6 +813,11 @@ final class DeviceJobs: ObservableObject {
         guard ok else { Self.log.error("register \(ident, privacy: .public) failed"); return }
         let r = BGContinuedProcessingTaskRequest(identifier: ident, title: String(localized: "分析 \(job.displayTitle)"), subtitle: String(localized: "在手机上找人和球"))
         r.strategy = .queue
+        // the GPU in the background (GPUShrink), where the phone offers it; otherwise the CPU does that step
+        let gpu = BGTaskScheduler.supportedResources.contains(.gpu)
+        if gpu { r.requiredResources = .gpu }
+        Self.log.notice("background GPU supported: \(gpu)")
+        Self.note("submit \(ident) gpu supported=\(gpu) resources=\(BGTaskScheduler.supportedResources.rawValue)")
         do { try BGTaskScheduler.shared.submit(r); Self.log.notice("submitted \(ident, privacy: .public)") } catch {
             Self.log.error("submit \(ident, privacy: .public) failed: \(error, privacy: .public)")
             update(job.id) { $0.note = String(localized: "iOS 没有给后台时间（\(error.localizedDescription)）：请留在 App 里，或者锁屏后回来接着分析") }
@@ -810,6 +834,16 @@ final class DeviceJobs: ObservableObject {
     }
 
     // MARK: helpers
+
+    /// A line in Documents/background.log (the phone's system log can't be read from the Mac without
+    /// root; this file can be copied off with devicectl). Kept under 64 KB.
+    nonisolated static func note(_ line: String) {
+        let u = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("background.log")
+        var text = (try? String(contentsOf: u, encoding: .utf8)) ?? ""
+        if text.utf8.count > 64_000 { text = String(text.suffix(32_000)) }
+        text += ISO8601DateFormatter().string(from: Date()) + " " + line + "\n"
+        try? text.write(to: u, atomically: true, encoding: .utf8)
+    }
 
     /// Stops the running analysis, or the model download before it (the job is then paused).
     private func stopWork() {
