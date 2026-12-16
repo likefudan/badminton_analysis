@@ -8,3 +8,4 @@ app/build/
 native/.build-android/
 native/.build/
 local.properties
+snaps/

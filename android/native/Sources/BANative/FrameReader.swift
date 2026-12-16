@@ -113,15 +113,41 @@ final class FrameReader {
 
     var frameCountEstimate: Int { Int((durationS * fps).rounded()) }
 
-    /// The number of samples (frames) of the selected track; the extractor is put back to the start.
+    /// For DecodeCheck: what the extractor gives from the start, without seeking first: [count, count with time < 0, first, last].
+    static func sampleStats(path: String) -> [Double] {
+        let fd = open(path, O_RDONLY); defer { close(fd) }
+        guard let ex = AMediaExtractor_new() else { return [] }
+        defer { AMediaExtractor_delete(ex) }
+        AMediaExtractor_setDataSourceFd(ex, fd, 0, off64_t(lseek(fd, 0, SEEK_END)))
+        for i in 0..<AMediaExtractor_getTrackCount(ex) {
+            guard let f = AMediaExtractor_getTrackFormat(ex, i) else { continue }
+            var m: UnsafePointer<CChar>?
+            let video = AMediaFormat_getString(f, AMEDIAFORMAT_KEY_MIME, &m) && m.map { String(cString: $0).hasPrefix("video/") } == true
+            AMediaFormat_delete(f)
+            if video { AMediaExtractor_selectTrack(ex, i); break }
+        }
+        var n = 0.0, neg = 0.0, first = Double.nan, last = 0.0
+        while true {
+            let t = AMediaExtractor_getSampleTime(ex)
+            if t == -1 { break }
+            n += 1; if t < 0 { neg += 1 }
+            if first.isNaN { first = Double(t) / 1e6 }
+            last = Double(t) / 1e6
+            if !AMediaExtractor_advance(ex) { break }
+        }
+        return [n, neg, first, last]
+    }
+
+    /// The number of samples (frames) of the selected track, read from where a fresh extractor starts: all of them,
+    /// also those an edit list puts before time 0 (an iPhone .mov has some; seeking to 0 first lost them, and a seek
+    /// from the end could find none: the count was 0 and the nominal 60 was used). Same as the Mac's avg_frame_rate
+    /// and AVFoundation's nominalFrameRate. The caller seeks for decoding afterwards.
     private static func sampleCount(_ ex: OpaquePointer) -> Int {
         var n = 0
-        AMediaExtractor_seekTo(ex, 0, AMEDIAEXTRACTOR_SEEK_CLOSEST_SYNC)
-        while AMediaExtractor_getSampleTime(ex) >= 0 {
+        while AMediaExtractor_getSampleTime(ex) != -1 {
             n += 1
             if !AMediaExtractor_advance(ex) { break }
         }
-        AMediaExtractor_seekTo(ex, 0, AMEDIAEXTRACTOR_SEEK_CLOSEST_SYNC)
         return n
     }
 

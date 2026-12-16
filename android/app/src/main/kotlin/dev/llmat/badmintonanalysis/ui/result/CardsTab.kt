@@ -201,7 +201,8 @@ private fun CardsFormations(pair: JSONObject, extra: JSONObject, me: String, nam
     val sb = extra.jObj("side_by_side"); val fb = extra.jObj("front_back")
     val meLeft = (sb.jObj("left_share").jNum(me) ?: 50.0) >= 50
     val meFront = (fb.jObj("front_share").jNum(me) ?: 50.0) >= 50
-    fun mark(id: String) = name(id).take(1)
+    // a name's first letter; an unnamed player ("球员 2" / "Player 2") by the number (the iPhone shows 「球」 for both)
+    fun mark(id: String) = name(id).let { n -> if (n == tr("球员 %s", id) || n.endsWith(" $id")) id else n.take(1) }
     val gap = cardsBiggestGap(pair)
     val swaps = cardsSwaps(pair)
     val cover = cardsCover(pair, ids, name)

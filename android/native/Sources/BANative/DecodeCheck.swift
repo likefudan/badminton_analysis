@@ -21,6 +21,7 @@ enum DecodeCheck {
         let ms = now() - t0
         return .object([("width", .int(r.width)), ("height", .int(r.height)), ("fps", .double(r.fps)), ("duration_s", .double(r.durationS)),
                         ("frames_estimate", .int(r.frameCountEstimate)), ("rotation", .int(r.rotation)), ("read", .int(r.index + 1)),
-                        ("ms_per_frame", .double(ms / Double(max(1, r.index + 1)))), ("written", .array(pts))])
+                        ("ms_per_frame", .double(ms / Double(max(1, r.index + 1)))),
+                        ("samples", .array(FrameReader.sampleStats(path: video).map { .double($0) })), ("written", .array(pts))])
     }
 }
