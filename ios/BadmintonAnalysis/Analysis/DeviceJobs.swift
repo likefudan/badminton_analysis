@@ -67,7 +67,8 @@ final class DeviceJobs: ObservableObject {
         var namesWas: [String: [String]]?       // names shown before (the AI report may still use them; NameSwap)
         var rallyWinners: [String: String]?     // rally's last frame -> near | far | none, set by hand
         var rallyEdits: [RallyEdit]?            // rally starts and ends set by hand (also the labels for the rally-cut model)
-        var needsRefinish: Bool?    // names or rally winners changed since the results were made
+        var undoneEdits: [RallyEdit]?           // taken back or replaced, but maybe still worked into the results (until the next refinish)
+        var needsRefinish: Bool?    // names, rally winners or spans changed since the results were made
         var reportStale: Bool?      // the numbers the AI report was written from changed since (written again clears it)
         var resultsVersion: Int?    // goes up when the result files change (the views reload)
         var busySeconds: Double?    // time the analysis actually ran (not paused): for Pace
@@ -359,6 +360,7 @@ final class DeviceJobs: ObservableObject {
             $0.note = nil
             $0.redoOf = nil
             $0.needsRefinish = nil
+            $0.undoneEdits = nil
             $0.resultsVersion = ($0.resultsVersion ?? 0) + 1
         }
         if let j = self.job(id), let frames = j.frames, let busy = j.busySeconds { Pace.record(frames: frames, seconds: busy, height: j.meta["height"]) }
@@ -503,16 +505,18 @@ final class DeviceJobs: ObservableObject {
 
     // MARK: rally starts and ends set by hand
 
-    /// Saves a rally's start and end (replacing any earlier one it overlaps), then works the statistics out again.
+    /// Saves a rally's start and end (replacing any earlier one it overlaps). Only saved: the pages show it at once
+    /// (RallyTable.lay), the statistics and rally videos wait for 「更新统计」 (`refinish`), so that many rallies can be set in a row.
     func setRallyEdit(_ id: String, _ edit: RallyEdit) {
         update(id) { j in
-            var list = (j.rallyEdits ?? []).filter { $0.id != edit.id && !($0.startS < edit.endS && edit.startS < $0.endS) }
+            func gone(_ e: RallyEdit) -> Bool { e.id == edit.id || (e.startS < edit.endS && edit.startS < e.endS) }
+            j.undoneEdits = (j.undoneEdits ?? []) + (j.rallyEdits ?? []).filter { gone($0) && $0.id != edit.id }
+            var list = (j.rallyEdits ?? []).filter { !gone($0) }
             list.append(edit)
             j.rallyEdits = list.sorted { $0.startS < $1.startS }
             j.needsRefinish = true
         }
         writeRallyLabels(id)
-        Task { await refinish(id, why: String(localized: "回合起止改了")) }
     }
 
     /// Who won a rally whose span was set by hand: kept with the span (its last hit may change when the span does).
@@ -528,11 +532,11 @@ final class DeviceJobs: ObservableObject {
     /// 「还原」: back to the program's start and end.
     func removeRallyEdit(_ id: String, editId: String) {
         update(id) { j in
+            j.undoneEdits = (j.undoneEdits ?? []) + (j.rallyEdits ?? []).filter { $0.id == editId }
             j.rallyEdits = (j.rallyEdits ?? []).filter { $0.id != editId }
             j.needsRefinish = true
         }
         writeRallyLabels(id)
-        Task { await refinish(id, why: String(localized: "回合起止还原了")) }
     }
 
     /// rally_labels.json in the job's folder (not in results, which refinish rewrites): every start and end set by hand,
@@ -617,51 +621,58 @@ final class DeviceJobs: ObservableObject {
     }
 
     /// Cards, statistics, strokes, points, technique and the AI report's inputs again from the logs, with
-    /// the names and rally winners set on the result page. No video is needed; the rally videos, the
-    /// pictures from the video and the AI report stay as they are.
+    /// the names, rally winners and spans set on the result page, and then the rally videos from full.mp4. The
+    /// pictures from the video and the AI report stay as they are. Written beside the results and moved in when
+    /// done, so every page goes on showing the old ones meanwhile. Something changed while it runs stays
+    /// pending (needsRefinish) for the next 「更新统计」.
     func refinish(_ id: String, why: String = "") async {
         guard refinishing == nil, let job = job(id), canRefinish(id) else { return }
         refinishing = id
         defer { refinishing = nil }
         refinishStatus[id] = why.isEmpty ? String(localized: "重跑后处理") : String(localized: "重跑后处理（\(why)）")
         let a = analyser(job, video: "no-video")
-        // what this run works in; changed while it runs (another span, winner or name) → run again afterwards
-        let inputs = (job.rallyEdits ?? [], job.rallyWinners ?? [:], job.names ?? [:])
-        // The analysis empties the results folder before it writes. What came from the video (rally
-        // videos, cover and frame pictures) and the AI report cannot be made again without the video:
-        // set the old folder aside and put back whatever the new one lacks.
+        func same() -> Bool {
+            self.job(id).map { ($0.rallyEdits ?? []) == (job.rallyEdits ?? []) && ($0.rallyWinners ?? [:]) == (job.rallyWinners ?? [:]) && ($0.names ?? [:]) == (job.names ?? [:]) } ?? true
+        }
         restoreSetAside(job)
-        let results = resultsDir(job), aside = setAsideDir(job)
+        let results = resultsDir(job)
         // what the AI report is written from (the statistics summary and the coach drafts): changed → say so on its tab
         func reportBasis() -> [Data?] {
             ["review.request.json", "coach.json"].map { n in (try? Data(contentsOf: results.appendingPathComponent("\(job.stem).\(n)"))) }
         }
         let basisBefore = reportBasis()
-        try? fm.moveItem(at: results, to: aside)
-        defer { restoreSetAside(job) }
+        a.resultsName = "results.new"
+        let fresh = a.resultsDir
+        defer { try? fm.removeItem(at: fresh) }
         do {
             let files = try await Task.detached(priority: .userInitiated) {
-                try await a.refinish { p in Task { @MainActor in DeviceJobs.shared.refinishStatus[id] = String(localized: "重跑后处理：\(p.step.label) · \(p.detail)") } }
+                try await a.refinish { p in Task { @MainActor in DeviceJobs.shared.refinishStatus[id] = p.detail } }
             }.value
-            restoreSetAside(job)
+            for f in files {
+                let to = results.appendingPathComponent(f.lastPathComponent)
+                if fm.fileExists(atPath: to.path) { _ = try fm.replaceItemAt(to, withItemAt: f) } else { try fm.moveItem(at: f, to: to) }
+            }
+            a.resultsName = "results"
             if reportBasis() != basisBefore, fm.fileExists(atPath: results.appendingPathComponent("\(job.stem).review.md").path) {
                 update(id) { $0.reportStale = true }
             }
-            func unchanged() -> Bool {
-                self.job(id).map { ($0.rallyEdits ?? []) == inputs.0 && ($0.rallyWinners ?? [:]) == inputs.1 && ($0.names ?? [:]) == inputs.2 } ?? true
+            // the new numbers show now; the rally videos take longer
+            update(id) {
+                let baked = Set((job.undoneEdits ?? []).map(\.id))
+                $0.undoneEdits = $0.undoneEdits?.filter { !baked.contains($0.id) }
+                $0.resultsVersion = ($0.resultsVersion ?? 0) + 1
             }
-            var same = unchanged()
-            // the rally videos follow the new rallies (cut again from full.mp4; not when another run follows); a failure keeps the old ones.
-            // Not while a 调整起止 page is open (it is stopped when one opens and done again after).
+            // The rally videos follow the new rallies (cut again from full.mp4; a failure keeps the old ones). Not while a
+            // 调整起止 page is open (stopped when one opens and done again after), and not when the rallies changed again
+            // meanwhile: the next 「更新统计」 cuts them.
             var recutError: String?
-            while same { do {
+            while true { do {
                 refinishStatus[id] = String(localized: "重剪回合视频")
                 while Self.isScrubbing { try? await Task.sleep(for: .milliseconds(500)) }
-                same = unchanged()
-                if !same { break }
-                _ = try await Task.detached(priority: .userInitiated) {
-                    try await a.recutRallyVideos(stopped: { DeviceJobs.isScrubbing }) { p in Task { @MainActor in DeviceJobs.shared.refinishStatus[id] = String(localized: "重跑后处理：\(p.detail)") } }
-                }.value
+                if !same() { break }
+                if try await Task.detached(priority: .utility, operation: {
+                    try await a.recutRallyVideos(stopped: { DeviceJobs.isScrubbing }) { p in Task { @MainActor in DeviceJobs.shared.refinishStatus[id] = p.detail } }
+                }).value { update(id) { $0.resultsVersion = ($0.resultsVersion ?? 0) + 1 } }
                 break
             } catch is CancellationError where Self.isScrubbing {
                 continue
@@ -669,10 +680,9 @@ final class DeviceJobs: ObservableObject {
                 recutError = String(localized: "回合视频没重剪：\(error.localizedDescription)")
                 break
             } }
-            update(id) { if same { $0.needsRefinish = nil }; $0.resultsVersion = ($0.resultsVersion ?? 0) + 1 }
+            if same() { update(id) { $0.needsRefinish = nil } }
             refinishStatus[id] = String(localized: "重跑后处理完成，\(files.count) 个结果已更新")
             if let recutError { refinishStatus[id] = recutError }
-            if !same { Task { await refinish(id, why: why) } }
         } catch {
             refinishStatus[id] = String(localized: "重跑后处理没成功：\(error.localizedDescription)")
         }
@@ -694,8 +704,9 @@ final class DeviceJobs: ObservableObject {
         if made { update(id) { $0.resultsVersion = ($0.resultsVersion ?? 0) + 1 } } else { spotsFailed.insert(id) }
     }
 
-    /// Names or rally winners changed since the results were made: bake them in (before an AI report, or when the page closes).
+    /// Names, rally winners or spans changed since the results were made: work them in (before an AI report).
     func refinishIfNeeded(_ id: String) async {
+        while refinishing != nil { try? await Task.sleep(for: .milliseconds(300)) }
         if job(id)?.needsRefinish == true { await refinish(id, why: String(localized: "名字、回合胜负或起止改了")) }
     }
 

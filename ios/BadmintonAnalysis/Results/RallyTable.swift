@@ -45,7 +45,8 @@ struct RallyTable {
 
     static let counted: Set<String> = ["high", "manual"]
 
-    init(doc: JSONValue, labels: [String: String], edits: [RallyEdit] = []) {
+    /// `undone`: spans taken back since the results were made. `hitTimes`: every hit (s), to count those in a span not worked in yet.
+    init(doc: JSONValue, labels: [String: String], edits: [RallyEdit] = [], undone: [RallyEdit] = [], hitTimes: [Double] = []) {
         let fps = doc["fps"].double ?? 30
         let rallies = doc["rallies"].array
         rows = rallies.map { r in
@@ -58,7 +59,8 @@ struct RallyTable {
                        winnerSide: base["winner_side"].string, confidence: base["confidence"].string, deadBall: base["dead_ball"].truthy,
                        programStartS: a, programEndS: max(a, b))
         }
-        Self.lay(edits, over: &rows, fps: fps)
+        Self.takeBack(undone, from: &rows, hitTimes: hitTimes)
+        Self.lay(edits, over: &rows, fps: fps, hitTimes: hitTimes)
         // A label belongs to the rally whose last hit is nearest (within 1.5 s).
         for (frameKey, winner) in labels {
             guard let frame = Int(frameKey), !rows.isEmpty else { continue }
@@ -117,15 +119,32 @@ struct RallyTable {
         labelled = rows.filter { $0.labelFrame != nil }.count
     }
 
+    private static func worked(_ e: RallyEdit, in r: Row) -> Bool {
+        let ed = r.raw["edited"]
+        return abs((ed["start_s"].double ?? -9) - e.startS) < 0.01 && abs((ed["end_s"].double ?? -9) - e.endS) < 0.01
+    }
+
+    private static func count(_ hitTimes: [Double], _ a: Double, _ b: Double) -> Int { hitTimes.reduce(0) { $0 + (a <= $1 && $1 <= b ? 1 : 0) } }
+
+    /// Spans worked into points.json and taken back since: the program's start and end again; a rally added by hand goes.
+    static func takeBack(_ undone: [RallyEdit], from rows: inout [Row], hitTimes: [Double]) {
+        for e in undone {
+            guard let i = rows.firstIndex(where: { worked(e, in: $0) }) else { continue }
+            guard let a = e.programStartS, let b = e.programEndS else { rows.remove(at: i); continue }
+            rows[i].startS = a
+            rows[i].endS = max(a, b)
+            rows[i].programStartS = a
+            rows[i].programEndS = max(a, b)
+            if !hitTimes.isEmpty { rows[i].hits = count(hitTimes, a, b) }
+        }
+    }
+
     /// Hand-set starts and ends shown at once, before 「重跑后处理」 has worked them into points.json: the rally they
     /// overlap most takes the span, rallies mostly inside it go, the others give way; a span over no rally is a
     /// rally of its own (no hits found in it). A span already worked in (points.json has it as `edited`) is only marked.
-    static func lay(_ edits: [RallyEdit], over rows: inout [Row], fps: Double) {
+    static func lay(_ edits: [RallyEdit], over rows: inout [Row], fps: Double, hitTimes: [Double] = []) {
         for e in edits.sorted(by: { $0.startS < $1.startS }) {
-            let baked = rows.firstIndex { r in
-                let ed = r.raw["edited"]
-                return abs((ed["start_s"].double ?? -9) - e.startS) < 0.01 && abs((ed["end_s"].double ?? -9) - e.endS) < 0.01
-            }
+            let baked = rows.firstIndex { worked(e, in: $0) && abs($0.startS - e.startS) < 0.01 && abs($0.endS - e.endS) < 0.01 }
             if let b = baked {
                 rows[b].editId = e.id
                 if let a = e.programStartS { rows[b].programStartS = a }
@@ -145,13 +164,14 @@ struct RallyTable {
                 }
                 rows[main].startS = e.startS
                 rows[main].endS = e.endS
+                if !hitTimes.isEmpty { rows[main].hits = count(hitTimes, e.startS, e.endS) }
                 rows[main].editId = e.id
                 rows[main].programFound = e.programStartS != nil
                 rows[main].deadBall = false     // set by hand: it is a rally
                 for i in drop.sorted(by: >) { rows.remove(at: i) }
             } else {
                 let f = Int((e.endS * fps).rounded())
-                rows.append(Row(raw: .null, startS: e.startS, endS: e.endS, hits: 0, lastFrame: f, lastSide: nil, lastPlayer: nil,
+                rows.append(Row(raw: .null, startS: e.startS, endS: e.endS, hits: count(hitTimes, e.startS, e.endS), lastFrame: f, lastSide: nil, lastPlayer: nil,
                                 lastType: "", lastNeedsReview: false, programDead: false, winnerSide: nil, confidence: nil,
                                 deadBall: false, editId: e.id, programStartS: e.programStartS ?? e.startS, programEndS: e.programEndS ?? e.endS,
                                 programFound: false))

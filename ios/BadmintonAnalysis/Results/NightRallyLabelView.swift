@@ -165,6 +165,7 @@ struct NightRallyLabelView: View {
                 .padding(.horizontal, 16).padding(.bottom, 16)
             }
             VStack(spacing: 10) {
+                RefinishBar(id: video.id)
                 if !todo(t).isEmpty {
                     Button("再看一遍跳过的") { skipped = []; go(next(t, after: nil)) }.buttonStyle(NightOutlineButtonStyle(height: 52))
                 }
@@ -332,7 +333,7 @@ struct NightRallyLabelView: View {
         stopperOwner = nil
     }
 
-    /// 存在这台手机上；离开结果页时（或者生成 AI 报告前）再重算统计。
+    /// 存在这台手机上；点「更新统计」时（或者生成 AI 报告前）再重算统计。
     private func label(_ t: RallyTable, _ r: RallyTable.Row, _ winner: String) async {
         marks += 1
         model.setWinner(r, winner)

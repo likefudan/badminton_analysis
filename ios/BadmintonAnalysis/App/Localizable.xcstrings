@@ -2644,6 +2644,22 @@
         }
       }
     },
+    "保存只是先记下来，可以接着调别的回合；都调完了点「更新统计」一起重算。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " Saving only notes the change, so you can go on to other rallies. When they’re all done, tap “Update stats” to recalculate once."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "儲存只是先記下來，可以繼續調別的回合；都調完了點「更新統計」一起重算。"
+          }
+        }
+      }
+    },
     "保存名字" : {
       "localizations" : {
         "en" : {
@@ -2656,22 +2672,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "儲存名字"
-          }
-        }
-      }
-    },
-    "保存后这一分的拍数、谁赢和跑动按新起止重算。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : " After saving, this point's shots, winner and movement are worked out again with the new start and end."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "儲存後這一分的拍數、誰贏和跑動會依新的起訖重新計算。"
           }
         }
       }
@@ -5170,38 +5170,6 @@
         }
       }
     },
-    "回合起止改了" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rally times changed"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "回合起訖改了"
-          }
-        }
-      }
-    },
-    "回合起止还原了" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rally times reset"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "回合起訖還原了"
-          }
-        }
-      }
-    },
     "圆点是这种站位下两个人各自的平均位置；剩下 %lld%% 的时间在换位。" : {
       "localizations" : {
         "en" : {
@@ -7402,6 +7370,22 @@
         }
       }
     },
+    "改动还没算进统计" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changes not in the stats yet"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "修改還沒算進統計"
+          }
+        }
+      }
+    },
     "改单双打，或者只分析画面的一部分" : {
       "localizations" : {
         "en" : {
@@ -7766,6 +7750,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更新分析模型"
+          }
+        }
+      }
+    },
+    "更新统计" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update stats"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新統計"
           }
         }
       }
@@ -8492,6 +8492,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在手機上準備"
+          }
+        }
+      }
+    },
+    "正在更新统计，可以接着用别的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updating stats, keep using the app"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在更新統計，可以繼續用別的"
           }
         }
       }
@@ -9574,18 +9590,18 @@
         }
       }
     },
-    "用新名字和你标的回合胜负重算，不用原片" : {
+    "用新名字和你改的回合重算，不用原片" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Recalculate with the new names and the rally winners you marked, without the original"
+            "value" : "Recalculate with your names and rally changes; no original needed"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "用新名字和你標的回合勝負重算，不用原片"
+            "value" : "用新名字和你改的回合重算，不用原片"
           }
         }
       }
@@ -12422,6 +12438,22 @@
         }
       }
     },
+    "都改完了再点，一次算完" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap when you’re done with all of them"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "都改完了再點，一次算完"
+          }
+        }
+      }
+    },
     "都标完了" : {
       "localizations" : {
         "en" : {
@@ -12540,22 +12572,6 @@
         }
       }
     },
-    "重算统计" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recalculate stats"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重算統計"
-          }
-        }
-      }
-    },
     "重跑后处理" : {
       "localizations" : {
         "en" : {
@@ -12616,44 +12632,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重跑後處理（%@）"
-          }
-        }
-      }
-    },
-    "重跑后处理：%@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reprocessing: %@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重跑後處理：%@"
-          }
-        }
-      }
-    },
-    "重跑后处理：%@ · %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rerun post-processing: %1$@ · %2$@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "重跑后处理：%1$@ · %2$@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重跑後處理：%1$@ · %2$@"
           }
         }
       }

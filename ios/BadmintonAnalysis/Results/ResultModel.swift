@@ -14,14 +14,15 @@ final class ResultModel: ObservableObject {
     @Published var tab: Tab = .overview
     @Published var movement: JSONValue?
     @Published var technique: JSONValue?
-    @Published var points: JSONValue?
+    @Published var points: JSONValue? { didSet { builtTable = nil } }
     /// cut.json: which rallies the rally videos were cut from (results made before it existed have none).
     @Published var cut: JSONValue?
-    @Published var rallyLabels: [String: String] = [:]   // frame → near | far | none
-    /// Rally starts and ends set by hand (shown at once; worked into the results by 「重跑后处理」).
-    @Published var rallyEdits: [RallyEdit] = []
+    @Published var rallyLabels: [String: String] = [:] { didSet { builtTable = nil } }   // frame → near | far | none
+    /// Rally starts and ends set by hand (shown at once; worked into the results by 「更新统计」), and those taken back since.
+    @Published var rallyEdits: [RallyEdit] = [] { didSet { builtTable = nil } }
+    private var undoneEdits: [RallyEdit] = [] { didSet { builtTable = nil } }
     /// strokes.json: the hits (their times are drawn on the 调整起止 page).
-    @Published var strokes: JSONValue?
+    @Published var strokes: JSONValue? { didSet { builtTable = nil } }
     @Published var report: String?
     @Published var answers: String?
     @Published var ai: AIInfo?
@@ -37,7 +38,12 @@ final class ResultModel: ObservableObject {
 
     /// Names: typed on the result page > baked into the results (「球员 1」).
     /// The rallies and points with the calls and hand-set spans of this phone.
-    var table: RallyTable? { points.map { RallyTable(doc: $0, labels: rallyLabels, edits: rallyEdits) } }
+    /// Kept until one of them changes: the pages read it on every redraw (each line of progress while the statistics are worked out again).
+    var table: RallyTable? {
+        if builtTable == nil { builtTable = points.map { RallyTable(doc: $0, labels: rallyLabels, edits: rallyEdits, undone: undoneEdits, hitTimes: hitTimes) } }
+        return builtTable
+    }
+    private var builtTable: RallyTable?
 
     /// Rallies whose call does not match who served next (the winner of a point serves the next one).
     func serveClashes(_ t: RallyTable) -> [RallyTable.ServeClash] {
@@ -48,10 +54,10 @@ final class ResultModel: ObservableObject {
     /// Every hit's time (s).
     var hitTimes: [Double] { (strokes?["strokes"].array ?? []).compactMap { $0["time_s"].double } }
 
-    /// Saves a rally's start and end and shows it at once; the statistics follow when 「重跑后处理」 is done.
+    /// Saves a rally's start and end and shows it at once; the statistics follow with 「更新统计」.
     func saveEdit(_ edit: RallyEdit) {
-        rallyEdits = rallyEdits.filter { $0.id != edit.id && !($0.startS < edit.endS && edit.startS < $0.endS) } + [edit]
         jobs.setRallyEdit(videoId, edit)
+        readEdits()
     }
 
     /// Who won a rally (near | far | none), by its last hit's frame and, for a span set by hand, with the span too.
@@ -66,8 +72,13 @@ final class ResultModel: ObservableObject {
     }
 
     func undoEdit(_ id: String) {
-        rallyEdits.removeAll { $0.id == id }
         jobs.removeRallyEdit(videoId, editId: id)
+        readEdits()
+    }
+
+    private func readEdits() {
+        rallyEdits = jobs.job(videoId)?.rallyEdits ?? []
+        undoneEdits = jobs.job(videoId)?.undoneEdits ?? []
     }
 
     func names(_ v: Video) -> [String: String] {
@@ -103,7 +114,7 @@ final class ResultModel: ObservableObject {
                 for n in ["rallies.mp4", "longest.mp4"] { players[n]?.pause(); players[n] = nil }
             }
             rallyLabels = jobs.job(v.id)?.rallyWinners ?? [:]
-            rallyEdits = jobs.job(v.id)?.rallyEdits ?? []
+            readEdits()
         }
         await loadReview(v)
     }

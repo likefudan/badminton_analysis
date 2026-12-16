@@ -81,13 +81,7 @@ struct NightResultView: View {
                                 .padding(.horizontal, 16).padding(.top, 4)
                         }
                     }
-                    if let s = jobs.refinishStatus[v.id], jobs.refinishing == v.id {
-                        HStack(spacing: 8) {
-                            ProgressView().controlSize(.small).tint(Night.secondary)
-                            Text(s).font(.ui(size: 13)).foregroundStyle(Night.secondary).lineLimit(1)
-                        }
-                        .padding(.horizontal, 16).padding(.top, 10)
-                    }
+                    RefinishBar(id: v.id).padding(.horizontal, 16).padding(.top, 14)
                     titleBlock(v).id("title")
                     if !v.has(DeviceJobs.fullName) && jobs.job(v.id)?.state == .done { attachOriginal(v) }
                     tab(v, edit: edit, table: table)
@@ -155,11 +149,7 @@ struct NightResultView: View {
             await model.load(v, canEdit: edit)
         }
         .onDisappear {
-            if !labelling && editing == nil {
-                model.pauseAll()
-                // 名字或回合胜负改过：离开时重算统计（和旧界面一样）
-                Task { await jobs.refinishIfNeeded(videoId) }
-            }
+            if !labelling && editing == nil { model.pauseAll() }   // 改过的不自动重算，等人点「更新统计」
         }
     }
 
@@ -287,6 +277,47 @@ struct NightResultView: View {
         }
     }
 
+}
+
+/// 回合起止、谁赢或名字改过、还没算进统计时出现：都改完了点「更新统计」，一次算完。算的时候显示算到哪一步，别的照常能用。
+struct RefinishBar: View {
+    let id: String
+    @EnvironmentObject var jobs: DeviceJobs
+
+    var body: some View {
+        if jobs.refinishing == id {
+            HStack(spacing: 12) {
+                ProgressView().controlSize(.small).tint(Night.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("正在更新统计，可以接着用别的").font(.ui(size: 14, weight: .semibold)).foregroundStyle(Night.text)
+                    Text(jobs.refinishStatus[id] ?? "").font(.ui(size: 13).monospacedDigit()).foregroundStyle(Night.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .modifier(Card())
+        } else if jobs.job(id)?.needsRefinish == true, jobs.canRefinish(id) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("改动还没算进统计").font(.ui(size: 14, weight: .semibold)).foregroundStyle(Night.text)
+                    Text("都改完了再点，一次算完").font(.ui(size: 13)).foregroundStyle(Night.secondary)
+                }
+                Spacer(minLength: 4)
+                Button("更新统计") { Task { await jobs.refinish(id) } }
+                    .font(.ui(size: 14, weight: .bold)).foregroundStyle(Night.onAccent)
+                    .padding(.horizontal, 14).frame(minHeight: 44)
+                    .background(Night.accent, in: Capsule())
+                    .opacity(jobs.refinishing == nil ? 1 : 0.4).disabled(jobs.refinishing != nil)   // 另一段正在算
+            }
+            .modifier(Card())
+        }
+    }
+
+    private struct Card: ViewModifier {
+        func body(content: Content) -> some View {
+            content.padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Night.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+    }
 }
 
 extension ResultModel {
