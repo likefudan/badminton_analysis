@@ -240,6 +240,9 @@ public enum Points {
     }
 
     /// A rally's start and end set by hand (seconds in the recording); `winner` near | far, or nil.
+    /// Seconds kept between a hand-set span and the rallies next to it (the app keeps rallies this far apart too).
+    static let userGapS = 0.1
+
     public struct UserSpan: Equatable {
         public var startS: Double, endS: Double, winner: String?
         public init(startS: Double, endS: Double, winner: String? = nil) { self.startS = startS; self.endS = endS; self.winner = winner }
@@ -282,6 +285,8 @@ public enum Points {
             ? splitPlay(strokes, fps: fps, moving: moving, speeds: hitterSpeeds(strokes, tracking))
             : splitRallies(strokes, fps: fps).map { Run(hits: $0, rally: nil, serve: true, seen: false) }
         let (runs, userOf) = applySpans(found, spans)
+        // every hand-set span, also one with no hit in it (it makes no rally here, but the rallies next to it keep off it)
+        let userSp = spans.filter { $0.endS > $0.startS }
         let groups = runs.map(\.hits)
         let hands = data != nil && tracking != nil ? handHeights(data!, tracking!) : []
         let frames = data?.frame ?? []
@@ -316,8 +321,13 @@ public enum Points {
                 // set by hand: exactly this span; the rally before gives way
                 start = u.startS
                 end = u.endS
-                if let b = out.indices.last, out[b].endS > start { out[b].endS = max(out[b].startS, start) }
-            } else if let before = out.last { start = max(start, before.endS) }
+                if let b = out.indices.last, out[b].endS > start - userGapS { out[b].endS = max(out[b].startS, start - userGapS) }
+            } else {
+                if let before = out.last { start = max(start, before.endS) }
+                // a rally the program found stays userGapS clear of the hand-set spans either side of it
+                if let e = userSp.filter({ $0.endS <= g[0].timeS }).map(\.endS).max() { start = max(start, min(e + userGapS, g[0].timeS)) }
+                if let a = userSp.filter({ $0.startS >= last.timeS }).map(\.startS).min() { end = max(min(end, a - userGapS), last.timeS) }
+            }
             var row = Rally(startS: start, endS: max(end, start), hits: g.count,
                             serveSeen: run.rally == true && run.seen,
                             deadBall: run.rally.map { !$0 } ?? (g.count <= deadBallHits && pick == nil && !hands.isEmpty), last: last,
