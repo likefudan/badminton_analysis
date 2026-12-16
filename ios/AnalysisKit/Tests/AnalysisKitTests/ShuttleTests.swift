@@ -355,5 +355,23 @@ final class ShuttleTests: XCTestCase {
                 XCTAssertLessThanOrEqual(x["end_s"]!.double!, y["start_s"]!.double! + 1e-9, "\(name): rallies overlap")
             }
         }
+        // a rally added by hand with no hit in it, its end a moment past the next rally's start: the next rally keeps
+        // 0.1 s clear of it (it used to start inside it, and the app took it for the added one)
+        let rows0 = pts["rallies"]!.array!
+        if real.count >= 2, let i = rows0.firstIndex(where: { $0 == real[1] }), i > 0,
+           let a = rows0[i]["start_s"]?.double, let before = rows0[i - 1]["end_s"]?.double, a - before > 1.5 {
+            let span = Points.UserSpan(startS: max(before + 0.3, a - 3), endS: a + 0.2, winner: "near")
+            let ed = Points.run(strokes: Strokes.json(strokes, fps: fps)["strokes"]!.array!, fps: fps, shuttle: shuttle, data: data,
+                                tracking: tracking, court: calib, playersPerSide: perSide, spans: [span])
+            let rows = ed["rallies"]!.array!
+            XCTAssertNil(rows.first { $0["edited"] != nil }, "\(name): an empty span makes no rally")
+            let next = rows.first { ($0["start_s"]?.double ?? 0) >= span.startS }
+            XCTAssertNotNil(next, "\(name): the rally after the span")
+            XCTAssertGreaterThanOrEqual(next?["start_s"]?.double ?? 0, span.endS + Points.userGapS - 1e-9, "\(name): keeps clear of the span")
+            let prev = rows.last { ($0["end_s"]?.double ?? 0) <= span.endS }
+            XCTAssertLessThanOrEqual(prev?["end_s"]?.double ?? 0, span.startS - Points.userGapS + 1e-9, "\(name): the rally before keeps clear")
+        } else {
+            XCTFail("\(name): no gap before the second rally to test an added span in")
+        }
     }
 }
