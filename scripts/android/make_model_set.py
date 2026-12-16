@@ -47,7 +47,7 @@ def main() -> int:
         shutil.copy2(src, a.out / rel)
     entries = [{"path": rel, "size": (a.out / rel).stat().st_size, "sha256": sha(a.out / rel)} for _, rel in files]
     digest = hashlib.sha256("".join(e["sha256"] for e in entries).encode()).hexdigest()[:8]
-    version = a.version or time.strftime("%Y%m%d") + "-" + digest
+    version = a.version or "android-" + time.strftime("%Y%m%d") + "-" + digest
     (a.out / "manifest.json").write_text(json.dumps({"version": version, "platform": "android", "files": entries}, indent=1))
     (a.out / "version.txt").write_text(version + "\n")
     print(version, sum(e["size"] for e in entries) // 1_000_000, "MB")

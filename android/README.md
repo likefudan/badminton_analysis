@@ -7,7 +7,7 @@
 | 界面、视频解码和剪辑、后台运行 | `app/`（Kotlin + Jetpack Compose） | |
 | 分析逻辑 | `../ios/AnalysisKit`（原样复用） | 用 Swift SDK for Android 编译 |
 | JNI 层、模型调用 | `native/`（Swift 包 BANative） | 一个入口 `Native.call(方法, JSON)`；模型用 LiteRT 的 C API |
-| 模型 | `.tflite`（`scripts/android/convert_models.py`） | 现在用 adb 推到模拟器；以后从 R2 下载（要先经你同意再发布） |
+| 模型 | `.tflite`（`scripts/android/convert_models.py`、`convert_bst.py`） | App 不带模型，第一次分析前下载（见下面「分析模型」） |
 
 ## 编译
 
@@ -47,6 +47,22 @@ adb shell am instrument -w -e class dev.llmat.badmintonanalysis.ModelCheckTest -
 adb logcat -d -s ModelCheck
 ```
 
+## 分析模型
+
+App 第一次分析前从 `https://ba.llmat.dev/api/v1/models/files/<版本>/manifest.json` 读清单，逐个下载文件
+（断了用 Range 接着下，按 sha256 校验），都对了才放进 `<files>/models/<版本>/`（`jobs/ModelDownload.kt`）。
+版本写死在 App 里（`ModelDownload.VERSION`），换模型要发新版 App；iPhone 的 `/models/manifest` 不受影响。
+
+现在的版本 `android-20261216-27c811e1`，7 个文件 136.8 MB：TrackNet（微调版）、YOLOX-m（只用 COCO 训练的，可商用）、
+RTMPose-m（1 人、4 人一批）都是 fp16；BST 击球类型 fp32；两个树模型和 iPhone 当前版本逐字节相同。
+
+```bash
+python3 scripts/android/make_model_set.py --models android/models --trees <两个树模型所在目录> --out ~/ba-android-models
+python3 scripts/android/publish_android_models.py --from ~/ba-android-models   # 用节点钥匙；先传文件，最后传清单
+```
+
+调试版没下载过模型时，也会用 adb 推到 `<外部文件>/models` 的一套（只给测试用）；正式版只用下载的。
+
 ## 在模拟器上看界面
 
 无窗口模拟器的截图是黑的。调试版 App 收到广播会把自己的窗口画成图（视频画面和弹出的底部面板画不出来）：
@@ -57,7 +73,7 @@ adb pull /sdcard/Android/data/dev.llmat.badmintonanalysis/files/snaps/home.png
 ```
 
 整段分析：`AnalysisTest`（参数 video、models fp16|fp32、stop_after_s）只跑分析；`OutputsTest` 接着剪视频和截图。
-模型现在用 adb 推到 `<外部文件>/models/`；`scripts/android/make_model_set.py` 按下载要的样子排好一套（发布到服务器要先经你同意）。
+测试用的模型用 adb 推到 `<外部文件>/models/`（App 自己下载的在内部存储，测试也可以先让 App 下载一次）。
 
 ## 进度
 
@@ -132,6 +148,6 @@ iPhone 版跑同一段才能分清是安卓的问题还是新旧版本的差别�
 **还没做 / 差别**
 - HDR 录像不支持（会提示用 SDR）；iPhone 会转 SDR。
 - NPU/GPU 加速器包没加：没有真机测不了，现在全用 CPU。
-- 分析模型下载：代码写好了，服务器上还没有安卓的模型（发布要你同意）；现在 adb 推上去。
+- 分析中的进度文字（标定、逐帧那几行）来自 Swift，只有中文；界面别的部分有英文和繁体。
 - 没有预计时间（iPhone 的 Pace）、服务器 AI 报告、登录、重新分析（要重新选原片）。
 - 安装包里 native 库约 101 MB（Swift 运行库 + LiteRT + OpenCV 等），以后可以按 ABI 拆、去符号。

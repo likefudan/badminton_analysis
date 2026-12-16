@@ -93,11 +93,37 @@ class AnalysisService : Service() {
         store.update(job0.id) { it.copy(state = Job.State.RUNNING, error = null) }
         val dir = store.dir(job0.id)
         val source = store.source(job0)
-        val models = ModelStore(this).current()
-        if (source == null || models == null) {
-            store.update(job0.id) { it.copy(state = Job.State.FAILED, error = if (source == null) tr("找不到录像，请重新添加") else tr("还没有下载分析模型")) }
+        if (source == null) {
+            store.update(job0.id) { it.copy(state = Job.State.FAILED, error = tr("找不到录像，请重新添加")) }
             current = null
             return
+        }
+        // no models yet: download them first (only once), shown on the first step
+        var models = ModelStore(this).current()
+        if (models == null) {
+            val watch = thread(name = "models.progress") {
+                try {
+                    while (true) {
+                        val s = ModelDownload.state.value
+                        val text = if (s.phase == ModelDownload.Phase.INSTALLING) tr("在手机上准备分析模型（只有第一次）")
+                            else tr("下载分析模型 %d%%（%d/%d MB）", (s.fraction * 100).toInt(), s.received / 1_048_576, s.total / 1_048_576)
+                        val jp = JobProgress("calibrate", 0.0, text)
+                        store.setProgress(job0.id, jp)
+                        notify(job0, jp)
+                        Thread.sleep(1000)
+                    }
+                } catch (_: InterruptedException) {}
+            }
+            try {
+                ModelDownload.ensureReady(this, stopped = { stop.get() })
+            } catch (_: InterruptedException) {
+                store.update(job0.id) { it.copy(state = Job.State.PAUSED) }; current = null; return
+            } catch (e: Exception) {
+                store.update(job0.id) { it.copy(state = Job.State.FAILED, error = e.message) }; current = null; return
+            } finally { watch.interrupt() }
+            models = ModelStore(this).current() ?: run {
+                store.update(job0.id) { it.copy(state = Job.State.FAILED, error = tr("还没有下载分析模型")) }; current = null; return
+            }
         }
         val arg = analysisArg(this, job0, dir, source, models)
         val watcher = thread(name = "analysis.progress") {

@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -151,7 +152,7 @@ fun AnalyzeScreen(nav: Nav) {
             val ready = clips.filter { it.error == null && it.meta.isNotEmpty() }
             val n = ready.size
             var started by remember { mutableStateOf(false) }
-            NightPrimaryButton(if (n > 1) tr("开始分析这 %d 段", n) else tr("开始分析"), enabled = n > 0 && copying == null && models != null && !started) {
+            NightPrimaryButton(if (n > 1) tr("开始分析这 %d 段", n) else tr("开始分析"), enabled = n > 0 && copying == null && !started) {
                 started = true
             }
             if (started) LaunchedEffect(Unit) {
@@ -250,8 +251,18 @@ private fun FactRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title
 
 @Composable
 private fun ModelCard() {
+    val s by dev.llmat.badmintonanalysis.jobs.ModelDownload.state.collectAsState()
     Column(Modifier.nightCard(16.dp, 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(tr("第一次要先下载分析模型"), style = Night.text(15.sp, FontWeight.SemiBold))
-        Text(tr("还没有下载分析模型") + "（README：adb push）", style = Night.text(13.sp, color = Night.red))
+        when (s.phase) {
+            dev.llmat.badmintonanalysis.jobs.ModelDownload.Phase.DOWNLOADING, dev.llmat.badmintonanalysis.jobs.ModelDownload.Phase.INSTALLING -> {
+                androidx.compose.material3.LinearProgressIndicator(progress = { s.fraction.toFloat() }, modifier = Modifier.fillMaxWidth(), color = Night.tint)
+                Text(tr("已下载 %d/%d MB", s.received / 1_048_576, s.total / 1_048_576), style = Night.text(13.sp, color = Night.secondary))
+            }
+            dev.llmat.badmintonanalysis.jobs.ModelDownload.Phase.FAILED -> Text(s.error ?: "", style = Night.text(13.sp, color = Night.red))
+            else -> {}
+        }
+        Text(tr("约 %d MB，建议连 Wi‑Fi。点「开始分析」后自动下载，下完就开始；断了会接着下，以后不用再下。",
+            dev.llmat.badmintonanalysis.jobs.ModelDownload.APPROX_BYTES / 1_048_576), style = Night.text(13.sp, color = Night.secondary))
     }
 }
