@@ -493,7 +493,8 @@ final class DeviceJobs: ObservableObject {
         }
     }
 
-    /// Who won the rally that ends at `frame`: near | far | none, or nil for the program's own call.
+    /// Who won the rally that ends at `frame`: near | far, none (not a rally), let (无效回合: a rally played again
+    /// from the serve, no one won it), or nil for the program's own call.
     func setRallyWinner(_ id: String, frame: Int, winner: String?) {
         update(id) { j in
             var w = j.rallyWinners ?? [:]
@@ -501,6 +502,7 @@ final class DeviceJobs: ObservableObject {
             j.rallyWinners = w
             j.needsRefinish = true
         }
+        writeRallyLabels(id)
     }
 
     // MARK: rally starts and ends set by hand
@@ -540,7 +542,8 @@ final class DeviceJobs: ObservableObject {
     }
 
     /// rally_labels.json in the job's folder (not in results, which refinish rewrites): every start and end set by hand,
-    /// with the program's, and the winners. Stays on the phone; read from the app's container to train the rally-cut model.
+    /// with the program's, and the winners (by the last hit's frame: near | far | none = not a rally | let = 无效回合, a
+    /// rally all the same, but no one won it). Stays on the phone; read from the app's container to train the rally-cut model.
     private func writeRallyLabels(_ id: String) {
         guard let job = job(id) else { return }
         let enc = JSONEncoder()
@@ -884,7 +887,7 @@ struct RallyEdit: Codable, Equatable, Identifiable {
     /// The program's start and end of this rally; nil for a rally the program did not find.
     var programStartS: Double?
     var programEndS: Double?
-    /// near | far | none set together with the span (so the call stays with the rally when its last hit changes).
+    /// near | far | none | let set together with the span (so the call stays with the rally when its last hit changes).
     var winner: String?
     var at = Date()
 

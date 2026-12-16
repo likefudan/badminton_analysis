@@ -23,7 +23,7 @@ struct NightRallyLabelView: View {
     private var fps: Double { model.points?["fps"].double ?? 30 }
 
     private func judged(_ r: RallyTable.Row) -> Bool {
-        r.deadBall || (r.winnerSide != nil && RallyTable.counted.contains(r.confidence ?? ""))
+        r.deadBall || r.isLet || (r.winnerSide != nil && RallyTable.counted.contains(r.confidence ?? ""))
     }
 
     /// 还要标的：程序没判出来、也不是程序认定的死球。
@@ -103,7 +103,7 @@ struct NightRallyLabelView: View {
         }
     }
 
-    /// 底部固定的一块：谁赢、不算、跳过，拇指够得到，一路点下去不用挪手。
+    /// 底部固定的一块：谁赢、无效回合、不算、跳过，拇指够得到，一路点下去不用挪手。
     private func judge(_ t: RallyTable, _ r: RallyTable.Row) -> some View {
         VStack(spacing: 10) {
             HStack(spacing: 12) {
@@ -111,11 +111,15 @@ struct NightRallyLabelView: View {
                 winner(t, r, "far", "远端赢", Night.far)
             }
             HStack(spacing: 12) {
-                plain(r.labelWinner == "none" ? "已标成不算" : "这不算一个回合") { Task { await label(t, r, "none") } }
+                // 无效回合：要重发球的回合，照样算回合，但不计分；再点一下取消
+                plain(r.isLet ? "已标无效回合" : "无效回合", on: r.isLet) {
+                    if r.isLet { marks += 1; model.setWinner(r, nil) } else { Task { await label(t, r, "let") } }
+                }
+                plain(r.labelWinner == "none" ? "已标不是回合" : "不是回合", on: r.labelWinner == "none") { Task { await label(t, r, "none") } }
                 if todo(t).contains(where: { $0.lastFrame == r.lastFrame }) {
-                    plain("跳过，看下一个") { skips += 1; skipped.insert(r.lastFrame); go(next(t, after: r.lastFrame)) }
+                    plain("跳过") { skips += 1; skipped.insert(r.lastFrame); go(next(t, after: r.lastFrame)) }
                 } else {
-                    plain("回到全部回合") { go(nil) }
+                    plain("全部回合") { go(nil) }
                 }
             }
         }
@@ -143,12 +147,13 @@ struct NightRallyLabelView: View {
                         Text("\(t.sides["far"] ?? 0)").foregroundStyle(Night.far)
                     }
                     .font(Night.num(44))
-                    Text(String(localized: "\(t.total) 个回合里判出 \(t.judged) 个") + (todo(t).isEmpty ? "" : String(localized: "，还有 \(todo(t).count) 个跳过了")))
+                    Text(String(localized: "\(t.total) 个回合里判出 \(t.judged) 个") + (t.lets == 0 ? "" : String(localized: "，其中 \(t.lets) 个是无效回合"))
+                         + (todo(t).isEmpty ? "" : String(localized: "，还有 \(todo(t).count) 个跳过了")))
                         .font(.ui(size: 14)).foregroundStyle(Night.secondary)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(clashes.isEmpty ? LocalizedStringKey("和发球都对得上") : LocalizedStringKey("有 \(clashes.count) 个回合和发球对不上"))
                             .font(.ui(size: 16, weight: .bold)).foregroundStyle(clashes.isEmpty ? Night.text : Night.red)
-                        Text("赢了一分的一方，下一回合由他们发球。对不上的排在最前面，值得再看一眼：可能是标错了，也常常是程序把发球方认反了；隔了 1 分钟以上的（可能换了场地）不比。")
+                        Text("赢了一分的一方，下一回合由他们发球。对不上的排在最前面，值得再看一眼：可能是标错了，也常常是程序把发球方认反了；隔了 1 分钟以上的（可能换了场地）不比，无效回合跳过不比。")
                             .font(.ui(size: 13)).foregroundStyle(Night.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -185,10 +190,11 @@ struct NightRallyLabelView: View {
                     Text("\(r.n)").font(Night.num(17)).foregroundStyle(Night.text).frame(minWidth: 28, alignment: .leading)
                     Text(String(localized: "\(Fmt.clock(r.startS)) · \(r.hits) 拍")).font(.ui(size: 14)).foregroundStyle(Night.secondary)
                     Spacer(minLength: 4)
-                    Text(w.map { $0 == "far" ? String(localized: "远端赢") : String(localized: "近端赢") } ?? String(localized: "没判"))
+                    Text(r.isLet ? String(localized: "无效回合") : w.map { $0 == "far" ? String(localized: "远端赢") : String(localized: "近端赢") } ?? String(localized: "没判"))
                         .font(.ui(size: 13, weight: .bold)).foregroundStyle(w == nil ? Night.secondary : Night.onSide)
                         .padding(.horizontal, 10).frame(minHeight: 28)
                         .background(w.map { Night.side($0) } ?? Night.unjudged, in: Capsule())
+                        .overlay { if r.isLet { Capsule().stroke(Night.dim, lineWidth: 1) } }
                     Image(systemName: "chevron.right").font(.ui(size: 12, weight: .semibold)).foregroundStyle(Night.dim)
                 }
                 if let clash {
@@ -269,11 +275,12 @@ struct NightRallyLabelView: View {
         editing = RallyEditStart(missedAt: r.endS + 4, after: r.endS, before: hi)
     }
 
-    private func plain(_ title: LocalizedStringKey, weight: Font.Weight = .semibold, _ action: @escaping () -> Void) -> some View {
+    private func plain(_ title: LocalizedStringKey, weight: Font.Weight = .semibold, on: Bool = false, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.ui(size: 15, weight: weight)).foregroundStyle(Night.text)
+            Text(title).font(.ui(size: 15, weight: weight)).foregroundStyle(on ? Night.onAccent : Night.text)
+                .lineLimit(1).minimumScaleFactor(0.75).padding(.horizontal, 6)
                 .frame(maxWidth: .infinity, minHeight: 52)
-                .background(Night.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(on ? Night.accent : Night.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -290,6 +297,7 @@ struct NightRallyLabelView: View {
             return name == "longest.mp4" ? String(localized: "回合精简版没有剪成，现在只有最长几个回合的集锦，里面没有这个回合，放不出来。")
                 : String(localized: "这段回合视频是旧办法剪的，里面没有这个回合，放不出来。重新分析这段录像后就有了。")
         }
+        if r.isLet { return String(localized: "你标成了无效回合（要重发球）：照样算一个回合，击球也都算，但不计分。") }
         if r.labelFrame != nil || r.confidence == "manual" { return String(localized: "这个回合你标过了，可以改。") }
         if r.winnerSide != nil, RallyTable.counted.contains(r.confidence ?? "") { return String(localized: "程序看到了捡球，判了这个结果，已经算进比分；不对可以改。") }
         if r.winnerSide != nil { return String(localized: "程序猜了一个结果，但把握不大，所以没算进比分。") }

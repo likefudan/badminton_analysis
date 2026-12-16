@@ -478,7 +478,9 @@ def _how(row: dict) -> str | None:
 # ---------------------------------------------------------------- calls a person made on the result page
 
 LABEL_MATCH_S = 1.5  # a label belongs to the rally whose last hit is this close to the one it was made on
-LABEL_WINNERS = ("near", "far", "none")  # none: not a rally (the shuttle passed back, a warm-up)
+# none: not a rally (the shuttle passed back, a warm-up); let: 无效回合, a rally played again from the serve
+# (a let): still a rally and its hits count, but no one wins it, so it is out of the score
+LABEL_WINNERS = ("near", "far", "none", "let")
 
 
 def load_labels(path: str | Path) -> list[dict]:
@@ -494,17 +496,20 @@ def load_labels(path: str | Path) -> list[dict]:
 def apply_labels(rallies: list[dict], labels: list[dict], fps: float) -> int:
     """Put a person's calls over the program's: each label goes to the rally whose last hit is nearest
     (within LABEL_MATCH_S). "none" takes the run out like a dead ball; near / far make it a rally with
-    that winner, even one the program had taken for a dead ball. Returns how many labels found a rally."""
+    that winner, even one the program had taken for a dead ball; "let" makes it a rally no one won
+    (marked let: True). Returns how many labels found a rally."""
     used = 0
     for lab in labels:
         best = min(rallies, key=lambda r: abs(r["last_hit"]["frame"] - lab["frame"]), default=None)
         if best is None or abs(best["last_hit"]["frame"] - lab["frame"]) > LABEL_MATCH_S * fps:
             continue
         used += 1
-        if lab["winner"] == "none":
-            best.update(dead_ball=True, winner_side=None, confidence="manual")
+        w = lab["winner"]
+        best.update(dead_ball=w == "none", winner_side=None if w in ("none", "let") else w, confidence="manual")
+        if w == "let":
+            best["let"] = True
         else:
-            best.update(dead_ball=False, winner_side=lab["winner"], confidence="manual")
+            best.pop("let", None)
     settle(rallies)
     return used
 
@@ -583,6 +588,7 @@ def points_json(strokes: list[dict], rallies: list[dict], fps: float, video: str
         "rallies_labelled": sum(1 for r in rallies if r["confidence"] == "manual"),
         "rallies_guessed": sum(1 for r in real if r["confidence"] == "low"),
         "dead_ball_runs": len(rallies) - len(real),
+        **({"let_rallies": lets} if (lets := sum(1 for r in real if r.get("let"))) else {}),
         "sides": side_table(real), "players": player_table(strokes, rallies, names), "rallies": rallies,
     }
 
@@ -593,8 +599,9 @@ def _kinds(counts: dict | None) -> str:
 
 def summary_lines(doc: dict) -> list[str]:
     """What the command prints: the score by side, then one line per player."""
-    lab = doc.get("rallies_labelled", 0)
+    lab, lets = doc.get("rallies_labelled", 0), doc.get("let_rallies", 0)
     lines = [f"{doc['rallies_total']} 个回合，判出胜负的 {doc['rallies_judged']} 个" + (f"（其中 {lab} 个是人标的）" if lab else "")
+             + (f"，{lets} 个是无效回合（重发球，不计分）" if lets else "")
              + f"（另有 {doc['rallies_guessed']} 个只能按球轨迹猜，不计分；{doc['dead_ball_runs']} 段是把球打回给对方，不算回合）"]
     for side, s in doc["sides"].items():
         lines.append(f"  {SIDE_ZH[side]}：得 {s['points']} 分（制胜球 {s['winners']}，对方失误 {s['opponent_errors']}，"
@@ -618,10 +625,11 @@ def digest(doc: dict) -> dict:
                      "ending": r["ending"] if r["confidence"] in COUNTED else None,
                      "error": r["error"] if r["confidence"] in COUNTED else None,
                      "shuttle_lay": r["clues"]["shuttle_lay"] if r["confidence"] in COUNTED else None,
-                     "by_person": r["confidence"] == "manual",
+                     "by_person": r["confidence"] == "manual", **({"let": True} if r.get("let") else {}),
                      "last_hit": {k: r["last_hit"][k] for k in ("player_id", "side", "type", "needs_review")}})
     return {"format": doc["format"], "rallies_total": doc["rallies_total"], "rallies_judged": doc["rallies_judged"],
             "rallies_labelled": doc.get("rallies_labelled", 0),
+            **({"let_rallies": doc["let_rallies"]} if doc.get("let_rallies") else {}),
             "sides": doc["sides"], "players": doc["players"], "rallies": rows}
 
 
@@ -630,6 +638,7 @@ def digest_text(d: dict) -> list[str]:
     lab = d.get("rallies_labelled", 0)
     lines = [f"【回合和得失分】按击球切出 {d['rallies_total']} 个回合，其中 {d['rallies_judged']} 个判出了谁赢"
              + (f"，{lab} 个是球友在结果页上自己标的谁赢" if lab else "")
+             + (f"，{d['let_rallies']} 个是球友标的无效回合（重发球，没有输赢）" if d.get("let_rallies") else "")
              + "（程序的办法：死球后谁弯腰捡球、在哪捡；球在界内，它所在半场丢分；明显界外，它所在半场得分。没看到捡球的不判）。"
              "没判出的回合不能当成平分，也不能据此说谁赢了这场。击球类型是模型认的（每回合第一拍按规则算发球），「没把握」的单独列出、只是猜的大类，说的时候要和有把握的分开。"]
     for side, s in d["sides"].items():

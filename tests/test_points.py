@@ -189,6 +189,31 @@ def test_labels_override_the_program_and_count(camera, monkeypatch, tmp_path):
     assert "3 个是球友在结果页上自己标的" in text and "近端得分（人标的）" in text
 
 
+def test_a_let_stays_a_rally_out_of_the_score(camera, monkeypatch, tmp_path):
+    strokes = (
+        [_stroke(0.0, 2, "far", "发球"), _stroke(1.0, 1, "near"), _stroke(2.0, 2, "far", "高远/平高"), _stroke(3.2, 1, "near")]
+        + [_stroke(9.0, 1, "near", "高远/平高"), _stroke(10.0, 2, "far", "抽挡")]
+        + [_stroke(15.0, 1, "near", "发球"), _stroke(16.0, 2, "far", "挑球"), _stroke(17.0, 1, "near"), _stroke(18.0, 2, "far", "杀球")]
+    )
+    rallies = _Scene(camera, 700, [(0, 150, 160, (3.0, 5.5))], monkeypatch).judge(strokes)
+    path = tmp_path / "v.points.labels.csv"
+    path.write_text("frame,winner,note\n96,let,\n541,near,\n")
+    assert P.apply_labels(rallies, P.load_labels(path), FPS) == 2
+    let = rallies[0]
+    # 无效回合: a rally with its number and its hits, but no one won it
+    assert (let["dead_ball"], let["n"], let["winner_side"], let["ending"], let["let"]) == (False, 1, None, None, True)
+    doc = P.points_json(strokes, rallies, FPS)
+    assert (doc["rallies_total"], doc["rallies_judged"], doc["let_rallies"]) == (2, 2, 1)
+    assert doc["sides"]["far"]["points"] == 0 and doc["sides"]["near"]["points"] == 1
+    assert sum(p["hits"] for p in doc["players"]) == 8  # the let's four hits and the rally's four; not the knock's two
+    assert "1 个是无效回合" in P.summary_lines(doc)[0]
+    d = P.digest(doc)
+    assert d["let_rallies"] == 1 and d["rallies"][0]["let"] and "1 个是球友标的无效回合" in P.digest_text(d)[0]
+    # taken back to near: no longer a let
+    P.apply_labels(rallies, [{"frame": 96, "winner": "near", "note": ""}], FPS)
+    assert "let" not in rallies[0] and "let_rallies" not in P.points_json(strokes, rallies, FPS)
+
+
 def test_unsure_strokes_are_counted_apart_by_their_likeliest_group():
     strokes = [_stroke(0.0, 1, "near", "发球"), _stroke(1.0, 2, "far", "吊球", review=True),
                _stroke(2.0, 1, "near", "挑球"), _stroke(3.0, 2, "far", "吊球", review=True)]

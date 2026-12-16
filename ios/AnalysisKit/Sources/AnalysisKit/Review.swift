@@ -129,17 +129,21 @@ public enum Review {
             if r["dead_ball"]?.bool == true { continue }
             let ok = counted.contains(r["confidence"]?.string ?? "")
             let last = r["last_hit"]
-            rows.append(.object([
+            var row: [(String, JSON)] = [
                 ("n", r["n"] ?? .null), ("start_s", r["start_s"] ?? .null), ("end_s", r["end_s"] ?? .null), ("hits", r["hits"] ?? .null),
                 ("winner_side", ok ? (r["winner_side"] ?? .null) : .null), ("ending", ok ? (r["ending"] ?? .null) : .null),
                 ("error", ok ? (r["error"] ?? .null) : .null), ("shuttle_lay", ok ? (r["clues"]?["shuttle_lay"] ?? .null) : .null),
                 ("by_person", .bool(r["confidence"]?.string == "manual")),
-                ("last_hit", .object(["player_id", "side", "type", "needs_review"].map { ($0, last?[$0] ?? .null) })),
-            ]))
+            ]
+            if r["let"]?.bool == true { row.append(("let", .bool(true))) }
+            row.append(("last_hit", .object(["player_id", "side", "type", "needs_review"].map { ($0, last?[$0] ?? .null) })))
+            rows.append(.object(row))
         }
-        return .object([("format", doc["format"] ?? .null), ("rallies_total", doc["rallies_total"] ?? .null),
-                        ("rallies_judged", doc["rallies_judged"] ?? .null), ("rallies_labelled", doc["rallies_labelled"] ?? .int(0)),
-                        ("sides", doc["sides"] ?? .null), ("players", doc["players"] ?? .null), ("rallies", .array(rows))])
+        var out: [(String, JSON)] = [("format", doc["format"] ?? .null), ("rallies_total", doc["rallies_total"] ?? .null),
+                                     ("rallies_judged", doc["rallies_judged"] ?? .null), ("rallies_labelled", doc["rallies_labelled"] ?? .int(0))]
+        if let n = doc["let_rallies"], (n.int ?? 0) > 0 { out.append(("let_rallies", n)) }
+        out += [("sides", doc["sides"] ?? .null), ("players", doc["players"] ?? .null), ("rallies", .array(rows))]
+        return .object(out)
     }
 
     static func kinds(_ counts: JSON?) -> String {
@@ -155,6 +159,7 @@ public enum Review {
         let lab = d["rallies_labelled"]?.int ?? 0
         var lines = ["【回合和得失分】按击球切出 \(gj(d["rallies_total"])) 个回合，其中 \(gj(d["rallies_judged"])) 个判出了谁赢"
             + (lab != 0 ? "，\(lab) 个是球友在结果页上自己标的谁赢" : "")
+            + ((d["let_rallies"]?.int ?? 0) > 0 ? "，\(d["let_rallies"]!.int!) 个是球友标的无效回合（重发球，没有输赢）" : "")
             + "（程序的办法：死球后谁弯腰捡球、在哪捡；球在界内，它所在半场丢分；明显界外，它所在半场得分。没看到捡球的不判）。"
             + "没判出的回合不能当成平分，也不能据此说谁赢了这场。击球类型是模型认的（每回合第一拍按规则算发球），「没把握」的单独列出、只是猜的大类，说的时候要和有把握的分开。"]
         for (side, s) in obj(d["sides"]) {

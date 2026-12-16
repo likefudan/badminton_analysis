@@ -2048,6 +2048,22 @@
         }
       }
     },
+    "不是回合" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not a rally"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不是回合"
+          }
+        }
+      }
+    },
     "不是最终比分" : {
       "localizations" : {
         "en" : {
@@ -2546,6 +2562,22 @@
         }
       }
     },
+    "你标成了无效回合（要重发球）：照样算一个回合，击球也都算，但不计分。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You marked this a let (the serve is played again): it still counts as a rally and its shots count, but it isn't scored."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你標成了無效回合（要重發球）：照樣算一個回合，擊球也都算，但不計分。"
+          }
+        }
+      }
+    },
     "你每一拍击球时站的位置（%lld 拍），点一下看那一拍" : {
       "localizations" : {
         "en" : {
@@ -2880,6 +2912,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "全程平均 %@"
+          }
+        }
+      }
+    },
+    "全部回合" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All rallies"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部回合"
           }
         }
       }
@@ -4858,22 +4906,6 @@
         }
       }
     },
-    "回到全部回合" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Back to all rallies"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "回到全部回合"
-          }
-        }
-      }
-    },
     "回到大视频" : {
       "localizations" : {
         "en" : {
@@ -5946,18 +5978,34 @@
         }
       }
     },
-    "已标成不算" : {
+    "已标不是回合" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Marked as not counted"
+            "value" : "Marked not a rally"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已標成不算"
+            "value" : "已標不是回合"
+          }
+        }
+      }
+    },
+    "已标无效回合" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marked a let"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已標無效回合"
           }
         }
       }
@@ -7526,6 +7574,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "旋轉畫面失敗 %lld"
+          }
+        }
+      }
+    },
+    "无效" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Let"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無效"
+          }
+        }
+      }
+    },
+    "无效回合" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Let"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無效回合"
           }
         }
       }
@@ -11306,18 +11386,18 @@
         }
       }
     },
-    "赢了一分的一方，下一回合由他们发球。对不上的排在最前面，值得再看一眼：可能是标错了，也常常是程序把发球方认反了；隔了 1 分钟以上的（可能换了场地）不比。" : {
+    "赢了一分的一方，下一回合由他们发球。对不上的排在最前面，值得再看一眼：可能是标错了，也常常是程序把发球方认反了；隔了 1 分钟以上的（可能换了场地）不比，无效回合跳过不比。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Whoever wins a point serves the next rally. Rallies that don't match are listed first and are worth a look: the call may be wrong, but often the program got the server wrong. Rallies more than 1 minute apart (players may have changed ends) are not compared."
+            "value" : "Whoever wins a point serves the next rally. Rallies that don't match are listed first and are worth a look: the call may be wrong, but often the program got the server wrong. Rallies more than 1 minute apart (players may have changed ends) are not compared, and lets are skipped."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "贏了一分的一方，下一回合由他們發球。對不上的排在最前面，值得再看一眼：可能是標錯了，也常常是程式把發球方認反了；隔了 1 分鐘以上的（可能換了場地）不比。"
+            "value" : "贏了一分的一方，下一回合由他們發球。對不上的排在最前面，值得再看一眼：可能是標錯了，也常常是程式把發球方認反了；隔了 1 分鐘以上的（可能換了場地）不比，無效回合跳過不比。"
           }
         }
       }
@@ -11446,22 +11526,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "跳過"
-          }
-        }
-      }
-    },
-    "跳过，看下一个" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Skip, next one"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "跳過，看下一個"
           }
         }
       }
@@ -11830,22 +11894,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "這一輪看完了"
-          }
-        }
-      }
-    },
-    "这不算一个回合" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This isn’t a rally"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "這不算一個回合"
           }
         }
       }
@@ -12920,6 +12968,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "，「%@」可能點偏了"
+          }
+        }
+      }
+    },
+    "，其中 %lld 个是无效回合" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : ", 1 of them a let"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : ", %lld of them lets"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "，其中 %lld 个是无效回合"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "，其中 %lld 個是無效回合"
           }
         }
       }

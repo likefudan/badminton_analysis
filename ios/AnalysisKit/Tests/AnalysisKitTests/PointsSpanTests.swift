@@ -71,4 +71,30 @@ final class PointsSpanTests: XCTestCase {
         XCTAssertEqual(Points.applyLabels(&plain, [(frame: 300, winner: "none")], fps: fps), 1)
         XCTAssertTrue(plain[0].deadBall)
     }
+
+    func testALetIsARallyOutOfTheScore() {
+        // 无效回合: still rally 1 with its number, no one won it, and the rally after it is 2
+        var rs = [rally(10, edited: nil), rally(20, edited: nil)]
+        rs[0].winner = "far"; rs[0].confidence = "high"
+        XCTAssertEqual(Points.applyLabels(&rs, [(frame: 300, winner: "let"), (frame: 600, winner: "near")], fps: fps), 2)
+        XCTAssertTrue(rs[0].isLet)
+        XCTAssertFalse(rs[0].deadBall)
+        XCTAssertNil(rs[0].winner)
+        XCTAssertNil(rs[0].ending)
+        XCTAssertEqual(rs.map(\.n), [1, 2])
+        let doc = Points.json([], rs, fps: fps, singles: true)
+        XCTAssertEqual(doc["rallies_total"], .int(2))
+        XCTAssertEqual(doc["rallies_judged"], .int(2))
+        XCTAssertEqual(doc["let_rallies"], .int(1))
+        XCTAssertEqual(doc["sides"]?["far"]?["points"], .int(0))
+        XCTAssertEqual(doc["sides"]?["near"]?["points"], .int(1))
+        XCTAssertEqual(doc["rallies"]?.array?[0]["let"], .bool(true))
+        let d = Review.pointsDigest(doc)
+        XCTAssertEqual(d["let_rallies"], .int(1))
+        XCTAssertTrue(Review.pointsText(d)[0].contains("1 个是球友标的无效回合"))
+        // called again for a side: no longer a let
+        _ = Points.applyLabels(&rs, [(frame: 300, winner: "near")], fps: fps)
+        XCTAssertFalse(rs[0].isLet)
+        XCTAssertNil(Points.json([], rs, fps: fps, singles: true)["let_rallies"])
+    }
 }
