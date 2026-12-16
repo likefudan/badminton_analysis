@@ -58,8 +58,8 @@ struct NightManageSheet: View {
                         .disabled(redoRunning)
                         if jobs.canRefinish(video.id) {
                             Button { Task { await jobs.refinish(video.id) } } label: {
-                                NightRow(icon: "function", title: jobs.refinishing == video.id ? "正在重算…" : "重算统计",
-                                         sub: jobs.refinishStatus[video.id] ?? String(localized: "用新名字和你标的回合胜负重算，不用原片")) {
+                                NightRow(icon: "function", title: jobs.refinishing == video.id ? "正在重算…" : "更新统计",
+                                         sub: jobs.refinishStatus[video.id] ?? String(localized: "用新名字和你改的回合重算，不用原片")) {
                                     if jobs.refinishing == video.id { ProgressView().tint(Night.secondary) }
                                 }
                             }

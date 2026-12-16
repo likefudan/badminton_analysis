@@ -442,7 +442,7 @@ struct RallyEditView: View {
 
     private var note: String {
         var s = String(localized: "拖两边的把手，或点「早/晚 0.5 秒」，画面停在把手的位置。下面的小竖线是认到的击球，这一段里有 \(hitsIn) 拍。")
-        s += hitsIn == 0 ? String(localized: "这一段里没认到击球，保存后会记下来当标注，但统计里没有这个回合。") : String(localized: "保存后这一分的拍数、谁赢和跑动按新起止重算。")
+        s += hitsIn == 0 ? String(localized: "这一段里没认到击球，保存后会记下来当标注，但统计里没有这个回合。") : String(localized: "保存只是先记下来，可以接着调别的回合；都调完了点「更新统计」一起重算。")
         return s
     }
 

@@ -49,7 +49,9 @@ final class DeviceAnalysis {
     private var stopFlag = false
     private var cp: Checkpoint
     private var cpURL: URL { dir.appendingPathComponent("checkpoint.json") }
-    var resultsDir: URL { dir.appendingPathComponent("results", isDirectory: true) }
+    /// 「重跑后处理」 writes into another folder first, so that the pages can go on reading the old results.
+    var resultsName = "results"
+    var resultsDir: URL { dir.appendingPathComponent(resultsName, isDirectory: true) }
     private var courtURL: URL { dir.appendingPathComponent("\(stem).court.json") }
     private var courtPNG: URL { dir.appendingPathComponent("\(stem).court.png") }
     private var backgroundURL: URL { dir.appendingPathComponent("background.rgb") }
