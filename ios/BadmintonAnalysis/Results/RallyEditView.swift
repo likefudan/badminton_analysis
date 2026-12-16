@@ -320,15 +320,17 @@ struct RallyEditView: View {
         return d.isFinite && d > 0 ? d : (video.meta?["duration"].double ?? model.movement?["duration_s"].double ?? max(b + 10, 1))
     }
 
-    /// Where the span may go: from the end of the rally before to the start of the one after.
+    /// Where the span may go: from the end of the rally before to the start of the one after, at least
+    /// `RallyTable.minGapS` from each. A rally that overlaps this one is before or after it by its middle.
     private func findLimits() -> (Double, Double) {
         func isThis(_ r: RallyTable.Row) -> Bool {
             if let id = start.editId { return r.editId == id }
             return abs(r.startS - start.startS) < 0.01 && abs(r.endS - start.endS) < 0.01
         }
         let rows = (model.table?.rows ?? []).filter { !$0.deadBall && !isThis($0) }
-        let lo = rows.filter { $0.endS <= start.startS + 0.01 }.map(\.endS).max() ?? 0
-        let hi = rows.filter { $0.startS >= start.endS - 0.01 }.map(\.startS).min() ?? length
+        let mid = (start.startS + start.endS) / 2
+        let lo = rows.filter { ($0.startS + $0.endS) / 2 < mid }.map { $0.endS + RallyTable.minGapS }.max() ?? 0
+        let hi = rows.filter { ($0.startS + $0.endS) / 2 >= mid }.map { $0.startS - RallyTable.minGapS }.min() ?? length
         return (lo, max(lo + minLen, hi))
     }
 
@@ -428,6 +430,9 @@ struct RallyEditView: View {
             }
             length = loadedDuration()
             limits = findLimits()
+            // a span saved before the gap was kept (or a rally next to it that moved since) is pulled back inside
+            a = min(max(a, limits.0), limits.1 - minLen)
+            b = max(min(b, limits.1), a + minLen)
             allHits = model.hitTimes
             ready = true
             show(a, "开始")

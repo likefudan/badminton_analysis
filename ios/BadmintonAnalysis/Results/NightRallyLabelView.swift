@@ -318,7 +318,8 @@ struct NightRallyLabelView: View {
     private func replay(_ r: RallyTable.Row) {
         guard let name = model.mainVideo(video) else { return }
         let p = model.player(video, name)
-        let end = Double(r.lastFrame) / max(1, fps)
+        // the last hit, kept inside the rally's start and end (they may have been set by hand)
+        let end = min(max(Double(r.lastFrame) / max(1, fps), r.startS), r.endS)
         clearStopper()
         let stop = CMTime(seconds: model.videoTime(name, end + 2), preferredTimescale: 600)
         stopper = p.addBoundaryTimeObserver(forTimes: [NSValue(time: stop)], queue: .main) { [weak p] in p?.pause() }

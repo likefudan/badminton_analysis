@@ -44,6 +44,8 @@ struct RallyTable {
     var total = 0, judged = 0, labelled = 0
 
     static let counted: Set<String> = ["high", "manual"]
+    /// Rallies are at least this far apart (s): a span set by hand pushes the rallies next to it this far back.
+    static let minGapS = 0.1
 
     /// `undone`: spans taken back since the results were made. `hitTimes`: every hit (s), to count those in a span not worked in yet.
     init(doc: JSONValue, labels: [String: String], edits: [RallyEdit] = [], undone: [RallyEdit] = [], hitTimes: [Double] = []) {
@@ -144,23 +146,33 @@ struct RallyTable {
     /// rally of its own (no hits found in it). A span already worked in (points.json has it as `edited`) is only marked.
     static func lay(_ edits: [RallyEdit], over rows: inout [Row], fps: Double, hitTimes: [Double] = []) {
         for e in edits.sorted(by: { $0.startS < $1.startS }) {
+            func overlap(_ r: Row) -> Double { min(r.endS, e.endS) - max(r.startS, e.startS) }
+            /// A rally next to the span gives way, to `minGapS` from it.
+            func give(_ i: Int) {
+                if rows[i].startS < e.startS { rows[i].endS = max(rows[i].startS, min(rows[i].endS, e.startS - minGapS)) }
+                else { rows[i].startS = min(rows[i].endS, max(rows[i].startS, e.endS + minGapS)) }
+            }
             let baked = rows.firstIndex { worked(e, in: $0) && abs($0.startS - e.startS) < 0.01 && abs($0.endS - e.endS) < 0.01 }
             if let b = baked {
                 rows[b].editId = e.id
                 if let a = e.programStartS { rows[b].programStartS = a }
                 if let z = e.programEndS { rows[b].programEndS = z }
                 rows[b].programFound = e.programStartS != nil
+                for i in rows.indices where i != b && overlap(rows[i]) > -minGapS && !rows[i].deadBall { give(i) }
                 continue
             }
-            func overlap(_ r: Row) -> Double { min(r.endS, e.endS) - max(r.startS, e.startS) }
-            let touching = rows.indices.filter { overlap(rows[$0]) > 0 || (rows[$0].startS == rows[$0].endS && e.startS <= rows[$0].startS && rows[$0].startS <= e.endS) }
+            let touching = rows.indices.filter { overlap(rows[$0]) > -minGapS || (rows[$0].startS == rows[$0].endS && e.startS <= rows[$0].startS && rows[$0].startS <= e.endS) }
+            // A rally added by hand only takes over a rally mostly inside it: one it just touches (the next rally's serve
+            // a moment before its end) keeps its own last hit, which is where 谁赢了这一分 plays from.
+            func mostlyIn(_ r: Row) -> Bool { let mid = (r.startS + r.endS) / 2; return e.startS <= mid && mid <= e.endS }
+            let owners = e.programStartS == nil ? touching.filter { mostlyIn(rows[$0]) } : touching
             // the rally it covers most (a real rally before a run of hits between rallies)
-            if let main = touching.max(by: { (!rows[$0].deadBall ? 1 : 0, overlap(rows[$0])) < (!rows[$1].deadBall ? 1 : 0, overlap(rows[$1])) }) {
+            if let main = owners.max(by: { (!rows[$0].deadBall ? 1 : 0, overlap(rows[$0])) < (!rows[$1].deadBall ? 1 : 0, overlap(rows[$1])) }) {
                 var drop: [Int] = []
                 for i in touching where i != main {
                     let mid = (rows[i].startS + rows[i].endS) / 2
                     if e.startS <= mid && mid <= e.endS { rows[main].hits += rows[i].hits; drop.append(i) }
-                    else if rows[i].startS < e.startS { rows[i].endS = e.startS } else { rows[i].startS = e.endS }
+                    else { give(i) }
                 }
                 rows[main].startS = e.startS
                 rows[main].endS = e.endS
@@ -170,6 +182,7 @@ struct RallyTable {
                 rows[main].deadBall = false     // set by hand: it is a rally
                 for i in drop.sorted(by: >) { rows.remove(at: i) }
             } else {
+                for i in touching { give(i) }
                 let f = Int((e.endS * fps).rounded())
                 rows.append(Row(raw: .null, startS: e.startS, endS: e.endS, hits: count(hitTimes, e.startS, e.endS), lastFrame: f, lastSide: nil, lastPlayer: nil,
                                 lastType: "", lastNeedsReview: false, programDead: false, winnerSide: nil, confidence: nil,
