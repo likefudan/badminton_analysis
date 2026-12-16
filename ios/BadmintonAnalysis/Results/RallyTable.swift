@@ -154,8 +154,12 @@ struct RallyTable {
             }
             func overlap(_ r: Row) -> Double { min(r.endS, e.endS) - max(r.startS, e.startS) }
             let touching = rows.indices.filter { overlap(rows[$0]) > 0 || (rows[$0].startS == rows[$0].endS && e.startS <= rows[$0].startS && rows[$0].startS <= e.endS) }
+            // A rally added by hand only takes over a rally mostly inside it: one it just touches (the next rally's serve
+            // a moment before its end) keeps its own last hit, which is where 谁赢了这一分 plays from.
+            func mostlyIn(_ r: Row) -> Bool { let mid = (r.startS + r.endS) / 2; return e.startS <= mid && mid <= e.endS }
+            let owners = e.programStartS == nil ? touching.filter { mostlyIn(rows[$0]) } : touching
             // the rally it covers most (a real rally before a run of hits between rallies)
-            if let main = touching.max(by: { (!rows[$0].deadBall ? 1 : 0, overlap(rows[$0])) < (!rows[$1].deadBall ? 1 : 0, overlap(rows[$1])) }) {
+            if let main = owners.max(by: { (!rows[$0].deadBall ? 1 : 0, overlap(rows[$0])) < (!rows[$1].deadBall ? 1 : 0, overlap(rows[$1])) }) {
                 var drop: [Int] = []
                 for i in touching where i != main {
                     let mid = (rows[i].startS + rows[i].endS) / 2
@@ -170,6 +174,10 @@ struct RallyTable {
                 rows[main].deadBall = false     // set by hand: it is a rally
                 for i in drop.sorted(by: >) { rows.remove(at: i) }
             } else {
+                for i in touching {
+                    if rows[i].startS < e.startS { rows[i].endS = max(rows[i].startS, min(rows[i].endS, e.startS)) }
+                    else { rows[i].startS = min(rows[i].endS, max(rows[i].startS, e.endS)) }
+                }
                 let f = Int((e.endS * fps).rounded())
                 rows.append(Row(raw: .null, startS: e.startS, endS: e.endS, hits: count(hitTimes, e.startS, e.endS), lastFrame: f, lastSide: nil, lastPlayer: nil,
                                 lastType: "", lastNeedsReview: false, programDead: false, winnerSide: nil, confidence: nil,
