@@ -11,6 +11,7 @@ public enum Points {
     public static let stillFromS = 0.8, stillToS = 0.05, stillMPS = 0.4, minPlayHits = 3
     public static let deadAfterS = 0.3, deadMaxS = 2.5, endGuardS = 0.05
     public static let seenHoleS = 0.3, startBackS = 2.5, startLeadS = 0.4
+    public static let tailS = 0.7, tailHits = 2, mergeS = 0.6, feedS = 4.0, feedHits = 3  // tidyRuns
     public static let forcedS = 0.55
     public static let attackGroups = ["杀球", "推扑"]
     static let other = ["near": "far", "far": "near"]
@@ -128,6 +129,53 @@ public enum Points {
         var end = Double(f) / fps
         if let nextFrame { end = min(end, Double(nextFrame) / fps - endGuardS) }
         return PyMath.round(max(end, Double(lastFrame) / fps), 3)
+    }
+
+    /// run_spans: (start, end) of each run, a rally from rallyStart to rallyEnd, any other run from its first
+    /// hit to its last; never before the run before ended.
+    static func runSpans(_ runs: [Run], fps: Double, moving: [Bool], xy: [Point]) -> [(Double, Double)] {
+        var out: [(Double, Double)] = []
+        for (i, r) in runs.enumerated() {
+            let g = r.hits
+            var start = g[0].timeS, end = g[g.count - 1].timeS
+            if r.rally == true {
+                start = rallyStart(g[0].frame, out.last.map { Int($0.1 * fps) } ?? 0, xy, fps: fps)
+                end = rallyEnd(g[g.count - 1].frame, i + 1 < runs.count ? runs[i + 1].hits[0].frame : nil, moving: moving, fps: fps)
+            }
+            if let before = out.last { start = max(start, before.1) }
+            out.append((start, max(end, start)))
+        }
+        return out
+    }
+
+    /// tidy_runs: the last hits of a rally cut off as a run of their own join it, a rally cut in two (the second
+    /// part without a serve seen) is one, and a short rally just before the next one is the shuttle passed to
+    /// the server.
+    static func tidyRuns(_ runs: [Run], fps: Double, moving: [Bool], xy: [Point]) -> [Run] {
+        let sp = runSpans(runs, fps: fps, moving: moving, xy: xy)
+        var out: [Run] = [], ends: [Double] = []
+        for (r, (s, e)) in zip(runs, sp) {
+            if let last = out.last, last.rally == true {
+                let gap = s - ends[ends.count - 1]
+                if (r.rally != true && r.hits.count <= tailHits && gap <= tailS) || (r.rally == true && !r.seen && gap <= mergeS) {
+                    out[out.count - 1].hits += r.hits
+                    ends[ends.count - 1] = e
+                    continue
+                }
+            }
+            out.append(r)
+            ends.append(e)
+        }
+        let sp2 = runSpans(out, fps: fps, moving: moving, xy: xy)
+        var nxt: Double? = nil
+        for i in out.indices.reversed() where out[i].rally == true {
+            if let n = nxt, out[i].hits.count <= feedHits, n - sp2[i].1 <= feedS {
+                out[i].rally = false
+                continue
+            }
+            nxt = sp2[i].0
+        }
+        return out
     }
 
     struct Spot {
@@ -282,7 +330,7 @@ public enum Points {
                                     data: SkeletonData?, tracking: Tracking?, spans: [UserSpan] = []) -> [Rally] {
         let moving = shuttleMoving(xy, fps: fps, frameHeight: Double(calib.frameSize.1))
         let found = moving.contains(true)
-            ? splitPlay(strokes, fps: fps, moving: moving, speeds: hitterSpeeds(strokes, tracking))
+            ? tidyRuns(splitPlay(strokes, fps: fps, moving: moving, speeds: hitterSpeeds(strokes, tracking)), fps: fps, moving: moving, xy: xy)
             : splitRallies(strokes, fps: fps).map { Run(hits: $0, rally: nil, serve: true, seen: false) }
         let (runs, userOf) = applySpans(found, spans)
         // every hand-set span, also one with no hit in it (it makes no rally here, but the rallies next to it keep off it)

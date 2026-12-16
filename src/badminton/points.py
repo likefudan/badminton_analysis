@@ -93,6 +93,10 @@ MIN_PLAY_HITS = 3  # a run without a serve needs this many hits to be a rally (w
 DEAD_AFTER_S = 0.3  # the shuttle is followed from this long after the last hit ...
 DEAD_MAX_S = 2.5  # ... to at most this long after it; the rally ends where it stops moving
 END_GUARD_S = 0.05  # a rally ends at least this long before the next hit
+# tidy_runs (set against the rallies a person corrected on three doubles recordings, docs/points.md):
+TAIL_S, TAIL_HITS = 0.7, 2  # a run of at most TAIL_HITS hits starting this soon after a rally ended is its last hits
+MERGE_S = 0.6  # a rally starting this soon after the one before ended, without a serve seen, is the same rally
+FEED_S, FEED_HITS = 4.0, 3  # a rally of at most FEED_HITS hits ending this soon before the next starts: the shuttle passed to the server
 OTHER = {"near": "far", "far": "near"}
 SIDE_ZH = {"near": "近端", "far": "远端"}
 SIDES = ("near", "far")
@@ -209,6 +213,56 @@ def rally_start(first_frame: int, floor_frame: int, xy: np.ndarray, fps: float) 
             if miss > SEEN_HOLE_S * fps:
                 break
     return round(max(first / fps - START_LEAD_S, floor_frame / fps, 0.0), 3)
+
+
+def run_spans(runs: list[dict], fps: float, moving: np.ndarray, xy: np.ndarray) -> list[tuple[float, float]]:
+    """(start_s, end_s) of each run of split_play: a rally from rally_start to rally_end, any other
+    run from its first hit to its last; never before the run before ended."""
+    out: list[tuple[float, float]] = []
+    for i, r in enumerate(runs):
+        g = r["hits"]
+        start, end = g[0]["time_s"], g[-1]["time_s"]
+        if r["rally"]:
+            start = rally_start(g[0]["frame"], int(out[-1][1] * fps) if out else 0, xy, fps)
+            end = rally_end(g[-1]["frame"], runs[i + 1]["hits"][0]["frame"] if i + 1 < len(runs) else None, moving, fps)
+        if out:
+            start = max(start, out[-1][1])
+        out.append((start, max(end, start)))
+    return out
+
+
+def tidy_runs(runs: list[dict], fps: float, moving: np.ndarray, xy: np.ndarray) -> list[dict]:
+    """split_play's runs with three mistakes put right that a person corrected often:
+      * the last hits of a rally cut off as a run of their own (the track lost the shuttle for a
+        moment before them): a run of at most TAIL_HITS hits starting within TAIL_S of where the
+        rally before it ended joins it;
+      * a rally cut in two: a rally starting within MERGE_S of where the one before ended, without
+        a serve seen, joins it;
+      * the shuttle hit over to the server before a serve, taken for a short rally: a rally of at
+        most FEED_HITS hits ending within FEED_S of the start of the next rally is not one."""
+    sp = run_spans(runs, fps, moving, xy)
+    out: list[dict] = []
+    ends: list[float] = []
+    for r, (s, e) in zip(runs, sp):
+        if out and out[-1]["rally"]:
+            gap = s - ends[-1]
+            if (not r["rally"] and len(r["hits"]) <= TAIL_HITS and gap <= TAIL_S) or \
+                    (r["rally"] and not r["seen"] and gap <= MERGE_S):
+                out[-1] = {**out[-1], "hits": out[-1]["hits"] + r["hits"]}
+                ends[-1] = e
+                continue
+        out.append(dict(r))
+        ends.append(e)
+    sp = run_spans(out, fps, moving, xy)
+    nxt = None
+    for i in reversed(range(len(out))):
+        if not out[i]["rally"]:
+            continue
+        if nxt is not None and len(out[i]["hits"]) <= FEED_HITS and nxt - sp[i][1] <= FEED_S:
+            out[i]["rally"] = False
+            continue
+        nxt = sp[i][0]
+    return out
 
 
 def program_rallies(doc: dict | None) -> list[dict]:
@@ -340,7 +394,7 @@ def judge_rallies(strokes: list[dict], shuttle_xy: np.ndarray, calib: CourtCalib
     (`data`, `tracking`) only the shuttle track is used."""
     moving = shuttle_moving(shuttle_xy, fps, calib.frame_size[1])
     if moving.any():
-        runs = split_play(strokes, fps, moving, hitter_speeds(strokes, tracking))
+        runs = tidy_runs(split_play(strokes, fps, moving, hitter_speeds(strokes, tracking)), fps, moving, shuttle_xy)
     else:  # no shuttle track at all: only the pauses between hits are left to go by
         runs = [{"hits": g, "serve": True, "rally": None} for g in split_rallies(strokes, fps)]
     groups = [r["hits"] for r in runs]
