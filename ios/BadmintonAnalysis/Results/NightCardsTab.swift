@@ -147,7 +147,12 @@ struct NightCardsTab: View {
         let mate = ids.first { $0 != me } ?? ""
         let sb = extra["side_by_side"], fb = extra["front_back"]
         let meLeft = (sb["left_share"][me].double ?? 50) >= 50, meFront = (fb["front_share"][me].double ?? 50) >= 50
-        func mark(_ id: String) -> String { String(name(id).prefix(1)) }
+        // 改过名的用名字的第一个字；没改名的用号码（「球员 1」取第一个字会变成「球」）
+        func mark(_ id: String) -> String {
+            let n = name(id).trimmingCharacters(in: .whitespaces)
+            let isDefault = n.isEmpty || n == L10n.player(id) || n.range(of: #"^球员\s?\d+$"#, options: .regularExpression) != nil
+            return isDefault ? id : String(n.prefix(1))
+        }
         let gaps = pair["open_court"]["biggest_gap_zone_pct"].object
         let gap = gaps.max { ($0.value.double ?? 0) < ($1.value.double ?? 0) }?.key
         let swaps = (pair["rotations"]["front_back_swaps"].int ?? 0) + (pair["rotations"]["left_right_swaps"].int ?? 0)
