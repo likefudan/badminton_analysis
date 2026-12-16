@@ -322,14 +322,17 @@ struct NightRallyLabelView: View {
         replay(r)
     }
 
-    /// 播这个回合的最后 4 秒，到最后一拍后 2 秒停下。
+    /// 播这个回合的最后 4 秒，到最后一拍后 2 秒停下；手调过起止的回合放到调好的结束后 1 秒。
     private func replay(_ r: RallyTable.Row) {
         guard let name = model.mainVideo(video) else { return }
         let p = model.player(video, name)
-        // the last hit, kept inside the rally's start and end (they may have been set by hand)
-        let end = min(max(Double(r.lastFrame) / max(1, fps), r.startS), r.endS)
+        // the last hit inside the rally's start and end (set by hand and not worked in yet, the row's last hit is the old one)
+        let end = model.hitTimes.filter { r.startS <= $0 && $0 <= r.endS }.max()
+            ?? min(max(Double(r.lastFrame) / max(1, fps), r.startS), r.endS)
+        // an end set by hand may be well past the last hit found (hits the program missed): play on to it
+        let until = r.editId != nil ? max(end + 2, r.endS + 1) : end + 2
         clearStopper()
-        let stop = CMTime(seconds: model.videoTime(name, end + 2), preferredTimescale: 600)
+        let stop = CMTime(seconds: model.videoTime(name, until), preferredTimescale: 600)
         stopper = p.addBoundaryTimeObserver(forTimes: [NSValue(time: stop)], queue: .main) { [weak p] in p?.pause() }
         stopperOwner = p
         p.seek(to: CMTime(seconds: model.videoTime(name, max(r.startS, end - 4)), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
