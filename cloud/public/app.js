@@ -1493,7 +1493,7 @@ function statsTable(mv, names = {}) {
 
 // ---------- 回合和得失分（badminton points 的 points.json） ----------
 // 程序按「死球后谁在哪捡球」判谁赢，只有看到捡球的回合才计分。超级管理员可以在每个回合点谁赢
-// （或「不算」），点了马上存进 rally_labels、这里当场重算；Mac 节点稍后同步，重算 points.json 和 AI 报告的摘要。
+// （或「不算」、「无效」：要重发球的回合，照样算回合但不计分），点了马上存进 rally_labels、这里当场重算；Mac 节点稍后同步，重算 points.json 和 AI 报告的摘要。
 
 const SIDE_ZH = { near: "近端", far: "远端" };
 const COUNTED = new Set(["high", "manual"]);
@@ -1503,7 +1503,7 @@ function applyRallyLabels(doc, labels) {
   const fps = doc.fps || 30;
   const rows = (doc.rallies || []).map((r) => {
     const base = r.program || r;
-    return { ...r, winner_side: base.winner_side, confidence: base.confidence, dead_ball: base.dead_ball, label: null };
+    return { ...r, winner_side: base.winner_side, confidence: base.confidence, dead_ball: base.dead_ball, let: false, label: null };
   });
   for (const [frame, lab] of Object.entries(labels || {})) {
     let best = null;
@@ -1512,7 +1512,8 @@ function applyRallyLabels(doc, labels) {
     best.label = { frame: Number(frame), winner: lab.winner };
     best.confidence = "manual";
     best.dead_ball = lab.winner === "none";
-    best.winner_side = lab.winner === "none" ? null : lab.winner;
+    best.let = lab.winner === "let";
+    best.winner_side = lab.winner === "none" || lab.winner === "let" ? null : lab.winner;
   }
   let n = 0;
   for (const r of rows) {
@@ -1544,7 +1545,8 @@ function applyRallyLabels(doc, labels) {
   const real = rows.filter((r) => !r.dead_ball);
   return {
     rows, players, sides, total: real.length,
-    judged: real.filter((r) => r.winner_side && COUNTED.has(r.confidence)).length,
+    judged: real.filter((r) => (r.winner_side || r.let) && COUNTED.has(r.confidence)).length,
+    lets: real.filter((r) => r.let).length,
     labelled: rows.filter((r) => r.label).length,
   };
 }
@@ -1561,6 +1563,7 @@ function pointsCard(doc, names, labels = {}, onLabel = null) {
   };
   wrap.append(el("p", "small",
     `${d.total} 个回合，判出谁赢的 ${d.judged} 个` + (d.labelled ? `（${d.labelled} 个是${readOnly() ? "手动" : "你"}标的）` : "") +
+    (d.lets ? `，其中 ${d.lets} 个是无效回合（重发球，不计分）` : "") +
     (d.judged ? `：${sideName("near")} ${d.sides.near.points} 分，${sideName("far")} ${d.sides.far.points} 分` : "") +
     "。程序是看死球后谁弯腰捡球、在哪捡推出来的，没看到捡球的回合不判" +
     (onLabel ? "；下面每个回合可以自己点谁赢。" : "。") + "击球类型是模型认的，每回合第一拍按规则算发球" +
@@ -1606,6 +1609,7 @@ function pointsCard(doc, names, labels = {}, onLabel = null) {
     let text;
     const last = r.last_hit;
     if (r.dead_ball) text = "不算回合";
+    else if (r.let) text = "无效回合（重发球，不计分）";
     else if (r.winner_side && COUNTED.has(r.confidence)) {
       const how = r.ending === "winner" ? "制胜球"
         : r.ending === "error" ? (r.error.kind === "unforced" ? "主动失误" : "受迫失误") + (r.error.how ? `（${r.error.how}）` : "") : "";
@@ -1618,7 +1622,7 @@ function pointsCard(doc, names, labels = {}, onLabel = null) {
     if (onLabel) {
       const pick = el("span", "winpick");
       const now = r.label ? r.label.winner : null;
-      for (const [w, t] of [["near", "近端赢"], ["far", "远端赢"], ["none", "不算"]]) {
+      for (const [w, t] of [["near", "近端赢"], ["far", "远端赢"], ["let", "无效"], ["none", "不算"]]) {
         const btn = el("button", "plain" + (now === w ? " on" : ""), t);
         btn.onclick = () => onLabel(r.label ? r.label.frame : last.frame, now === w ? null : w);
         pick.append(btn);

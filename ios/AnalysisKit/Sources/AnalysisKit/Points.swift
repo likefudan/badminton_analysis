@@ -285,9 +285,20 @@ public enum Points {
         var program: (String?, String?, Bool)
         /// Start and end set by hand on the result page (the rally's span then is exactly this).
         var edited: UserSpan? = nil
+        /// 「无效回合」 set by hand: a let (the serve is played again). Still a rally (its hits count), but no one
+        /// wins it: it stays out of the score and of the winners and errors.
+        var isLet = false
+
+        /// A person's call: near | far, none (not a rally) or let.
+        mutating func call(_ w: String) {
+            deadBall = w == "none"
+            isLet = w == "let"
+            winner = w == "none" || w == "let" ? nil : w
+            confidence = "manual"
+        }
     }
 
-    /// A rally's start and end set by hand (seconds in the recording); `winner` near | far, or nil.
+    /// A rally's start and end set by hand (seconds in the recording); `winner` near | far | none | let, or nil.
     /// Seconds kept between a hand-set span and the rallies next to it (the app keeps rallies this far apart too).
     static let userGapS = 0.1
 
@@ -411,7 +422,7 @@ public enum Points {
         return whereLay == "出界" ? "出界" : (spot.half == r.last.side ? "没过网" : nil)
     }
 
-    /// Calls a person made on the result page (frame of the rally's last hit, winner near / far / none).
+    /// Calls a person made on the result page (frame of the rally's last hit, winner near / far / none / let).
     public static func applyLabels(_ rallies: inout [Rally], _ labels: [(frame: Int, winner: String)], fps: Double) -> Int {
         var used = 0
         for lab in labels {
@@ -422,9 +433,7 @@ public enum Points {
             // called by frame before the span was set does not hide it
             if lab.winner == "none", let u = rallies[bi].edited, u.winner == nil { continue }
             used += 1
-            if lab.winner == "none" { rallies[bi].deadBall = true; rallies[bi].winner = nil }
-            else { rallies[bi].deadBall = false; rallies[bi].winner = lab.winner }
-            rallies[bi].confidence = "manual"
+            rallies[bi].call(lab.winner)
         }
         settle(&rallies)
         return used
@@ -452,7 +461,7 @@ public enum Points {
             ("error", r.error.map { .object([("kind", .string($0.0)), ("how", s($0.1))]) } ?? .null),
             ("error_kind_if_lost", .string(r.errorKindIfLost)),
             ("program", .object([("winner_side", s(r.program.0)), ("confidence", s(r.program.1)), ("dead_ball", .bool(r.program.2))])),
-        ] + (r.edited.map { u in [("edited", JSON.object([("start_s", .double(u.startS)), ("end_s", .double(u.endS)), ("winner_side", s(u.winner))]))] } ?? []))
+        ] + (r.isLet ? [("let", JSON.bool(true))] : []) + (r.edited.map { u in [("edited", JSON.object([("start_s", .double(u.startS)), ("end_s", .double(u.endS)), ("winner_side", s(u.winner))]))] } ?? []))
     }
 
     static func countsJSON(_ d: [(String, Int)]) -> JSON { .object(d.map { ($0.0, .int($0.1)) }) }
@@ -525,7 +534,9 @@ public enum Points {
                             names: [Int: String] = [:], singles: Bool) -> JSON {
         let strokes = strokesJSON.map(Stroke.init)
         let real = rallies.filter { !$0.deadBall }
-        return .object([
+        let lets = real.filter(\.isLet).count
+        let letField: [(String, JSON)] = lets > 0 ? [("let_rallies", .int(lets))] : []
+        let head: [(String, JSON)] = [
             ("schema", .string("badminton.points/1")), ("video", .string(video)), ("fps", .double(fps)), ("inputs", inputs),
             ("format", .string(singles ? "单打" : "双打")),
             ("rules", .object([("rally_gap_s", .double(Hits.rallyGapS)), ("forced_s", .double(forcedS)),
@@ -537,9 +548,12 @@ public enum Points {
             ("rallies_labelled", .int(rallies.filter { $0.confidence == "manual" }.count)),
             ("rallies_guessed", .int(real.filter { $0.confidence == "low" }.count)),
             ("dead_ball_runs", .int(rallies.count - real.count)),
+        ]
+        let tail: [(String, JSON)] = [
             ("sides", sideTable(real)), ("players", playerTable(strokes, rallies, names: names)),
             ("rallies", .array(rallies.map(rallyJSON))),
-        ])
+        ]
+        return .object(head + letField + tail)
     }
 
     /// points.run on what the earlier steps produced.
@@ -554,9 +568,7 @@ public enum Points {
         var byHand = false
         for i in rallies.indices {
             guard let w = rallies[i].edited?.winner else { continue }
-            rallies[i].deadBall = w == "none"
-            rallies[i].winner = w == "none" ? nil : w
-            rallies[i].confidence = "manual"
+            rallies[i].call(w)
             byHand = true
         }
         if byHand { settle(&rallies) }

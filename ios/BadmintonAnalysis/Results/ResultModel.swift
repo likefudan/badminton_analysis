@@ -60,8 +60,9 @@ final class ResultModel: ObservableObject {
         readEdits()
     }
 
-    /// Who won a rally (near | far | none), by its last hit's frame and, for a span set by hand, with the span too.
-    func setWinner(_ r: RallyTable.Row, _ winner: String) {
+    /// Who won a rally (near | far | none | let), by its last hit's frame and, for a span set by hand, with the span too.
+    /// nil takes the call back (the program's own again).
+    func setWinner(_ r: RallyTable.Row, _ winner: String?) {
         let frame = r.labelFrame ?? r.lastFrame
         rallyLabels[String(frame)] = winner
         jobs.setRallyWinner(videoId, frame: frame, winner: winner)

@@ -396,6 +396,7 @@ struct RallyStrip: View {
     private var rows: [RallyTable.Row] { table.rows.filter { !$0.deadBall } }
 
     static func color(_ r: RallyTable.Row) -> Color {
+        if r.isLet { return Night.dim }
         guard let w = r.winnerSide, RallyTable.counted.contains(r.confidence ?? "") else { return Night.muted }
         return Night.side(w)
     }
@@ -428,6 +429,7 @@ struct RallyStrip: View {
                     Spacer(minLength: 0)
                     dot(Night.near, "近端赢")
                     dot(Night.far, "远端赢")
+                    if table.lets > 0 { dot(Night.dim, "无效") }
                 }
                 .font(.ui(size: 13)).foregroundStyle(Night.secondary)
             }

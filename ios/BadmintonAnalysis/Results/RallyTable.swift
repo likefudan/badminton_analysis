@@ -30,6 +30,18 @@ struct RallyTable {
         var programEndS: Double
         /// false: a rally the program did not find (added by hand).
         var programFound = true
+        /// 「无效回合」: a let, played again from the serve. A rally all the same (its hits count, it has a number),
+        /// but no one won it: out of the score and of the serve check.
+        var isLet = false
+
+        /// A person's call: near | far, none (not a rally) or let.
+        mutating func call(_ w: String) {
+            labelWinner = w
+            confidence = "manual"
+            deadBall = w == "none"
+            isLet = w == "let"
+            winnerSide = w == "none" || w == "let" ? nil : w
+        }
     }
     struct Player {
         var raw: JSONValue
@@ -42,6 +54,8 @@ struct RallyTable {
     var players: [Player] = []
     var sides: [String: Int] = ["near": 0, "far": 0]
     var total = 0, judged = 0, labelled = 0
+    /// Rallies marked 「无效回合」 (counted in `total` and `judged`: someone looked at them).
+    var lets = 0
 
     static let counted: Set<String> = ["high", "manual"]
     /// Rallies are at least this far apart (s): a span set by hand pushes the rallies next to it this far back.
@@ -75,19 +89,13 @@ struct RallyTable {
                 if byHand == nil { continue }
             }
             rows[best].labelFrame = frame
-            rows[best].labelWinner = winner
-            rows[best].confidence = "manual"
-            rows[best].deadBall = winner == "none"
-            rows[best].winnerSide = winner == "none" ? nil : winner
+            rows[best].call(winner)
         }
         // a winner set with a hand-set span (kept with the rally when its last hit changes), unless a call by frame is newer
         for i in rows.indices where rows[i].labelFrame == nil {
             let w = edits.first { $0.id == rows[i].editId }?.winner ?? rows[i].raw["edited"]["winner_side"].string
             guard let w else { continue }
-            rows[i].labelWinner = w
-            rows[i].confidence = "manual"
-            rows[i].deadBall = w == "none"
-            rows[i].winnerSide = w == "none" ? nil : w
+            rows[i].call(w)
         }
         var n = 0
         for i in rows.indices {
@@ -117,7 +125,8 @@ struct RallyTable {
         }
         let real = rows.filter { !$0.deadBall }
         total = real.count
-        judged = real.filter { $0.winnerSide != nil && Self.counted.contains($0.confidence ?? "") }.count
+        judged = real.filter { ($0.winnerSide != nil || $0.isLet) && Self.counted.contains($0.confidence ?? "") }.count
+        lets = real.filter(\.isLet).count
         labelled = rows.filter { $0.labelFrame != nil }.count
     }
 
@@ -225,8 +234,9 @@ extension RallyTable {
     }
 
     /// The rallies whose winner (counted calls only) is not the side that served the next rally, within `serveGapS`.
+    /// A let is passed over: the same side serves again, so a point is compared with the serve after the let.
     func serveClashes(servers: [Int: String]) -> [ServeClash] {
-        let real = rows.filter { !$0.deadBall }
+        let real = rows.filter { !$0.deadBall && !$0.isLet }
         var out: [ServeClash] = []
         for (a, b) in zip(real, real.dropFirst()) {
             guard let won = a.winnerSide, Self.counted.contains(a.confidence ?? ""), let served = servers[b.lastFrame],

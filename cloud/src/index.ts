@@ -1629,7 +1629,7 @@ async function strokeLabelsSynced(req: Request, env: Env, id: string): Promise<R
 // ---------- 回合谁赢（结果页「回合和得失分」里点的） ----------
 // 以回合最后一拍的帧号为键；节点把它对到重算时最近的回合上（击球识别重跑后帧号可能差一两帧）。
 
-const RALLY_WINNERS = new Set(["near", "far", "none"]);
+const RALLY_WINNERS = new Set(["near", "far", "none", "let"]); // let：无效回合（重发球），算回合但不计分
 
 async function getRallyLabels(env: Env, id: string): Promise<Response> {
   const v = await getVideo(env, id);
@@ -1658,7 +1658,7 @@ async function putRallyLabels(req: Request, env: Env, id: string): Promise<Respo
       continue;
     }
     const winner = String(it.winner ?? "");
-    if (!RALLY_WINNERS.has(winner)) throw new HttpError(400, "谁赢只能是 near、far 或 none");
+    if (!RALLY_WINNERS.has(winner)) throw new HttpError(400, "谁赢只能是 near、far、none 或 let");
     const note = typeof it.note === "string" ? it.note.trim().slice(0, 300) : "";
     stmts.push(
       env.DB.prepare(
