@@ -49,16 +49,17 @@ adb logcat -d -s ModelCheck
 
 ## 分析模型
 
-App 第一次分析前从 `https://ba.llmat.dev/api/v1/models/files/<版本>/manifest.json` 读清单，逐个下载文件
-（断了用 Range 接着下，按 sha256 校验），都对了才放进 `<files>/models/<版本>/`（`jobs/ModelDownload.kt`）。
-版本写死在 App 里（`ModelDownload.VERSION`），换模型要发新版 App；iPhone 的 `/models/manifest` 不受影响。
+App 第一次分析前从 `https://ba.llmat.dev/api/v1/models/android/manifest` 读当前版本和文件清单，逐个下载文件
+（断了用 Range 接着下，按 sha256 校验），都对了才放进 `<files>/models/<版本>/`（`jobs/ModelDownload.kt`），旧版本删掉。
+和 iPhone 一样：服务器换了版本，新开始的分析会先下新版；暂停的分析接着用已有的；没网时用已装的。
+安卓的清单和 iPhone 的 `/models/manifest` 分开放（R2 的 `models/android/manifest.json`），版本名以 `android-` 开头。
 
 现在的版本 `android-20261216-27c811e1`，7 个文件 136.8 MB：TrackNet（微调版）、YOLOX-m（只用 COCO 训练的，可商用）、
 RTMPose-m（1 人、4 人一批）都是 fp16；BST 击球类型 fp32；两个树模型和 iPhone 当前版本逐字节相同。
 
 ```bash
 python3 scripts/android/make_model_set.py --models android/models --trees <两个树模型所在目录> --out ~/ba-android-models
-python3 scripts/android/publish_android_models.py --from ~/ba-android-models   # 用节点钥匙；先传文件，最后传清单
+python3 scripts/android/publish_android_models.py --from ~/ba-android-models   # 用节点钥匙；先传文件，最后把它设成当前版本
 ```
 
 调试版没下载过模型时，也会用 adb 推到 `<外部文件>/models` 的一套（只给测试用）；正式版只用下载的。

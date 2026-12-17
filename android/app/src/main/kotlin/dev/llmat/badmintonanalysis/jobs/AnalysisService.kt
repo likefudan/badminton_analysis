@@ -98,9 +98,11 @@ class AnalysisService : Service() {
             current = null
             return
         }
-        // no models yet: download them first (only once), shown on the first step
+        // no models yet: download them first, shown on the first step. A new analysis also takes a newer version from
+        // the server; one that already started goes on with the models it has.
+        val fresh = !java.io.File(dir, "checkpoint.json").exists()
         var models = ModelStore(this).current()
-        if (models == null) {
+        if (models == null || (fresh && models.dir.parentFile == ModelStore(this).root)) {
             val watch = thread(name = "models.progress") {
                 try {
                     while (true) {
@@ -115,7 +117,7 @@ class AnalysisService : Service() {
                 } catch (_: InterruptedException) {}
             }
             try {
-                ModelDownload.ensureReady(this, stopped = { stop.get() })
+                ModelDownload.ensureReady(this, update = fresh, stopped = { stop.get() })
             } catch (_: InterruptedException) {
                 store.update(job0.id) { it.copy(state = Job.State.PAUSED) }; current = null; return
             } catch (e: Exception) {

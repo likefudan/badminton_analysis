@@ -1,15 +1,15 @@
 """Publish the Android app's model set to ba.llmat.dev (R2), next to the iPhone's, without touching it.
 
-The Android app pins one model version (ModelDownload.VERSION) and, before its first analysis, reads
-  GET /api/v1/models/files/<version>/manifest.json   (not the iPhone's /models/manifest)
-and downloads every file it names from /api/v1/models/files/<version>/<path> (Range, sha256). The iPhone's
-current version (models/manifest.json) stays as it is: this uses only the per-file upload route.
+Before a new analysis the Android app reads its current version from
+  GET /api/v1/models/android/manifest   (R2 models/android/manifest.json; the iPhone's /models/manifest is separate)
+and downloads every file it names from /api/v1/models/files/<version>/<path> (Range, sha256).
 
   python3 scripts/android/make_model_set.py --models android/models --trees <dir> --out ~/ba-android-models
   python3 scripts/android/publish_android_models.py --from ~/ba-android-models [--dry-run]
 
-Files go up first, manifest.json last (so a manifest is never there without its files); files already up
-with the right size are skipped. Uses the node key (~/.config/badminton/node.json or BA_ACCESS_TOKEN),
+Files go up first, then <version>/manifest.json, then PUT /models/android/manifest makes it the current version
+(the Worker checks every file is there); files already up with the right size are skipped, so a version published
+before can be made current again by running this once more. Uses the node key (~/.config/badminton/node.json or BA_ACCESS_TOKEN),
 like scripts/publish_app_models.py, and never prints it.
 """
 import argparse
@@ -84,6 +84,9 @@ def main() -> int:
     with call(base, "PUT", f"/models/files/{version}/manifest.json", tok, body,
               {"content-type": "application/octet-stream", "content-length": str(len(body))}) as r:
         print("清单", r.status, f"{base}/models/files/{version}/manifest.json")
+    body = json.dumps({"version": version, "files": m["files"], "note": m.get("note") or "安卓分析模型"}).encode()
+    with call(base, "PUT", "/models/android/manifest", tok, body, {"content-type": "application/json"}) as r:
+        print("当前版本", r.status, r.read().decode(), f"{base}/models/android/manifest")
     return 0
 
 

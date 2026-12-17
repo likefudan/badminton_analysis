@@ -176,6 +176,31 @@ test("分析模型：发布、下载、断点续传、谁能用", async () => {
   assert.equal((await vic.get("/models/manifest")).status, 200); // 和没登录一样
 });
 
+test("安卓的分析模型：单独的清单，不碰 iPhone 的", async () => {
+  const putAndroid = (m) => call("/models/android/manifest", { method: "PUT", headers: json, body: JSON.stringify(m) });
+  assert.equal((await fetch(BASE + "/models/android/manifest")).status, 404); // 还没发布
+  const before = await (await call("/models/manifest")).text();
+  const v = "android-20261216-abc";
+  const data = randomBytes(3000);
+  const files = [{ path: "yolox_fp16.tflite", size: data.length, sha256: sha(data) }];
+  assert.equal((await putFile(v, files[0].path, data)).status, 200);
+  // 版本名和清单对不上：安卓的要 android- 开头，android- 开头的不能发成 iPhone 的
+  assert.equal((await putAndroid({ version: "20261216-abc", files })).status, 400);
+  assert.equal((await putManifest({ version: v, files })).status, 400);
+  // 没登录不能发布
+  assert.equal((await fetch(BASE + "/models/android/manifest", { method: "PUT", headers: json, body: JSON.stringify({ version: v, files }) })).status, 401);
+  const res = await putAndroid({ version: v, files });
+  assert.equal(res.status, 200, await res.clone().text());
+  // 不用登录就能读；iPhone 的清单没变
+  const m = await (await fetch(BASE + "/models/android/manifest")).json();
+  assert.equal(m.version, v);
+  assert.deepEqual(m.files, files);
+  assert.equal(await (await call("/models/manifest")).text(), before);
+  const r = await fetch(`${BASE}/models/files/${v}/${files[0].path}`, { headers: { range: "bytes=100-" } });
+  assert.equal(r.status, 206);
+  assert.ok(Buffer.from(await r.arrayBuffer()).equals(data.subarray(100)));
+});
+
 test("模型发布记录：超级管理员传，管理员能看，普通用户看不到", async () => {
   const rec = (version, extra = {}) => ({ format: 1, version, created: "2026-12-10T10:00:00Z", note: "测试", previous: null,
     kinds: [{ kind: "detector", label: "人体检测", models: [{ name: "yolox_m_coco", version: "20261210-aaaaaaaa", changed: true }] }], ...extra });

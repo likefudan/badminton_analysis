@@ -13,20 +13,21 @@ import java.net.URL
 import java.security.MessageDigest
 
 /**
- * The analysis models are not in the app: before the first analysis they are downloaded once (the iPhone's
- * ModelStore, but this build pins its version, so the models only change with an app update):
+ * The analysis models are not in the app: before the first analysis they are downloaded (the iPhone's ModelStore):
  *
- *  - GET <base>/models/files/<VERSION>/manifest.json names every file (path, size, sha256)
- *    (published by scripts/android/publish_android_models.py; the iPhone's /models/manifest is not touched);
- *  - each file goes to <files>/models/download/<VERSION>/<path>, a cut-off one continues where it stopped
+ *  - GET <base>/models/android/manifest names the current version and every file (path, size, sha256)
+ *    (published by scripts/android/publish_android_models.py; the iPhone's /models/manifest is separate);
+ *  - each file goes to <files>/models/download/<version>/<path>, a cut-off one continues where it stopped
  *    (HTTP Range, `.part`), and is checked against its sha256;
- *  - only when all are there and checked, the folder becomes <files>/models/<VERSION>/ (with `.complete`);
+ *  - only when all are there and checked, the folder becomes <files>/models/<version>/ (with `.complete`);
  *    other versions are then removed.
+ *
+ * A new version on the server is taken only before a new analysis starts (`update`); a paused one goes on with
+ * the models it has. Without network an installed version is used as it is.
  *
  * Blocking calls: from a worker thread (AnalysisService). One download at a time in the process.
  */
 object ModelDownload {
-    const val VERSION = "android-20261216-27c811e1"
     const val BASE = "https://ba.llmat.dev/api/v1"
     /** About how big the set is (the analyze page says so before the manifest is read). */
     const val APPROX_BYTES = 136_765_248L
@@ -40,19 +41,29 @@ object ModelDownload {
     val state: StateFlow<State> = _state
     private val lock = Any()
 
-    fun installed(ctx: Context): File? = File(ModelStore(ctx).root, VERSION).takeIf { File(it, ".complete").exists() }
+    /** The installed version's folder (downloaded and checked), if any. */
+    fun installed(ctx: Context): File? = ModelStore(ctx).root.listFiles()
+        ?.filter { it.isDirectory && File(it, ".complete").exists() }?.maxByOrNull { File(it, ".complete").lastModified() }
 
-    /** The models of this build, downloading them if needed. `stopped` is checked between chunks. */
-    fun ensureReady(ctx: Context, stopped: () -> Boolean = { false }, base: String = BASE): File = synchronized(lock) {
-        installed(ctx)?.let { _state.value = State(Phase.READY); return it }
+    /**
+     * The models to analyse with, downloading them if needed. `update`: also take a newer version from the server
+     * (a new analysis); without network the installed one is used. `stopped` is checked between chunks.
+     */
+    fun ensureReady(ctx: Context, update: Boolean, stopped: () -> Boolean = { false }, base: String = BASE): File = synchronized(lock) {
+        val have = installed(ctx)
+        if (have != null && !update) { _state.value = State(Phase.READY); return have }
         try {
             _state.value = State(Phase.CHECKING)
-            val m = JSONObject(get("$base/models/files/$VERSION/manifest.json"))
-            if (m.getString("version") != VERSION) throw IOException("manifest")
+            val m = try { JSONObject(get("$base/models/android/manifest")) } catch (e: Exception) {
+                if (have != null) { _state.value = State(Phase.READY); return have }  // no network: go on with what is installed
+                throw e
+            }
+            val version = m.getString("version")
+            if (have != null && have.name == version) { _state.value = State(Phase.READY); return have }
             val files = m.getJSONArray("files").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
             val total = files.sumOf { it.getLong("size") }
             val root = ModelStore(ctx).root
-            val dl = File(root, "download/$VERSION").apply { mkdirs() }
+            val dl = File(root, "download/$version").apply { mkdirs() }
             fun have(f: JSONObject) = File(dl, f.getString("path")).let { d -> if (d.exists()) d.length() else File(d.path + ".part").let { if (it.exists()) it.length() else 0 } }
             val free = root.usableSpace
             val need = total - files.sumOf(::have)
@@ -71,7 +82,7 @@ object ModelDownload {
                     if (stopped()) throw InterruptedException()
                     val have = if (part.exists()) part.length() else 0
                     try {
-                        val c = URL("$base/models/files/$VERSION/$path").openConnection() as HttpURLConnection
+                        val c = URL("$base/models/files/$version/$path").openConnection() as HttpURLConnection
                         c.connectTimeout = 20_000; c.readTimeout = 60_000
                         c.setRequestProperty("user-agent", "badminton-android")
                         if (have > 0) c.setRequestProperty("Range", "bytes=$have-")
@@ -98,11 +109,11 @@ object ModelDownload {
                 if (!part.renameTo(dst)) throw IOException("rename")
             }
             _state.value = State(Phase.INSTALLING, total, total)
-            val target = File(root, VERSION)
+            val target = File(root, version)
             target.deleteRecursively()
             if (!dl.renameTo(target)) throw IOException("move")
-            File(target, ".complete").writeText(VERSION)
-            root.listFiles()?.filter { it.isDirectory && it.name != VERSION }?.forEach { it.deleteRecursively() }
+            File(target, ".complete").writeText(version)
+            root.listFiles()?.filter { it.isDirectory && it.name != version }?.forEach { it.deleteRecursively() }
             _state.value = State(Phase.READY, total, total)
             return target
         } catch (e: InterruptedException) {
