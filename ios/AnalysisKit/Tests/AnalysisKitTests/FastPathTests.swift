@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(Android)
+import Android  // exp(Float) on Android (Darwin gets it through Foundation)
+#endif
 import XCTest
 @testable import AnalysisKit
 

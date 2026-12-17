@@ -1,0 +1,4 @@
+module CLiteRT {
+    header "CLiteRT.h"
+    export *
+}

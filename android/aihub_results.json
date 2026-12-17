@@ -1,0 +1,1082 @@
+{
+ "date": "2026-12-13",
+ "results": [
+  {
+   "model": "tracknet",
+   "variant": "qnn_float",
+   "chip": "Snapdragon 8 Elite Gen 5",
+   "device": "Samsung Galaxy S26",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jp4zk4y8g/",
+   "ms": 24.68,
+   "peak_mem_MB": 218.3,
+   "first_load_ms": 1749.5,
+   "layers_by_unit": {
+    "NPU": 49
+   }
+  },
+  {
+   "model": "tracknet",
+   "variant": "tflite_float",
+   "chip": "Snapdragon 8 Elite Gen 5",
+   "device": "Samsung Galaxy S26",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jpxwnrl35/",
+   "ms": 24.78,
+   "peak_mem_MB": 210.9,
+   "first_load_ms": 1543.1,
+   "layers_by_unit": {
+    "NPU": 30
+   }
+  },
+  {
+   "model": "tracknet",
+   "variant": "litert_fp16",
+   "chip": "Snapdragon 8 Elite Gen 5",
+   "device": "Samsung Galaxy S26",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jgjjzyoxg/",
+   "ms": 24.95,
+   "peak_mem_MB": 208.5,
+   "first_load_ms": 1597.2,
+   "layers_by_unit": {
+    "NPU": 48
+   }
+  },
+  {
+   "model": "tracknet",
+   "variant": "qnn_w8a16",
+   "chip": "Snapdragon 8 Elite Gen 5",
+   "device": "Samsung Galaxy S26",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/j5mjqk0d5/",
+   "ms": 17.13,
+   "peak_mem_MB": 205.2,
+   "first_load_ms": 3372.8,
+   "layers_by_unit": {
+    "NPU": 41
+   }
+  },
+  {
+   "model": "tracknet",
+   "variant": "tflite_w8a16",
+   "chip": "Snapdragon 8 Elite Gen 5",
+   "device": "Samsung Galaxy S26",
+   "error": "compile failed: When targeting TF-Lite, QuantizeLinear layer 'QcQuantizeOp_input_q' cannot have output dtype 'uint16'."
+  },
+  {
+   "model": "tracknet",
+   "variant": "qnn_w8a8",
+   "chip": "Snapdragon 8 Elite Gen 5",
+   "device": "Samsung Galaxy S26",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jp0n38nn5/",
+   "ms": 8.59,
+   "peak_mem_MB": 234.1,
+   "first_load_ms": 2230.0,
+   "layers_by_unit": {
+    "NPU": 43
+   }
+  },
+  {
+   "model": "tracknet",
+   "variant": "tflite_w8a8",
+   "chip": "Snapdragon 8 Elite Gen 5",
+   "device": "Samsung Galaxy S26",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jp8l0dlog/",
+   "ms": 7.29,
+   "peak_mem_MB": 200.2,
+   "first_load_ms": 1050.0,
+   "layers_by_unit": {
+    "NPU": 38
+   }
+  },
+  {
+   "model": "tracknet",
+   "variant": "qnn_float",
+   "chip": "Snapdragon 8 Elite",
+   "device": "Samsung Galaxy S25",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jgnjlqzkp/",
+   "ms": 32.42,
+   "peak_mem_MB": 187.5,
+   "first_load_ms": 1718.0,
+   "layers_by_unit": {
+    "NPU": 49
+   }
+  },
+  {
+   "model": "tracknet",
+   "variant": "tflite_float",
+   "chip": "Snapdragon 8 Elite",
+   "device": "Samsung Galaxy S25",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jprz8dl05/",
+   "ms": 32.39,
+   "peak_mem_MB": 195.4,
+   "first_load_ms": 1476.0,
+   "layers_by_unit": {
+    "NPU": 30
+   }
+  },
+  {
+   "model": "tracknet",
+   "variant": "litert_fp16",
+   "chip": "Snapdragon 8 Elite",
+   "device": "Samsung Galaxy S25",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jp1ry1v25/",
+   "ms": 33.13,
+   "peak_mem_MB": 196.7,
+   "first_load_ms": 1485.5,
+   "layers_by_unit": {
+    "NPU": 48
+   }
+  },
+  {
+   "model": "tracknet",
+   "variant": "qnn_w8a16",
+   "chip": "Snapdragon 8 Elite",
+   "device": "Samsung Galaxy S25",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jp220drrp/",
+   "ms": 24.19,
+   "peak_mem_MB": 172.4,
+   "first_load_ms": 3443.6,
+   "layers_by_unit": {
+    "NPU": 41
+   }
+  },
+  {
+   "model": "tracknet",
+   "variant": "tflite_w8a16",
+   "chip": "Snapdragon 8 Elite",
+   "device": "Samsung Galaxy S25",
+   "error": "compile failed: When targeting TF-Lite, QuantizeLinear layer 'QcQuantizeOp_input_q' cannot have output dtype 'uint16'."
+  },
+  {
+   "model": "tracknet",
+   "variant": "qnn_float",
+   "chip": "Snapdragon 8 Gen 3",
+   "device": "Samsung Galaxy S24",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jpy9r2o85/",
+   "ms": 42.48,
+   "peak_mem_MB": 163.3,
+   "first_load_ms": 2910.6,
+   "layers_by_unit": {
+    "NPU": 49
+   }
+  },
+  {
+   "model": "tracknet",
+   "variant": "tflite_float",
+   "chip": "Snapdragon 8 Gen 3",
+   "device": "Samsung Galaxy S24",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jp0n39m95/",
+   "ms": 41.55,
+   "peak_mem_MB": 156.9,
+   "first_load_ms": 2644.6,
+   "layers_by_unit": {
+    "NPU": 30
+   }
+  },
+  {
+   "model": "tracknet",
+   "variant": "litert_fp16",
+   "chip": "Snapdragon 8 Gen 3",
+   "device": "Samsung Galaxy S24",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/j5mjqkdw5/",
+   "ms": 43.2,
+   "peak_mem_MB": 160.4,
+   "first_load_ms": 2034.4,
+   "layers_by_unit": {
+    "NPU": 48
+   }
+  },
+  {
+   "model": "tracknet",
+   "variant": "qnn_w8a16",
+   "chip": "Snapdragon 8 Gen 3",
+   "device": "Samsung Galaxy S24",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jp8l0rekg/",
+   "ms": 30.14,
+   "peak_mem_MB": 267.4,
+   "first_load_ms": 3868.9,
+   "layers_by_unit": {
+    "NPU": 41
+   }
+  },
+  {
+   "model": "tracknet",
+   "variant": "tflite_w8a16",
+   "chip": "Snapdragon 8 Gen 3",
+   "device": "Samsung Galaxy S24",
+   "error": "compile failed: When targeting TF-Lite, QuantizeLinear layer 'QcQuantizeOp_input_q' cannot have output dtype 'uint16'."
+  },
+  {
+   "model": "tracknet",
+   "variant": "qnn_float",
+   "chip": "Snapdragon 7 Gen 4",
+   "device": "Snapdragon 7 Gen 4 QRD",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jgkj702wp/",
+   "error": "profile FAILED: Failed to profile the model: Failed to call QnnSystemDlc_composeGraphs."
+  },
+  {
+   "model": "tracknet",
+   "variant": "tflite_float",
+   "chip": "Snapdragon 7 Gen 4",
+   "device": "Snapdragon 7 Gen 4 QRD",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/j5qje1lng/",
+   "ms": 373.41,
+   "peak_mem_MB": 297.1,
+   "first_load_ms": 440268.2,
+   "layers_by_unit": {
+    "NPU": 2,
+    "GPU": 28
+   }
+  },
+  {
+   "model": "tracknet",
+   "variant": "litert_fp16",
+   "chip": "Snapdragon 7 Gen 4",
+   "device": "Snapdragon 7 Gen 4 QRD",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jp0n39v65/",
+   "ms": 373.38,
+   "peak_mem_MB": 298.7,
+   "first_load_ms": 447761.8,
+   "layers_by_unit": {
+    "NPU": 2,
+    "CPU": 18,
+    "GPU": 28
+   }
+  },
+  {
+   "model": "tracknet",
+   "variant": "qnn_w8a16",
+   "chip": "Snapdragon 7 Gen 4",
+   "device": "Snapdragon 7 Gen 4 QRD",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jglj68yj5/",
+   "error": "profile FAILED: Failed to profile the model: Failed to call QnnSystemDlc_composeGraphs."
+  },
+  {
+   "model": "tracknet",
+   "variant": "tflite_w8a16",
+   "chip": "Snapdragon 7 Gen 4",
+   "device": "Snapdragon 7 Gen 4 QRD",
+   "error": "compile failed: When targeting TF-Lite, QuantizeLinear layer 'QcQuantizeOp_input_q' cannot have output dtype 'uint16'."
+  },
+  {
+   "model": "tracknet",
+   "variant": "qnn_w8a8",
+   "chip": "Snapdragon 7 Gen 4",
+   "device": "Snapdragon 7 Gen 4 QRD",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jgkj7wjnp/",
+   "error": "profile FAILED: Failed to profile the model: Failed to call QnnSystemDlc_composeGraphs."
+  },
+  {
+   "model": "tracknet",
+   "variant": "tflite_w8a8",
+   "chip": "Snapdragon 7 Gen 4",
+   "device": "Snapdragon 7 Gen 4 QRD",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/j5qjexjog/",
+   "ms": 30.82,
+   "peak_mem_MB": 195.5,
+   "first_load_ms": 3883.0,
+   "layers_by_unit": {
+    "NPU": 38
+   }
+  },
+  {
+   "model": "yolox",
+   "variant": "qnn_float",
+   "chip": "Snapdragon 8 Elite Gen 5",
+   "device": "Samsung Galaxy S26",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/j56kem86g/",
+   "ms": 5.41,
+   "peak_mem_MB": 157.8,
+   "first_load_ms": 2041.8,
+   "layers_by_unit": {
+    "NPU": 373
+   }
+  },
+  {
+   "model": "yolox",
+   "variant": "tflite_float",
+   "chip": "Snapdragon 8 Elite Gen 5",
+   "device": "Samsung Galaxy S26",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jp3yv7z3g/",
+   "ms": 23.87,
+   "peak_mem_MB": 233.7,
+   "first_load_ms": 1421.6,
+   "layers_by_unit": {
+    "NPU": 372
+   }
+  },
+  {
+   "model": "yolox",
+   "variant": "litert_fp16",
+   "chip": "Snapdragon 8 Elite Gen 5",
+   "device": "Samsung Galaxy S26",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jgojkw4x5/",
+   "ms": 6.28,
+   "peak_mem_MB": 214.0,
+   "first_load_ms": 1428.8,
+   "layers_by_unit": {
+    "NPU": 487
+   }
+  },
+  {
+   "model": "yolox",
+   "variant": "qnn_w8a16",
+   "chip": "Snapdragon 8 Elite Gen 5",
+   "device": "Samsung Galaxy S26",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jp1ry1o85/",
+   "ms": 3.91,
+   "peak_mem_MB": 211.6,
+   "first_load_ms": 2915.7,
+   "layers_by_unit": {
+    "NPU": 395
+   }
+  },
+  {
+   "model": "yolox",
+   "variant": "tflite_w8a16",
+   "chip": "Snapdragon 8 Elite Gen 5",
+   "device": "Samsung Galaxy S26",
+   "error": "compile failed: When targeting TF-Lite, QuantizeLinear layer 'QcQuantizeOp_input_q' cannot have output dtype 'uint16'."
+  },
+  {
+   "model": "yolox",
+   "variant": "qnn_w8a8",
+   "chip": "Snapdragon 8 Elite Gen 5",
+   "device": "Samsung Galaxy S26",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/j5wj20v4g/",
+   "ms": 2.03,
+   "peak_mem_MB": 188.2,
+   "first_load_ms": 1149.7,
+   "layers_by_unit": {
+    "NPU": 401
+   }
+  },
+  {
+   "model": "yolox",
+   "variant": "tflite_w8a8",
+   "chip": "Snapdragon 8 Elite Gen 5",
+   "device": "Samsung Galaxy S26",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jgdjey96g/",
+   "ms": 9.27,
+   "peak_mem_MB": 176.4,
+   "first_load_ms": 953.1,
+   "layers_by_unit": {
+    "NPU": 385
+   }
+  },
+  {
+   "model": "yolox",
+   "variant": "qnn_float",
+   "chip": "Snapdragon 8 Elite",
+   "device": "Samsung Galaxy S25",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jgdje46rg/",
+   "ms": 7.15,
+   "peak_mem_MB": 137.9,
+   "first_load_ms": 2172.9,
+   "layers_by_unit": {
+    "NPU": 373
+   }
+  },
+  {
+   "model": "yolox",
+   "variant": "tflite_float",
+   "chip": "Snapdragon 8 Elite",
+   "device": "Samsung Galaxy S25",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/j57q0novp/",
+   "ms": 14.82,
+   "peak_mem_MB": 201.9,
+   "first_load_ms": 1535.7,
+   "layers_by_unit": {
+    "NPU": 372
+   }
+  },
+  {
+   "model": "yolox",
+   "variant": "litert_fp16",
+   "chip": "Snapdragon 8 Elite",
+   "device": "Samsung Galaxy S25",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/j5wj2z46g/",
+   "ms": 7.55,
+   "peak_mem_MB": 193.3,
+   "first_load_ms": 1342.4,
+   "layers_by_unit": {
+    "NPU": 487
+   }
+  },
+  {
+   "model": "yolox",
+   "variant": "qnn_w8a16",
+   "chip": "Snapdragon 8 Elite",
+   "device": "Samsung Galaxy S25",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jp4zk4e8g/",
+   "ms": 5.0,
+   "peak_mem_MB": 158.2,
+   "first_load_ms": 2950.5,
+   "layers_by_unit": {
+    "NPU": 395
+   }
+  },
+  {
+   "model": "yolox",
+   "variant": "tflite_w8a16",
+   "chip": "Snapdragon 8 Elite",
+   "device": "Samsung Galaxy S25",
+   "error": "compile failed: When targeting TF-Lite, QuantizeLinear layer 'QcQuantizeOp_input_q' cannot have output dtype 'uint16'."
+  },
+  {
+   "model": "yolox",
+   "variant": "qnn_float",
+   "chip": "Snapdragon 8 Gen 3",
+   "device": "Samsung Galaxy S24",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jpxwnr035/",
+   "ms": 9.54,
+   "peak_mem_MB": 185.6,
+   "first_load_ms": 3314.1,
+   "layers_by_unit": {
+    "NPU": 373
+   }
+  },
+  {
+   "model": "yolox",
+   "variant": "tflite_float",
+   "chip": "Snapdragon 8 Gen 3",
+   "device": "Samsung Galaxy S24",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/j5mjqk9d5/",
+   "ms": 22.78,
+   "peak_mem_MB": 158.2,
+   "first_load_ms": 2676.5,
+   "layers_by_unit": {
+    "NPU": 372
+   }
+  },
+  {
+   "model": "yolox",
+   "variant": "litert_fp16",
+   "chip": "Snapdragon 8 Gen 3",
+   "device": "Samsung Galaxy S24",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jg96j2dwg/",
+   "ms": 10.48,
+   "peak_mem_MB": 154.3,
+   "first_load_ms": 2232.9,
+   "layers_by_unit": {
+    "NPU": 487
+   }
+  },
+  {
+   "model": "yolox",
+   "variant": "qnn_w8a16",
+   "chip": "Snapdragon 8 Gen 3",
+   "device": "Samsung Galaxy S24",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jgnjlq1kp/",
+   "ms": 6.84,
+   "peak_mem_MB": 220.9,
+   "first_load_ms": 4262.8,
+   "layers_by_unit": {
+    "NPU": 395
+   }
+  },
+  {
+   "model": "yolox",
+   "variant": "tflite_w8a16",
+   "chip": "Snapdragon 8 Gen 3",
+   "device": "Samsung Galaxy S24",
+   "error": "compile failed: When targeting TF-Lite, QuantizeLinear layer 'QcQuantizeOp_input_q' cannot have output dtype 'uint16'."
+  },
+  {
+   "model": "yolox",
+   "variant": "qnn_float",
+   "chip": "Snapdragon 7 Gen 4",
+   "device": "Snapdragon 7 Gen 4 QRD",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jprz8dx05/",
+   "error": "profile FAILED: Failed to profile the model: Failed to call QnnSystemDlc_composeGraphs."
+  },
+  {
+   "model": "yolox",
+   "variant": "tflite_float",
+   "chip": "Snapdragon 7 Gen 4",
+   "device": "Snapdragon 7 Gen 4 QRD",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jp220dorp/",
+   "ms": 102.12,
+   "peak_mem_MB": 370.4,
+   "first_load_ms": 27973.8,
+   "layers_by_unit": {
+    "CPU": 18,
+    "NPU": 4,
+    "GPU": 350
+   }
+  },
+  {
+   "model": "yolox",
+   "variant": "litert_fp16",
+   "chip": "Snapdragon 7 Gen 4",
+   "device": "Snapdragon 7 Gen 4 QRD",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jpxwnrx35/",
+   "ms": 93.08,
+   "peak_mem_MB": 328.8,
+   "first_load_ms": 28000.8,
+   "layers_by_unit": {
+    "NPU": 9,
+    "GPU": 357,
+    "CPU": 121
+   }
+  },
+  {
+   "model": "yolox",
+   "variant": "qnn_w8a16",
+   "chip": "Snapdragon 7 Gen 4",
+   "device": "Snapdragon 7 Gen 4 QRD",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jpy9r2885/",
+   "error": "profile FAILED: Failed to profile the model: Failed to call QnnSystemDlc_composeGraphs."
+  },
+  {
+   "model": "yolox",
+   "variant": "tflite_w8a16",
+   "chip": "Snapdragon 7 Gen 4",
+   "device": "Snapdragon 7 Gen 4 QRD",
+   "error": "compile failed: When targeting TF-Lite, QuantizeLinear layer 'QcQuantizeOp_input_q' cannot have output dtype 'uint16'."
+  },
+  {
+   "model": "yolox",
+   "variant": "qnn_w8a8",
+   "chip": "Snapdragon 7 Gen 4",
+   "device": "Snapdragon 7 Gen 4 QRD",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/j5mjq1275/",
+   "error": "profile FAILED: Failed to profile the model: Failed to call QnnSystemDlc_composeGraphs."
+  },
+  {
+   "model": "yolox",
+   "variant": "tflite_w8a8",
+   "chip": "Snapdragon 7 Gen 4",
+   "device": "Snapdragon 7 Gen 4 QRD",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jp0n38705/",
+   "ms": 13.18,
+   "peak_mem_MB": 211.1,
+   "first_load_ms": 3696.0,
+   "layers_by_unit": {
+    "NPU": 385
+   }
+  },
+  {
+   "model": "rtmpose_b1",
+   "variant": "qnn_float",
+   "chip": "Snapdragon 8 Elite Gen 5",
+   "device": "Samsung Galaxy S26",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jp0n39o95/",
+   "ms": 0.69,
+   "peak_mem_MB": 161.9,
+   "first_load_ms": 559.3,
+   "layers_by_unit": {
+    "NPU": 259
+   }
+  },
+  {
+   "model": "rtmpose_b1",
+   "variant": "tflite_float",
+   "chip": "Snapdragon 8 Elite Gen 5",
+   "device": "Samsung Galaxy S26",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jp8l0rjkg/",
+   "ms": 0.68,
+   "peak_mem_MB": 199.7,
+   "first_load_ms": 483.9,
+   "layers_by_unit": {
+    "NPU": 250
+   }
+  },
+  {
+   "model": "rtmpose_b1",
+   "variant": "litert_fp16",
+   "chip": "Snapdragon 8 Elite Gen 5",
+   "device": "Samsung Galaxy S26",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jp8l0r1kg/",
+   "ms": 0.68,
+   "peak_mem_MB": 188.3,
+   "first_load_ms": 416.4,
+   "layers_by_unit": {
+    "NPU": 320
+   }
+  },
+  {
+   "model": "rtmpose_b1",
+   "variant": "qnn_w8a16",
+   "chip": "Snapdragon 8 Elite Gen 5",
+   "device": "Samsung Galaxy S26",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/j5qje14ng/",
+   "ms": 0.5,
+   "peak_mem_MB": 167.8,
+   "first_load_ms": 560.2,
+   "layers_by_unit": {
+    "NPU": 259
+   }
+  },
+  {
+   "model": "rtmpose_b1",
+   "variant": "tflite_w8a16",
+   "chip": "Snapdragon 8 Elite Gen 5",
+   "device": "Samsung Galaxy S26",
+   "error": "compile failed: When targeting TF-Lite, QuantizeLinear layer 'QcQuantizeOp_input_q' cannot have output dtype 'uint16'."
+  },
+  {
+   "model": "rtmpose_b1",
+   "variant": "qnn_float",
+   "chip": "Snapdragon 8 Elite",
+   "device": "Samsung Galaxy S25",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jglj68wj5/",
+   "ms": 0.79,
+   "peak_mem_MB": 150.8,
+   "first_load_ms": 503.7,
+   "layers_by_unit": {
+    "NPU": 259
+   }
+  },
+  {
+   "model": "rtmpose_b1",
+   "variant": "tflite_float",
+   "chip": "Snapdragon 8 Elite",
+   "device": "Samsung Galaxy S25",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/j56kemo6g/",
+   "ms": 0.79,
+   "peak_mem_MB": 176.9,
+   "first_load_ms": 464.8,
+   "layers_by_unit": {
+    "NPU": 250
+   }
+  },
+  {
+   "model": "rtmpose_b1",
+   "variant": "litert_fp16",
+   "chip": "Snapdragon 8 Elite",
+   "device": "Samsung Galaxy S25",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jp3yv763g/",
+   "ms": 0.79,
+   "peak_mem_MB": 178.9,
+   "first_load_ms": 426.3,
+   "layers_by_unit": {
+    "NPU": 320
+   }
+  },
+  {
+   "model": "rtmpose_b1",
+   "variant": "qnn_w8a16",
+   "chip": "Snapdragon 8 Elite",
+   "device": "Samsung Galaxy S25",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jp3yv7o3g/",
+   "ms": 0.58,
+   "peak_mem_MB": 157.9,
+   "first_load_ms": 588.2,
+   "layers_by_unit": {
+    "NPU": 259
+   }
+  },
+  {
+   "model": "rtmpose_b1",
+   "variant": "tflite_w8a16",
+   "chip": "Snapdragon 8 Elite",
+   "device": "Samsung Galaxy S25",
+   "error": "compile failed: When targeting TF-Lite, QuantizeLinear layer 'QcQuantizeOp_input_q' cannot have output dtype 'uint16'."
+  },
+  {
+   "model": "rtmpose_b1",
+   "variant": "qnn_float",
+   "chip": "Snapdragon 8 Gen 3",
+   "device": "Samsung Galaxy S24",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jgojkwdq5/",
+   "ms": 0.96,
+   "peak_mem_MB": 311.2,
+   "first_load_ms": 832.4,
+   "layers_by_unit": {
+    "NPU": 259
+   }
+  },
+  {
+   "model": "rtmpose_b1",
+   "variant": "tflite_float",
+   "chip": "Snapdragon 8 Gen 3",
+   "device": "Samsung Galaxy S24",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jpvj0mmkp/",
+   "ms": 0.97,
+   "peak_mem_MB": 258.4,
+   "first_load_ms": 768.9,
+   "layers_by_unit": {
+    "NPU": 250
+   }
+  },
+  {
+   "model": "rtmpose_b1",
+   "variant": "litert_fp16",
+   "chip": "Snapdragon 8 Gen 3",
+   "device": "Samsung Galaxy S24",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jgz1oymop/",
+   "ms": 0.98,
+   "peak_mem_MB": 314.3,
+   "first_load_ms": 875.8,
+   "layers_by_unit": {
+    "NPU": 320
+   }
+  },
+  {
+   "model": "rtmpose_b1",
+   "variant": "qnn_w8a16",
+   "chip": "Snapdragon 8 Gen 3",
+   "device": "Samsung Galaxy S24",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jgjjzyyvg/",
+   "ms": 0.79,
+   "peak_mem_MB": 225.6,
+   "first_load_ms": 856.9,
+   "layers_by_unit": {
+    "NPU": 259
+   }
+  },
+  {
+   "model": "rtmpose_b1",
+   "variant": "tflite_w8a16",
+   "chip": "Snapdragon 8 Gen 3",
+   "device": "Samsung Galaxy S24",
+   "error": "compile failed: When targeting TF-Lite, QuantizeLinear layer 'QcQuantizeOp_input_q' cannot have output dtype 'uint16'."
+  },
+  {
+   "model": "rtmpose_b1",
+   "variant": "qnn_float",
+   "chip": "Snapdragon 7 Gen 4",
+   "device": "Snapdragon 7 Gen 4 QRD",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jpejexxo5/",
+   "error": "profile FAILED: Failed to profile the model: Failed to call QnnSystemDlc_composeGraphs."
+  },
+  {
+   "model": "rtmpose_b1",
+   "variant": "tflite_float",
+   "chip": "Snapdragon 7 Gen 4",
+   "device": "Snapdragon 7 Gen 4 QRD",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jgz1oyyop/",
+   "ms": 12.74,
+   "peak_mem_MB": 126.7,
+   "first_load_ms": 2552.2,
+   "layers_by_unit": {
+    "NPU": 6,
+    "GPU": 211,
+    "CPU": 33
+   }
+  },
+  {
+   "model": "rtmpose_b1",
+   "variant": "litert_fp16",
+   "chip": "Snapdragon 7 Gen 4",
+   "device": "Snapdragon 7 Gen 4 QRD",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/j57q0n4vp/",
+   "ms": 13.32,
+   "peak_mem_MB": 259.6,
+   "first_load_ms": 2556.1,
+   "layers_by_unit": {
+    "NPU": 9,
+    "GPU": 211,
+    "CPU": 100
+   }
+  },
+  {
+   "model": "rtmpose_b1",
+   "variant": "qnn_w8a16",
+   "chip": "Snapdragon 7 Gen 4",
+   "device": "Snapdragon 7 Gen 4 QRD",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jg96j22wg/",
+   "ms": 1.41,
+   "peak_mem_MB": 162.7,
+   "first_load_ms": 1224.8,
+   "layers_by_unit": {
+    "NPU": 259
+   }
+  },
+  {
+   "model": "rtmpose_b1",
+   "variant": "tflite_w8a16",
+   "chip": "Snapdragon 7 Gen 4",
+   "device": "Snapdragon 7 Gen 4 QRD",
+   "error": "compile failed: When targeting TF-Lite, QuantizeLinear layer 'QcQuantizeOp_input_q' cannot have output dtype 'uint16'."
+  },
+  {
+   "model": "rtmpose_b4",
+   "variant": "qnn_float",
+   "chip": "Snapdragon 8 Elite Gen 5",
+   "device": "Samsung Galaxy S26",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jp1ry1185/",
+   "ms": 1.99,
+   "peak_mem_MB": 152.1,
+   "first_load_ms": 1243.8,
+   "layers_by_unit": {
+    "NPU": 259
+   }
+  },
+  {
+   "model": "rtmpose_b4",
+   "variant": "tflite_float",
+   "chip": "Snapdragon 8 Elite Gen 5",
+   "device": "Samsung Galaxy S26",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jgdje44rg/",
+   "ms": 1.92,
+   "peak_mem_MB": 181.5,
+   "first_load_ms": 1385.9,
+   "layers_by_unit": {
+    "NPU": 250
+   }
+  },
+  {
+   "model": "rtmpose_b4",
+   "variant": "litert_fp16",
+   "chip": "Snapdragon 8 Elite Gen 5",
+   "device": "Samsung Galaxy S26",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jpy9r2x85/",
+   "ms": 2.02,
+   "peak_mem_MB": 184.5,
+   "first_load_ms": 1217.3,
+   "layers_by_unit": {
+    "NPU": 319
+   }
+  },
+  {
+   "model": "rtmpose_b4",
+   "variant": "qnn_w8a16",
+   "chip": "Snapdragon 8 Elite Gen 5",
+   "device": "Samsung Galaxy S26",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/j5wj2zzmg/",
+   "ms": 1.63,
+   "peak_mem_MB": 169.9,
+   "first_load_ms": 1678.2,
+   "layers_by_unit": {
+    "NPU": 259
+   }
+  },
+  {
+   "model": "rtmpose_b4",
+   "variant": "tflite_w8a16",
+   "chip": "Snapdragon 8 Elite Gen 5",
+   "device": "Samsung Galaxy S26",
+   "error": "compile failed: When targeting TF-Lite, QuantizeLinear layer 'QcQuantizeOp_input_q' cannot have output dtype 'uint16'."
+  },
+  {
+   "model": "rtmpose_b4",
+   "variant": "qnn_w8a8",
+   "chip": "Snapdragon 8 Elite Gen 5",
+   "device": "Samsung Galaxy S26",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jp220qn6p/",
+   "ms": 0.78,
+   "peak_mem_MB": 171.1,
+   "first_load_ms": 1223.4,
+   "layers_by_unit": {
+    "NPU": 262
+   }
+  },
+  {
+   "model": "rtmpose_b4",
+   "variant": "tflite_w8a8",
+   "chip": "Snapdragon 8 Elite Gen 5",
+   "device": "Samsung Galaxy S26",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jpy9rk005/",
+   "ms": 0.93,
+   "peak_mem_MB": 200.8,
+   "first_load_ms": 1350.7,
+   "layers_by_unit": {
+    "NPU": 267
+   }
+  },
+  {
+   "model": "rtmpose_b4",
+   "variant": "qnn_float",
+   "chip": "Snapdragon 8 Elite",
+   "device": "Samsung Galaxy S25",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jg96j228g/",
+   "ms": 2.42,
+   "peak_mem_MB": 162.9,
+   "first_load_ms": 1316.1,
+   "layers_by_unit": {
+    "NPU": 259
+   }
+  },
+  {
+   "model": "rtmpose_b4",
+   "variant": "tflite_float",
+   "chip": "Snapdragon 8 Elite",
+   "device": "Samsung Galaxy S25",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jp1ry1175/",
+   "ms": 2.42,
+   "peak_mem_MB": 200.0,
+   "first_load_ms": 1260.0,
+   "layers_by_unit": {
+    "NPU": 250
+   }
+  },
+  {
+   "model": "rtmpose_b4",
+   "variant": "litert_fp16",
+   "chip": "Snapdragon 8 Elite",
+   "device": "Samsung Galaxy S25",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jglj68xj5/",
+   "ms": 2.44,
+   "peak_mem_MB": 196.2,
+   "first_load_ms": 1200.3,
+   "layers_by_unit": {
+    "NPU": 319
+   }
+  },
+  {
+   "model": "rtmpose_b4",
+   "variant": "qnn_w8a16",
+   "chip": "Snapdragon 8 Elite",
+   "device": "Samsung Galaxy S25",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jgdje44zg/",
+   "ms": 1.91,
+   "peak_mem_MB": 153.1,
+   "first_load_ms": 2035.0,
+   "layers_by_unit": {
+    "NPU": 259
+   }
+  },
+  {
+   "model": "rtmpose_b4",
+   "variant": "tflite_w8a16",
+   "chip": "Snapdragon 8 Elite",
+   "device": "Samsung Galaxy S25",
+   "error": "compile failed: When targeting TF-Lite, QuantizeLinear layer 'QcQuantizeOp_input_q' cannot have output dtype 'uint16'."
+  },
+  {
+   "model": "rtmpose_b4",
+   "variant": "qnn_float",
+   "chip": "Snapdragon 8 Gen 3",
+   "device": "Samsung Galaxy S24",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/j57q0nn9p/",
+   "ms": 3.08,
+   "peak_mem_MB": 217.2,
+   "first_load_ms": 2114.7,
+   "layers_by_unit": {
+    "NPU": 259
+   }
+  },
+  {
+   "model": "rtmpose_b4",
+   "variant": "tflite_float",
+   "chip": "Snapdragon 8 Gen 3",
+   "device": "Samsung Galaxy S24",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jp4zk441g/",
+   "ms": 3.01,
+   "peak_mem_MB": 278.1,
+   "first_load_ms": 2059.6,
+   "layers_by_unit": {
+    "NPU": 250
+   }
+  },
+  {
+   "model": "rtmpose_b4",
+   "variant": "litert_fp16",
+   "chip": "Snapdragon 8 Gen 3",
+   "device": "Samsung Galaxy S24",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jgjjzyrvg/",
+   "ms": 3.07,
+   "peak_mem_MB": 271.3,
+   "first_load_ms": 2022.5,
+   "layers_by_unit": {
+    "NPU": 319
+   }
+  },
+  {
+   "model": "rtmpose_b4",
+   "variant": "qnn_w8a16",
+   "chip": "Snapdragon 8 Gen 3",
+   "device": "Samsung Galaxy S24",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jpxwnrrl5/",
+   "ms": 2.68,
+   "peak_mem_MB": 202.9,
+   "first_load_ms": 2858.4,
+   "layers_by_unit": {
+    "NPU": 259
+   }
+  },
+  {
+   "model": "rtmpose_b4",
+   "variant": "tflite_w8a16",
+   "chip": "Snapdragon 8 Gen 3",
+   "device": "Samsung Galaxy S24",
+   "error": "compile failed: When targeting TF-Lite, QuantizeLinear layer 'QcQuantizeOp_input_q' cannot have output dtype 'uint16'."
+  },
+  {
+   "model": "rtmpose_b4",
+   "variant": "qnn_float",
+   "chip": "Snapdragon 7 Gen 4",
+   "device": "Snapdragon 7 Gen 4 QRD",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/j5mjqkk95/",
+   "error": "profile FAILED: Failed to profile the model: Failed to call QnnSystemDlc_composeGraphs."
+  },
+  {
+   "model": "rtmpose_b4",
+   "variant": "tflite_float",
+   "chip": "Snapdragon 7 Gen 4",
+   "device": "Snapdragon 7 Gen 4 QRD",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jgnjlqqqp/",
+   "ms": 33.88,
+   "peak_mem_MB": 263.8,
+   "first_load_ms": 8814.2,
+   "layers_by_unit": {
+    "NPU": 6,
+    "GPU": 211,
+    "CPU": 33
+   }
+  },
+  {
+   "model": "rtmpose_b4",
+   "variant": "litert_fp16",
+   "chip": "Snapdragon 7 Gen 4",
+   "device": "Snapdragon 7 Gen 4 QRD",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jp1ry1n85/",
+   "ms": 35.42,
+   "peak_mem_MB": 238.1,
+   "first_load_ms": 8770.4,
+   "layers_by_unit": {
+    "NPU": 8,
+    "GPU": 211,
+    "CPU": 100
+   }
+  },
+  {
+   "model": "rtmpose_b4",
+   "variant": "qnn_w8a16",
+   "chip": "Snapdragon 7 Gen 4",
+   "device": "Snapdragon 7 Gen 4 QRD",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jprz8dd75/",
+   "ms": 4.93,
+   "peak_mem_MB": 186.3,
+   "first_load_ms": 4954.8,
+   "layers_by_unit": {
+    "NPU": 259
+   }
+  },
+  {
+   "model": "rtmpose_b4",
+   "variant": "tflite_w8a16",
+   "chip": "Snapdragon 7 Gen 4",
+   "device": "Snapdragon 7 Gen 4 QRD",
+   "error": "compile failed: When targeting TF-Lite, QuantizeLinear layer 'QcQuantizeOp_input_q' cannot have output dtype 'uint16'."
+  },
+  {
+   "model": "rtmpose_b4",
+   "variant": "qnn_w8a8",
+   "chip": "Snapdragon 7 Gen 4",
+   "device": "Snapdragon 7 Gen 4 QRD",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/jp0n3w005/",
+   "ms": 2.58,
+   "peak_mem_MB": 166.7,
+   "first_load_ms": 2367.2,
+   "layers_by_unit": {
+    "NPU": 262
+   }
+  },
+  {
+   "model": "rtmpose_b4",
+   "variant": "tflite_w8a8",
+   "chip": "Snapdragon 7 Gen 4",
+   "device": "Snapdragon 7 Gen 4 QRD",
+   "profile_job": "https://workbench.aihub.qualcomm.com/jobs/j5qjenqeg/",
+   "ms": 3.16,
+   "peak_mem_MB": 189.6,
+   "first_load_ms": 2056.1,
+   "layers_by_unit": {
+    "NPU": 263,
+    "GPU": 1,
+    "CPU": 3
+   }
+  }
+ ]
+}
