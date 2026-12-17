@@ -8,10 +8,13 @@ import type { Who } from "./team";
 // 只能放可以商用的模型（NOTICE 里「Models shipped in the iPhone app」那张表）。
 //
 //   GET /models/manifest                      不用登录：当前清单；还没发布过就 404
+//   GET /models/android/manifest              不用登录：安卓 App 的当前清单（.tflite，scripts/android/publish_android_models.py），
+//                                             和 iPhone 的分开，互不影响；版本名以 android- 开头
 //   GET /models/files/<版本>/<路径>             不用登录：文件本身，支持 Range（App 断点续传）
 // 下载不用登录（2026-12-09 用户定：App 不登录就能用，隐私政策也这么写），按 IP 限速（wrangler.toml 的 MODEL_LIMITER）。
 //   PUT /models/files/<版本>/<路径>             超级管理员：传一个文件（每个文件小于 95 MB，Worker 单个请求上限约 100 MB）
 //   PUT /models/manifest                      超级管理员：发布这个版本
+//   PUT /models/android/manifest              超级管理员：发布安卓的版本
 // 发布记录（scripts/model_release.py，仓库里 models/releases/<版本>.json）：每个版本有哪些模型、各自的版本、来源和许可证、
 // 怎么转换的、测速、和上一版比怎样。放在 R2 的 models/releases/<版本>.json，给网站的「模型管理」页看。
 // 用户 2026-12-10 定：模型细节不给普通用户看，所以只有超级管理员和管理员能读。
@@ -25,6 +28,8 @@ export interface ModelsEnv {
 }
 
 const MANIFEST_KEY = "models/manifest.json";
+const ANDROID_MANIFEST_KEY = "models/android/manifest.json";
+const manifestKey = (path: string) => (path === "/models/android/manifest" ? ANDROID_MANIFEST_KEY : path === "/models/manifest" ? MANIFEST_KEY : null);
 const RELEASES = "models/releases/";
 const MAX_RECORD = 512 * 1024;
 const MAX_FILE = 95 * 1024 * 1024;
@@ -95,7 +100,7 @@ async function serveModelFile(req: Request, env: ModelsEnv, key: string): Promis
   return new Response(object.body, { headers });
 }
 
-const isModelPath = (path: string) => path === "/models/manifest" || path.startsWith("/models/files/");
+const isModelPath = (path: string) => manifestKey(path) !== null || path.startsWith("/models/files/");
 const isReleasePath = (path: string) => path === "/models/releases" || path.startsWith("/models/releases/");
 
 function cleanRecord(raw: unknown, version: string): Record<string, unknown> {
@@ -166,8 +171,9 @@ export async function modelsPublicApi(req: Request, env: ModelsEnv, path: string
       });
     }
   }
-  if (path === "/models/manifest") {
-    const object = await env.BUCKET.get(MANIFEST_KEY);
+  const mk = manifestKey(path);
+  if (mk) {
+    const object = await env.BUCKET.get(mk);
     if (!object) throw new HttpError(404, "还没有发布分析模型");
     return new Response(object.body, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
   }
@@ -184,8 +190,13 @@ export async function modelsApi(req: Request, env: ModelsEnv, path: string, who:
   const m = req.method;
   if (m !== "PUT") throw new HttpError(405, "不支持这个方法");
   if (!who.owner || who.mediaOnly) throw new HttpError(403, "只有超级管理员可以发布模型");
-  if (path === "/models/manifest") {
+  const mk = manifestKey(path);
+  if (mk) {
     const manifest = cleanManifest(await req.json().catch(() => null));
+    // 安卓和 iPhone 的版本分开放，不会把一边的版本发布成另一边的
+    if ((mk === ANDROID_MANIFEST_KEY) !== manifest.version.startsWith("android-")) {
+      throw new HttpError(400, mk === ANDROID_MANIFEST_KEY ? "安卓模型的版本要以 android- 开头" : "android- 开头的版本要发布到 /models/android/manifest");
+    }
     for (const f of manifest.files) {
       const head = await env.BUCKET.head(fileKey(manifest.version, f.path));
       if (!head) throw new HttpError(409, `${f.path} 还没有传`);
@@ -193,7 +204,7 @@ export async function modelsApi(req: Request, env: ModelsEnv, path: string, who:
     }
     const body = JSON.stringify(manifest, null, 1);
     await env.BUCKET.put(`models/${manifest.version}/manifest.json`, body, { httpMetadata: { contentType: "application/json" } });
-    await env.BUCKET.put(MANIFEST_KEY, body, { httpMetadata: { contentType: "application/json" } });
+    await env.BUCKET.put(mk, body, { httpMetadata: { contentType: "application/json" } });
     return json({ version: manifest.version, files: manifest.files.length, bytes: manifest.files.reduce((a, f) => a + f.size, 0) });
   }
   const rest = path.slice("/models/files/".length);
