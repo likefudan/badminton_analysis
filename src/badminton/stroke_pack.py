@@ -47,6 +47,9 @@ def find_inputs(work: Path, analysis_dir: Path | None) -> dict:
     for key, suffix in (("data", ".skeleton.npz"), ("shuttle", ".shuttle.csv"), ("players", ".players.json"),
                         ("strokes", ".strokes.json")):
         out[key] = next((d / f"{work.stem}{suffix}" for d in dirs if (d / f"{work.stem}{suffix}").exists()), None)
+    if out["players"] is None:  # no names given, maybe the clothes descriptions
+        out["players"] = next((d / f"{work.stem}.players.json" for d in dirs
+                               if (d / f"{work.stem}.players.auto.json").exists()), None)
     return out
 
 
@@ -58,7 +61,7 @@ def load_or_classify(work: Path, court: Path, analysis_dir: Path | None, singles
 
     found = find_inputs(work, analysis_dir)
     calib = CourtCalibration.load(court)
-    names = json.loads(found["players"].read_text()) if found["players"] else {}
+    names = _names(found["players"])
     if found["strokes"] and found["shuttle"] and found["strokes"].stat().st_mtime >= found["shuttle"].stat().st_mtime:
         print(f"沿用 {found['strokes'].name}")
         doc = json.loads(found["strokes"].read_text())
@@ -227,7 +230,7 @@ def pack(work: str | Path, out_dir: str | Path, court: str | Path, analysis_dir:
     clip = write_clips(work, strokes, out_dir / "strokes.mp4", ctx, progress=progress)
     players = {}
     found = find_inputs(work, Path(analysis_dir) if analysis_dir else None)
-    names = json.loads(found["players"].read_text()) if found["players"] else {}
+    names = _names(found["players"])
     side_name = {0: "near", 1: "far"}
     for t in (ctx["tracking"].tracks if ctx else []):  # everyone on court, not only the model's hitters
         players[str(t.id)] = {"id": t.id, "name": names.get(str(t.id)) or "", "side": side_name.get(t.side)}
@@ -269,3 +272,9 @@ def write_labels_csv(path: str | Path, labels: dict) -> int:
                         ";".join(lab.get("tags") or []), lab.get("note") or ""])
     os.replace(tmp, path)
     return len(labels)
+
+
+def _names(path) -> dict:
+    from .tracking import player_names
+
+    return player_names(path) if path else {}
