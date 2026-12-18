@@ -24,7 +24,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .clothes import NC, describe
+from .clothes import NC, describe, describe_apart
 
 PART_W = np.array([1.0, 1.0, 0.5, 0.7])  # torso, thigh, shin, shoe
 SAME_DRESS = 0.12
@@ -134,6 +134,10 @@ def _pieces(det: np.ndarray, side: int, data: dict, time_s: np.ndarray, cuts: np
     return out
 
 
+def _words(proto: np.ndarray) -> list[str]:
+    return list(describe_apart(proto[0], proto[1])) if len(proto) == 2 else [describe(p) for p in proto]
+
+
 MIN_RUN = 3  # clothes seen this many times in a row before a piece is split there
 
 
@@ -206,10 +210,10 @@ def assign(tracking, data: dict, clothes: np.ndarray, players_per_side: int):
             for n, t in enumerate(mine):
                 out[(side, n)] = t.det_index.copy()
             if proto is not None:
-                rep["players"] = [describe(p) for p in proto]
+                rep["players"] = _words(proto)
             continue
         rep["status"] = "ok"
-        rep["players"] = [describe(p) for p in proto]
+        rep["players"] = _words(proto)
         pcs = []
         for t in mine:
             for frames in _pieces(t.det_index, side, data, time_s, cuts):

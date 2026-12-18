@@ -159,3 +159,14 @@ def test_warm_light_is_corrected_only_when_lines_look_yellow():
     assert balance_gains((150, 150, 152)) is None
     g = balance_gains((177, 224, 245))  # BGR of the lines under a yellow hall light
     assert g[0] > 1.1 and g[2] < 0.9
+
+
+def test_two_alike_players_get_words_apart():
+    from badminton.clothes import describe_apart
+
+    a, b = outfit("黑", "白", "白"), outfit("黑", "白", "白")
+    a[1] = b[1] = 0
+    a[1, NAMES.index("白")], a[1, NAMES.index("灰")] = 0.7, 0.2
+    b[1, NAMES.index("白")], b[1, NAMES.index("灰")] = 0.65, 0.25
+    assert describe(a) == describe(b)
+    assert describe_apart(a, b) == ("黑衣白短裤白鞋", "黑衣灰短裤白鞋")

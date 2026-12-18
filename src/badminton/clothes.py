@@ -243,27 +243,50 @@ def add_to_npz(npz_path: str | Path, video: str | Path, calib=None, every: int =
 # --- words ---------------------------------------------------------------------------------
 
 
-def describe(proto: np.ndarray) -> str:
+def _colour(h, light_grey: bool = True) -> str | None:
+    if h is None or not np.isfinite(h).all() or h[:NC].sum() <= 0:
+        return None
+    c = np.asarray(h[:NC], float) / h[:NC].sum()
+    order = np.argsort(-c)
+    if {NAMES[order[0]], NAMES[order[1]]} == {"白", "灰"} and c[order[1]] >= 0.3:
+        return "浅灰" if light_grey else "白"
+    return NAMES[order[0]]
+
+
+def describe(proto: np.ndarray, colours: dict | None = None) -> str:
     """Words for one player from their (4, NC+1) clothes histogram averaged over the video:
-    白衣黑短裤白鞋. White and grey shown together become 浅灰."""
-
-    def colour(h):
-        if h is None or not np.isfinite(h).all() or h[:NC].sum() <= 0:
-            return None
-        c = np.asarray(h[:NC], float) / h[:NC].sum()
-        order = np.argsort(-c)
-        top = NAMES[order[0]]
-        if {NAMES[order[0]], NAMES[order[1]]} == {"白", "灰"} and c[order[1]] >= 0.3:
-            return "浅灰"
-        return top
-
+    白衣黑短裤白鞋. White and grey shown together become 浅灰 (shoes: 白). `colours` overrides
+    the colour of some parts ({part index: name})."""
     proto = np.asarray(proto, float)
-    top, bottom, shin, shoe = (colour(proto[j]) for j in range(4))
+    top, bottom, shin, shoe = (_colour(proto[j], light_grey=j < 3) for j in range(4))
+    colours = colours or {}
+    top, bottom, shoe = colours.get(0, top), colours.get(1, bottom), colours.get(3, shoe)
     long_ = None
     if np.isfinite(proto[2]).all():
         skin = proto[2][NC]
-        long_ = bool(skin < 0.1 or (skin < 0.35 and shin is not None and shin == bottom))
+        long_ = bool(skin < 0.1 or (skin < 0.35 and shin is not None and shin == _colour(proto[1])))
     words = f"{top or '?'}衣{bottom or '?'}" + ("长裤" if long_ else "短裤" if long_ is not None else "裤")
     if shoe:
         words += f"{shoe}鞋"
     return words
+
+
+def describe_apart(a: np.ndarray, b: np.ndarray) -> tuple[str, str]:
+    """Words for two people that come out the same with describe(): on the part (top, bottom or
+    shoes) where they differ most, each gets the colour they have more of than the other."""
+    wa, wb = describe(a), describe(b)
+    if wa != wb:
+        return wa, wb
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    best = None
+    for j in (0, 1, 3):
+        if not (np.isfinite(a[j]).all() and np.isfinite(b[j]).all()):
+            continue
+        diff = a[j, :NC] / max(a[j, :NC].sum(), 1e-9) - b[j, :NC] / max(b[j, :NC].sum(), 1e-9)
+        ca, cb = int(np.argmax(diff)), int(np.argmin(diff))
+        if ca != cb and (best is None or diff[ca] - diff[cb] > best[0]):
+            best = (diff[ca] - diff[cb], j, NAMES[ca], NAMES[cb])
+    if best is None:
+        return wa, wb
+    _, j, ca, cb = best
+    return describe(a, {j: ca}), describe(b, {j: cb})
