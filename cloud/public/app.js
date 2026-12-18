@@ -1401,7 +1401,7 @@ function playersBox(v, mv, baked, names) {
     box.append(ul);
     return;
   }
-  box.append(el("p", "quiet", "照着上面图里的编号填名字，空着就还叫「球员 N」。名字只属于这一段录像。"));
+  box.append(el("p", "quiet", "照着上面图里的编号填名字，空着就用衣着称呼（比如「白衣黑短裤白鞋」，旧录像点「重跑后处理」后才有）。名字只属于这一段录像。"));
   const inputs = {};
   const grid = el("div", "pnames");
   for (const p of list) {

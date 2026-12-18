@@ -50,6 +50,7 @@ jobs:
           python scripts/export_golden_technique.py fixtures $F/technique.json
           python scripts/export_golden_review.py fixtures $F/review.json
           python scripts/export_golden_coach.py fixtures $F/coach.json
+          python scripts/export_golden_identity.py fixtures $F/identity.json
           git status --short $F
       - name: swift test
         run: swift test --package-path ios/AnalysisKit

@@ -9360,18 +9360,18 @@
         }
       }
     },
-    "照着上面图里的编号填名字，空着就还叫「球员 N」。名字只属于这一段录像。" : {
+    "照着上面图里的编号填名字，空着就用衣着称呼（比如「白衣黑短裤白鞋」）。名字只属于这一段录像。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enter names using the numbers in the picture above; empty ones stay “Player N”. Names belong to this recording only."
+            "value" : "Enter names using the numbers in the picture above; empty ones are called by what they wear (e.g. “white top, black shorts, white shoes”). Names belong to this recording only."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "照著上面圖裡的編號填名字，空著就還叫「球員 N」。名字只屬於這一段錄影。"
+            "value" : "照著上面圖裡的編號填名字，空著就用衣著稱呼（例如「白衣黑短褲白鞋」）。名字只屬於這一段錄影。"
           }
         }
       }

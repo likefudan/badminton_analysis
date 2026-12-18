@@ -15,6 +15,7 @@ public struct Track {
     public var detIndex: [Int]  // row in the step-1 arrays, -1 when not seen
     public var name: String = ""
     public var measCov: [Cov2]?  // NaN where interpolated / unknown
+    public var description: String = ""  // what they wear, e.g. 白衣黑短裤白鞋 (Identity)
 }
 
 public struct Tracking {
@@ -22,6 +23,7 @@ public struct Tracking {
     public var frame: [Int]
     public var tracks: [Track] = []
     public var cuts: [Bool]
+    public var identity: [IdentityReport]? = nil  // Identity.relabel's report: near half, far half
 }
 
 public enum PlayerTracker {
@@ -142,10 +144,12 @@ public enum PlayerTracker {
     }
 
     /// Stable ids for the players in step 1's output (track_players). `features` (F, P) are
-    /// optional torso colour histograms and `cuts` (F,) edit cuts (both from Appearance).
+    /// optional torso colour histograms and `cuts` (F,) edit cuts (both from Appearance). When the
+    /// skeleton has what everyone wears (`data.clothes`), the ids are then fixed over the whole video
+    /// by clothes (Identity.relabel) unless `useClothes` is false.
     public static func track(_ data: SkeletonData, calib: CourtCalibration?, playersPerSide: Int = 2,
                              features: [[[Float]?]]? = nil, appearanceWeight: Double = 1.5,
-                             cuts cutsIn: [Bool]? = nil) -> Tracking {
+                             cuts cutsIn: [Bool]? = nil, useClothes: Bool = true) -> Tracking {
         let t = data.timeS, F = t.count
         var cuts = cutsIn ?? Array(repeating: false, count: F)
         var live: [Live] = []
@@ -201,23 +205,29 @@ public enum PlayerTracker {
             }
         }
         var out = Tracking(timeS: t, frame: data.frame, cuts: cuts)
-        out.tracks = live.map { finish($0, data, calib, cuts) }
-        // ids: near players first, then far; left to right by mean position (stable sort)
+        out.tracks = sortedByPlace(live.map { finish($0, data, calib, cuts) })
+        for n in out.tracks.indices { out.tracks[n].id = n + 1 }
+        if useClothes && data.hasClothes && !out.tracks.isEmpty {
+            return Identity.relabel(out, data, clothes: data.clothes, calib: calib, playersPerSide: playersPerSide)
+        }
+        return out
+    }
+
+    /// The order of the ids: near players first, then far; left to right by mean position (stable sort).
+    static func sortedByPlace(_ tracks: [Track]) -> [Track] {
         func key(_ tr: Track) -> Double {
             let fin = tr.xy.filter { $0.x.isFinite || $0.y.isFinite }
             if fin.isEmpty { return 0 }
             let xs = tr.xy.map(\.x).filter { !$0.isNaN }
             return xs.isEmpty ? .nan : xs.reduce(0, +) / Double(xs.count)
         }
-        let keyed = out.tracks.enumerated().map { ($0.offset, $0.element, key($0.element)) }
-        out.tracks = keyed.sorted { a, b in
+        let keyed = tracks.enumerated().map { ($0.offset, $0.element, key($0.element)) }
+        return keyed.sorted { a, b in
             if a.1.side != b.1.side { return a.1.side < b.1.side }
             if a.2 < b.2 { return true }
             if b.2 < a.2 { return false }
             return a.0 < b.0
         }.map(\.1)
-        for n in out.tracks.indices { out.tracks[n].id = n + 1 }
-        return out
     }
 
     // MARK: ground position

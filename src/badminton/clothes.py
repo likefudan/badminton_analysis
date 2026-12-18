@@ -247,7 +247,7 @@ def _colour(h, light_grey: bool = True) -> str | None:
     if h is None or not np.isfinite(h).all() or h[:NC].sum() <= 0:
         return None
     c = np.asarray(h[:NC], float) / h[:NC].sum()
-    order = np.argsort(-c)
+    order = np.argsort(-c, kind="stable")  # ties: the first name (the same on every machine)
     if {NAMES[order[0]], NAMES[order[1]]} == {"白", "灰"} and c[order[1]] >= 0.3:
         return "浅灰" if light_grey else "白"
     return NAMES[order[0]]

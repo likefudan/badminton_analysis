@@ -19,6 +19,15 @@
 
 旧的骨架数据没有衣着：`badminton analyze` 会补看一遍视频（每 3 帧一次）存进 `.skeleton.npz`。
 
+## iPhone / 安卓
+
+`ios/AnalysisKit` 的 `Clothes.swift`、`Identity.swift` 是这两个文件的逐行移植：手机分析时每个处理的帧
+顺手记下衣着（和 Mac 上 `run_skeleton` 一样），`PlayerTracker.track` 有衣着就整场纠正编号。没起名字的
+球员用衣着描述当名字（App 里英文/繁体会翻译）。断点续跑的 people.log 也存了衣着和校色（标记 2），
+旧的记录照样能读，只是那些帧没有衣着。`scripts/export_golden_identity.py` 写金标准，Swift 测试逐位对比
+（颜色名、校色、每个人的直方图、描述、距离、三场合成双打的编号和报告）。颜色排名并列时取靠前的名字
+（`kind="stable"`），两边结果才一样。
+
 ## 验证（2026-12-18，Mac 上 6 段双打，Opus 看图标注 620 个截图）
 
 | | 编号认错 | 认不出 | 路人算成球员 |
