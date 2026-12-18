@@ -115,12 +115,12 @@ def test_missing_weights_say_where_to_get_them(clip, analysis, tmp_path):
 
 def test_labels_csv_has_the_agreed_columns(tmp_path):
     out = tmp_path / "game.strokes.labels.csv"
-    n = sp.write_labels_csv(out, {"60": {"player_id": 3, "type": "吊球", "tags": ["劈吊", "对角"], "note": "很快"},
+    n = sp.write_labels_csv(out, {"60": {"player_id": 3, "type": "吊球", "tags": ["劈吊", "对角"], "note": "很快", "contact_frame": 63},
                                   "10": {"player_id": None, "type": "发短球", "tags": [], "note": ""}})
     assert n == 2
     rows = list(csv.reader(out.open()))
-    assert rows == [["frame", "player_id", "type", "tags", "note"], ["10", "", "发短球", "", ""],
-                    ["60", "3", "吊球", "劈吊;对角", "很快"]]
+    assert rows == [["frame", "player_id", "type", "tags", "note", "contact_frame"], ["10", "", "发短球", "", "", ""],
+                    ["60", "3", "吊球", "劈吊;对角", "很快", "63"]]
 
 
 def test_node_prepares_strokes_and_writes_the_labels_csv(clip, analysis, tmp_path):
@@ -189,5 +189,5 @@ def test_node_prepares_strokes_and_writes_the_labels_csv(clip, analysis, tmp_pat
     jobs = [p for path, p in posts if path == "/strokes/job"]
     assert jobs[-1]["status"] == "ready" and "3 拍，其中 1 拍" in jobs[-1]["stage"]
     rows = list(csv.reader((job / "game.strokes.labels.csv").open()))
-    assert rows == [["frame", "player_id", "type", "tags", "note"], ["60", "3", "吊球", "劈吊", ""]]
+    assert rows == [["frame", "player_id", "type", "tags", "note", "contact_frame"], ["60", "3", "吊球", "劈吊", "", ""]]
     assert ("/stroke-labels/synced", {"changedAt": "T1"}) in posts

@@ -1120,7 +1120,7 @@ def sync_labels(api: Api, cfg: Config, video: dict) -> None:
 # ---------- stroke types on the phone ----------
 # "strokes": `badminton annotate-strokes` cuts a short clip of every hit (the model's type as a
 # start) and uploads it; "stroke-labels": what was labelled on the page is written next to the
-# recording as <video>.strokes.labels.csv (frame,player_id,type,tags,note).
+# recording as <video>.strokes.labels.csv (frame,player_id,type,tags,note,contact_frame).
 
 
 def pack_strokes(work: Path, out_dir: Path, court: Path, analysis_dir: Path | None, singles: bool,

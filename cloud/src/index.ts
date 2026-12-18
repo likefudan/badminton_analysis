@@ -1557,10 +1557,10 @@ async function putStrokesFile(req: Request, env: Env, id: string, name: string):
   return json({ name, size: object.size });
 }
 
-type StrokeLabelRow = { frame: number; player_id: string; type: string; tags: string; note: string };
+type StrokeLabelRow = { frame: number; player_id: string; type: string; tags: string; note: string; contact_frame: number | null };
 const strokeLabelJson = (r: StrokeLabelRow) => ({
   player_id: r.player_id === "" ? null : /^\d+$/.test(r.player_id) ? Number(r.player_id) : r.player_id,
-  type: r.type, tags: r.tags ? r.tags.split(";") : [], note: r.note,
+  type: r.type, tags: r.tags ? r.tags.split(";") : [], note: r.note, contact_frame: r.contact_frame ?? null,
 });
 const csvCell = (v: unknown) => {
   const t = v === null || v === undefined ? "" : String(v);
@@ -1568,21 +1568,27 @@ const csvCell = (v: unknown) => {
 };
 
 // ?format=csv：网页上直接下载（前几列和 Mac 上的 .strokes.labels.csv 一样，后面多两列：谁标的、什么时候标的）
+// contact_frame：页面上逐帧点出的真正击球那一帧（视频帧号），没点就空着
+// 小视频是击球前 0.8 秒到后 0.6 秒；留点余量，4K60 也够
+const MAX_CONTACT_SHIFT = 120;
+
 async function getStrokeLabels(env: Env, id: string, url: URL): Promise<Response> {
   const v = await getVideo(env, id);
-  const rows = await env.DB.prepare("SELECT frame, player_id, type, tags, note, annotator, updated_at FROM stroke_labels WHERE video_id = ? ORDER BY frame")
+  const rows = await env.DB.prepare("SELECT frame, player_id, type, tags, note, contact_frame, annotator, updated_at FROM stroke_labels WHERE video_id = ? ORDER BY frame")
     .bind(id)
     .all<StrokeLabelRow & { annotator: string; updated_at: string }>();
   if (url.searchParams.get("format") === "csv") {
     return csvFile(
-      ["frame,player_id,type,tags,note,annotator,updated_at", ...rows.results.map((r) => [r.frame, r.player_id, r.type, r.tags, r.note, r.annotator, r.updated_at].map(csvCell).join(","))],
+      ["frame,player_id,type,tags,note,contact_frame,annotator,updated_at",
+       ...rows.results.map((r) => [r.frame, r.player_id, r.type, r.tags, r.note, r.contact_frame, r.annotator, r.updated_at].map(csvCell).join(","))],
       csvName(v) + ".strokes.labels.csv",
     );
   }
   return json({ labels: Object.fromEntries(rows.results.map((r) => [r.frame, strokeLabelJson(r)])), changedAt: v.stroke_labels_changed_at });
 }
 
-// items: [{frame, player_id, type, tags: [...], note}] 或 [{frame, delete: true}]。先全部检查。
+// items: [{frame, player_id, type, tags: [...], note, contact_frame}] 或 [{frame, delete: true}]。先全部检查。
+// contact_frame：真正击球的那一帧，离模型的击球帧不超过 MAX_CONTACT_SHIFT 帧；null/不给 = 没点。「不是击球」不能有。
 async function putStrokeLabels(req: Request, env: Env, id: string, who: Who): Promise<Response> {
   await getVideo(env, id);
   const body = (await req.json().catch(() => null)) as { items?: unknown } | null;
@@ -1605,12 +1611,18 @@ async function putStrokeLabels(req: Request, env: Env, id: string, who: Who): Pr
     const ordered = STROKE_TAGS.filter((t) => tags.includes(t)).join(";");
     const pid = it.player_id === null || it.player_id === undefined ? "" : String(it.player_id).slice(0, 20);
     const note = typeof it.note === "string" ? it.note.trim().slice(0, 300) : "";
+    let contact: number | null = null;
+    if (it.contact_frame !== null && it.contact_frame !== undefined) {
+      contact = Number(it.contact_frame);
+      if (!Number.isInteger(contact) || contact < 0 || Math.abs(contact - frame) > MAX_CONTACT_SHIFT) throw new HttpError(400, "击球帧不对");
+      if (type === "不是击球") throw new HttpError(400, "不是击球就没有击球帧");
+    }
     stmts.push(
       env.DB.prepare(
-        `INSERT INTO stroke_labels (video_id, frame, player_id, type, tags, note, updated_at, annotator) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO stroke_labels (video_id, frame, player_id, type, tags, note, contact_frame, updated_at, annotator) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (video_id, frame) DO UPDATE SET player_id = excluded.player_id, type = excluded.type, tags = excluded.tags,
-           note = excluded.note, updated_at = excluded.updated_at, annotator = excluded.annotator`,
-      ).bind(id, frame, pid, type, ordered, note, now, annotator),
+           note = excluded.note, contact_frame = excluded.contact_frame, updated_at = excluded.updated_at, annotator = excluded.annotator`,
+      ).bind(id, frame, pid, type, ordered, note, contact, now, annotator),
     );
   }
   stmts.push(env.DB.prepare("UPDATE videos SET stroke_labels_changed_at = ? WHERE id = ?").bind(now, id));

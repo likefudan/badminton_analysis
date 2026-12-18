@@ -2,6 +2,7 @@
 // Mac 节点把每一拍前后 1.4 秒剪成一段，所有段首尾相接成一个 strokes.mp4，第 k 段从 k × 段长 秒开始。
 // 这里循环播放当前这一段（默认慢放），选主类型（单选）、附加标记（多选）、击球人，可以写备注；
 // 预先选好模型的判断，模型没把握的排在前面。每拍存到网站，Mac 节点再写回 .strokes.labels.csv。
+// 还可以逐帧翻到球拍碰到球的那一帧，记成击球帧（contact_frame，视频帧号）。
 "use strict";
 
 const Strokes = (() => {
@@ -62,13 +63,30 @@ const Strokes = (() => {
   function go(k) {
     S.k = Math.max(0, Math.min(S.order.length - 1, k));
     const st = stroke(), lab = S.labels.get(st.frame);
-    S.sel = lab ? { player_id: lab.player_id, type: lab.type, tags: [...lab.tags], note: lab.note || "" }
-      : { player_id: st.player_id, type: st.type || "未知", tags: st.direction ? [st.direction] : [], note: "" };
+    S.sel = lab ? { player_id: lab.player_id, type: lab.type, tags: [...lab.tags], note: lab.note || "", contact: lab.contact_frame ?? null }
+      : { player_id: st.player_id, type: st.type || "未知", tags: st.direction ? [st.direction] : [], note: "", contact: null };
     const v = $s("sVideo");
     v.currentTime = clipStart() + 0.001;
     v.playbackRate = S.speed;
     v.play().catch(() => {});
     show();
+  }
+
+  // 逐帧：段里第 i 帧在 (段首 + i) / fps 秒；跳到帧的中间，读回时向下取整
+  const fps = () => S.state.clip.fps;
+  const clipIndex = () => Math.max(0, Math.min(S.state.clip.frames - 1, Math.floor(($s("sVideo").currentTime - clipStart()) * fps() + 1e-3)));
+  // 段里第 i 帧对应的视频帧号（录像开头那几拍，段首之前用的是第 0 帧）
+  const videoFrame = (i) => Math.max(0, stroke().frame - S.state.clip.hit + i);
+  function step(d) {
+    const v = $s("sVideo");
+    v.pause();
+    const i = Math.max(0, Math.min(S.state.clip.frames - 1, clipIndex() + d));
+    v.currentTime = clipStart() + (i + 0.5) / fps();
+  }
+  function showAt() {
+    if (!S || !S.state || !S.order.length) return;
+    const d = videoFrame(clipIndex()) - stroke().frame;
+    $s("sAt").textContent = `现在是模型击球帧 ${d >= 0 ? "+" : ""}${d}`;
   }
 
   // 只在这一段里循环：到段尾就跳回段首
@@ -77,7 +95,8 @@ const Strokes = (() => {
     const tick = () => {
       if (!S || !S.state) return;
       const a = clipStart(), b = a + clipLen() - 0.5 / S.state.clip.fps;
-      if (!v.seeking && (v.currentTime >= b || v.currentTime < a - 0.05)) v.currentTime = a + 0.001;
+      if (!v.seeking && !v.paused && (v.currentTime >= b || v.currentTime < a - 0.05)) v.currentTime = a + 0.001;
+      showAt();
       S.raf = requestAnimationFrame(tick);
     };
     S.raf = requestAnimationFrame(tick);
@@ -149,6 +168,9 @@ const Strokes = (() => {
     for (const b of $s("sPlayers").children) b.classList.toggle("on", b.dataset.v === pid);
     for (const b of $s("sSpeeds").children) b.classList.toggle("on", Number(b.dataset.v) === S.speed);
     if (document.activeElement !== $s("sNote")) $s("sNote").value = S.sel.note;
+    const c = S.sel.contact, dc = c === null ? 0 : c - st.frame;
+    $s("sContact").textContent = S.sel.type === NOT_A_HIT ? "不是击球，不用点击球帧" : c === null ? "击球帧还没点" : `击球帧 ${dc >= 0 ? "+" : ""}${dc}（录像第 ${c} 帧）`;
+    $s("sMark").textContent = c === null ? "这一帧击球" : "改成这一帧";
     $s("sPrev").disabled = S.k === 0;
     $s("sNext").disabled = S.k >= n - 1;
     $s("sClear").hidden = !lab;
@@ -161,7 +183,7 @@ const Strokes = (() => {
     if (notHit) S.sel.type = NOT_A_HIT;
     const no = S.sel.type === NOT_A_HIT;  // 不是击球：没有击球人，也没有附加标记
     const lab = { player_id: no ? null : S.sel.player_id ?? null, type: S.sel.type, tags: no ? [] : S.state.tags.filter((t) => S.sel.tags.includes(t)),
-                  note: $s("sNote").value.trim() };
+                  note: $s("sNote").value.trim(), contact_frame: no ? null : S.sel.contact ?? null };
     S.labels.set(st.frame, lab);
     S.queue.set(st.frame, { frame: st.frame, ...lab });
     flush();
@@ -218,6 +240,13 @@ const Strokes = (() => {
     reorder();
     go(S.order.indexOf(i));
   };
+  $s("sBack1").onclick = () => S && S.state && step(-1);
+  $s("sFwd1").onclick = () => S && S.state && step(1);
+  $s("sMark").onclick = () => { if (S && S.state) { S.sel.contact = videoFrame(clipIndex()); show(); } };
+  document.addEventListener("keydown", (e) => {
+    if (!S || !S.state || $s("sStage").hidden || e.target === $s("sNote") || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === ",") { step(-1); e.preventDefault(); } else if (e.key === ".") { step(1); e.preventDefault(); }
+  });
   $s("sVideo").addEventListener("click", () => { const v = $s("sVideo"); if (v.paused) v.play().catch(() => {}); else v.pause(); });
 
   return { open, close };
