@@ -205,12 +205,12 @@ def frame_clothes(frame: np.ndarray, boxes: np.ndarray, keypoints: np.ndarray, s
 
 
 def video_clothes(video: str | Path, data: dict, calib=None, every: int = 3) -> np.ndarray:
-    """(F, P, 4, NC+1) float16 clothes for a skeleton .npz made before they were recorded:
+    """(F, P, 4, NC+1) float32 clothes for a skeleton .npz made before they were recorded:
     every `every`-th processed frame (NaN for the others)."""
     from .video import read_frames
 
     F, P = data["valid"].shape
-    out = np.full((F, P, len(PARTS), NC + 1), np.nan, np.float16)
+    out = np.full((F, P, len(PARTS), NC + 1), np.nan, np.float32)
     want = {int(data["frame"][i]): i for i in range(0, F, every)}
     if not want:
         return out

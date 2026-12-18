@@ -22,7 +22,7 @@ def outfit(top, bottom, shoe, legs="skin"):
 def add_clothes(data, truth, outfits, rng):
     """data["clothes"] from which true trajectory each detection belongs to (nearest), a little noise."""
     F, P = data["valid"].shape
-    out = np.full((F, P, 4, NC + 1), np.nan, np.float16)
+    out = np.full((F, P, 4, NC + 1), np.nan, np.float32)
     for i in range(F):
         for p in np.flatnonzero(data["valid"][i]):
             d = [np.hypot(*(data["court_xy"][i, p] - tr[i])) if np.isfinite(tr[i]).all() else np.inf for tr in truth]

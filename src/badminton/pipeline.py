@@ -51,7 +51,7 @@ def run_skeleton(
     The .npz holds, for each processed frame f and person slot p:
       frame[f], time_s[f], valid[f, p], bbox[f, p, 4], keypoints[f, p, 17, 2],
       scores[f, p, 17], court_xy[f, p, 2] (metres, NaN without calibration), side[f, p],
-      clothes[f, p, 4, C] (clothes.py colour histograms of torso/thigh/shin/shoe, float16)
+      clothes[f, p, 4, C] (clothes.py colour histograms of torso/thigh/shin/shoe, float32)
     """
     opts = opts or SkeletonOptions()
     info = probe(video)
@@ -141,7 +141,7 @@ def _record_clothes(rec: dict, frame: np.ndarray, players: Players, P: int, ligh
     from .clothes import NC, PARTS
 
     m = min(P, len(players.pose))
-    out = np.full((P, len(PARTS), NC + 1), np.nan, np.float16)
+    out = np.full((P, len(PARTS), NC + 1), np.nan, np.float32)
     if m:
         p = players.pose
         out[:m] = frame_clothes(frame, p.bboxes[:m], p.keypoints[:m], p.scores[:m], light)
