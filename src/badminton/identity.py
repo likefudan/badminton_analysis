@@ -236,7 +236,7 @@ def assign(tracking, data: dict, clothes: np.ndarray, players_per_side: int):
             if np.nanmin(p["d"]) > NOBODY:
                 dropped += len(p["frames"])
                 continue
-            for j in np.argsort(np.nan_to_num(p["d"], nan=9)):
+            for j in np.argsort(np.nan_to_num(p["d"], nan=9), kind="stable"):
                 if not (p["d"][j] <= NOBODY):
                     break
                 if free(j, p):

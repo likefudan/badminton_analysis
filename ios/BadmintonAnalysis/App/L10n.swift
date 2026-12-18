@@ -25,10 +25,31 @@ enum L10n {
     static func player(_ id: String) -> String { String(localized: "球员 \(id)") }
     static func player(_ id: Int) -> String { player(String(id)) }
 
-    /// A name the analysis wrote: its default name ("球员 3") is translated, a real name is kept.
+    /// A name the analysis wrote: its default name ("球员 3") and what the player wears ("白衣黑短裤白鞋",
+    /// Clothes.describe) are translated, a real name is kept.
     static func name(_ s: String) -> String {
-        guard lang != "zh-Hans", let r = s.range(of: #"^球员\s?(\d+)$"#, options: .regularExpression) else { return s }
-        return player(String(s[r].filter(\.isNumber)))
+        guard lang != "zh-Hans" else { return s }
+        if let r = s.range(of: #"^球员\s?(\d+)$"#, options: .regularExpression) { return player(String(s[r].filter(\.isNumber))) }
+        return clothes(s) ?? s
+    }
+
+    /// 白衣黑短裤白鞋 → "white top, black shorts, white shoes" / 白衣黑短褲白鞋; nil when it is not such words.
+    static func clothes(_ s: String) -> String? {
+        let c = "(浅灰|黑|白|灰|红|橙|黄|绿|蓝|紫|粉|棕|\\?)"
+        guard let m = try? NSRegularExpression(pattern: "^\(c)衣\(c)(长裤|短裤|裤)(?:\(c)鞋)?$")
+            .firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) else { return nil }
+        func g(_ i: Int) -> String? { Range(m.range(at: i), in: s).map { String(s[$0]) } }
+        let top = g(1)!, bottom = g(2)!, kind = g(3)!, shoe = g(4)
+        if lang == "zh-Hant" {
+            let t: [Character: Character] = ["浅": "淺", "红": "紅", "黄": "黃", "绿": "綠", "蓝": "藍", "长": "長", "裤": "褲"]
+            return String(s.map { t[$0] ?? $0 })
+        }
+        let en = ["浅灰": "light grey", "黑": "black", "白": "white", "灰": "grey", "红": "red", "橙": "orange", "黄": "yellow",
+                  "绿": "green", "蓝": "blue", "紫": "purple", "粉": "pink", "棕": "brown", "?": "?"]
+        let pants = ["长裤": "trousers", "短裤": "shorts", "裤": "bottoms"][kind]!
+        var out = "\(en[top]!) top, \(en[bottom]!) \(pants)"
+        if let shoe { out += ", \(en[shoe]!) shoes" }
+        return out
     }
 
     /// near / far, as the side of the court.

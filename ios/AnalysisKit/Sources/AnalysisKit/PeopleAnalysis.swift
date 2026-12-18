@@ -11,6 +11,7 @@ public final class PeopleAnalysis {
         public var maxPersons = 4
         public var useROI = true
         public var appearance = true  // torso colours and edit cuts from the frames
+        public var clothes = true  // what everyone wears (Clothes), to keep the player ids over the video; needs appearance
         public var region: Region? = nil
         public init() {}
     }
@@ -23,6 +24,8 @@ public final class PeopleAnalysis {
     let selector: PlayerSelector
     var features: [[[Float]?]] = []
     var thumbs: [[Float]] = []
+    var clothes: [[[Float]]] = []  // (F, P, 48) per processed frame, when options.clothes
+    var light = Clothes.Light()
 
     public init(calib: CourtCalibration?, fps: Double, frameSize: (Int, Int), options: Options = Options()) throws {
         if let calib, calib.frameSize != frameSize {
@@ -56,7 +59,7 @@ public final class PeopleAnalysis {
     /// The players of one frame, as `add` records them, without the picture: what `addAppearance`
     /// needs from this frame (nil when appearance is off).
     public struct AppearanceJob {
-        let keypoints: [[Point]], scores: [[Double]], valid: [Bool]
+        let keypoints: [[Point]], scores: [[Double]], valid: [Bool], bboxes: [Box]
     }
 
     /// The first half of `add`: pick the players and record them. The box filter of the next frame
@@ -66,7 +69,8 @@ public final class PeopleAnalysis {
         skeleton.record(frameIndex: i, players: players)
         guard options.appearance else { return nil }
         let row = skeleton.count - 1
-        return AppearanceJob(keypoints: skeleton.keypoints[row], scores: skeleton.scores[row], valid: skeleton.valid[row])
+        return AppearanceJob(keypoints: skeleton.keypoints[row], scores: skeleton.scores[row], valid: skeleton.valid[row],
+                             bboxes: skeleton.bbox[row])
     }
 
     /// The second half of `add`: shirt colours and thumbnail of the frame `select` recorded. Calls must
@@ -76,31 +80,64 @@ public final class PeopleAnalysis {
         if let image {
             let f = Appearance.features(image, keypoints: job.keypoints, scores: job.scores, valid: job.valid)
             let t = Appearance.thumbnail(image)
-            appearanceLock.lock(); features.append(f); thumbs.append(t); appearanceLock.unlock()
+            let c = options.clothes ? frameClothes(job, image) : nil
+            appearanceLock.lock(); features.append(f); thumbs.append(t); if let c { clothes.append(c) }; appearanceLock.unlock()
         } else {
             appearanceLock.lock()
             features.append(Array(repeating: nil, count: job.valid.count)); thumbs.append([])
+            if options.clothes { clothes.append(Self.noClothes(job.valid.count)) }
             appearanceLock.unlock()
         }
     }
+
+    static func noClothes(_ slots: Int) -> [[Float]] { Array(repeating: [Float](repeating: .nan, count: Clothes.size), count: slots) }
+
+    /// pipeline._record_clothes: the valid people (the first m slots) of one frame.
+    func frameClothes(_ job: AppearanceJob, _ image: PixelImage) -> [[Float]] {
+        light.update(image, calib: calib)
+        let m = job.valid.prefix { $0 }.count
+        var out = Self.noClothes(job.valid.count)
+        if m > 0 {
+            let c = Clothes.frame(image, boxes: Array(job.bboxes[..<m]), keypoints: Array(job.keypoints[..<m]),
+                                  scores: Array(job.scores[..<m]), light: light)
+            for p in 0..<m { out[p] = c[p] }
+        }
+        return out
+    }
     private let appearanceLock = NSLock()
 
-    /// The shirt colours and thumbnail `add` took from the last frame's picture (for a checkpoint:
-    /// `replay` puts them back without the picture).
-    public var lastAppearance: (features: [[Float]?], thumb: [Float])? {
+    /// What `add` took from the last frame's picture (for a checkpoint: `replay` puts it back without
+    /// the picture): shirt colours, thumbnail, and with clothes on, the clothes and the light correction.
+    public struct Snapshot {
+        public var features: [[Float]?]
+        public var thumb: [Float]
+        public var clothes: [[Float]]?
+        public var light: Clothes.Light?
+        public init(features: [[Float]?], thumb: [Float], clothes: [[Float]]? = nil, light: Clothes.Light? = nil) {
+            self.features = features; self.thumb = thumb; self.clothes = clothes; self.light = light
+        }
+    }
+
+    public var lastAppearance: Snapshot? {
         guard options.appearance, let f = features.last, let t = thumbs.last else { return nil }
-        return (f, t)
+        if options.clothes, let c = clothes.last { return Snapshot(features: f, thumb: t, clothes: c, light: light) }
+        return Snapshot(features: f, thumb: t)
     }
 
     /// `add` again from what was recorded the first time (the pose and `lastAppearance`): after the
     /// app was stopped, the frames already analysed are replayed instead of decoded and run through
     /// the models again. The selection of players depends only on the poses, so the state is the same.
-    public func replay(frameIndex i: Int, pose: PoseResult, features f: [[Float]?]?, thumb: [Float]?) {
+    public func replay(frameIndex i: Int, pose: PoseResult, appearance a: Snapshot?) {
         let players = selector(pose, timeS: Double(i) / fps)
         skeleton.record(frameIndex: i, players: players)
         guard options.appearance else { return }
-        features.append(f ?? Array(repeating: nil, count: skeleton.slots))
-        thumbs.append(thumb ?? [])
+        features.append(a?.features ?? Array(repeating: nil, count: skeleton.slots))
+        thumbs.append(a?.thumb ?? [])
+        if options.clothes {
+            // a checkpoint from before clothes were recorded: those frames have none
+            clothes.append(a?.clothes ?? Self.noClothes(skeleton.slots))
+            if let l = a?.light { light = l }
+        }
     }
 
     public struct Result {
@@ -129,8 +166,13 @@ public final class PeopleAnalysis {
             cuts = c
         }
         let feats = options.appearance && features.count == skeleton.count ? features : nil
+        if options.appearance && options.clothes && clothes.count == skeleton.count { skeleton.clothes = clothes }
         var tracking = PlayerTracker.track(skeleton, calib: calib, playersPerSide: perSide, features: feats, cuts: cuts)
-        for k in tracking.tracks.indices { tracking.tracks[k].name = names[tracking.tracks[k].id] ?? "" }
+        // the names given over what they wear (tracking.player_names)
+        for k in tracking.tracks.indices {
+            let given = names[tracking.tracks[k].id] ?? ""
+            tracking.tracks[k].name = given.isEmpty ? tracking.tracks[k].description : given
+        }
         let mv = Movement.analyse(tracking)
         let reps = Positioning.analysePairs(tracking, inPlay: mv.inPlay)
         return Result(tracking: tracking, movement: mv.json, inPlay: mv.inPlay, smoothed: mv.smoothed,

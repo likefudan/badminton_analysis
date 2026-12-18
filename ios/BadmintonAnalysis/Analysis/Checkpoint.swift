@@ -108,7 +108,8 @@ struct LogReader {
 
 /// people.log: per processed frame, the pose model's people and the shirt colours / thumbnail.
 enum PeopleLog {
-    static func write(_ w: LogWriter, frame: Int, pose: PoseResult, appearance: (features: [[Float]?], thumb: [Float])?) {
+    /// Appearance flag: 0 none, 1 shirt colours + thumbnail, 2 the same + clothes and the light correction.
+    static func write(_ w: LogWriter, frame: Int, pose: PoseResult, appearance: PeopleAnalysis.Snapshot?) {
         w.i32(frame)
         w.i32(pose.bboxes.count)
         for k in 0..<pose.bboxes.count {
@@ -119,12 +120,20 @@ enum PeopleLog {
             for s in pose.scores[k] { w.f64(s) }
         }
         if let a = appearance {
-            w.u8(1)
+            let withClothes = a.clothes != nil && a.light != nil
+            w.u8(withClothes ? 2 : 1)
             w.i32(a.features.count)
             for f in a.features {
                 if let f { w.u8(1); w.f32s(f) } else { w.u8(0) }
             }
             w.f32s(a.thumb)
+            if withClothes, let c = a.clothes, let l = a.light {
+                w.i32(c.count)
+                for row in c { w.f32s(row) }
+                w.u8(l.done ? 1 : 0)
+                w.f64(l.white)
+                if let g = l.gains { w.u8(1); for v in g { w.f64(v) } } else { w.u8(0) }
+            }
         } else {
             w.u8(0)
         }
@@ -143,13 +152,23 @@ enum PeopleLog {
                 kps.append((0..<k).map { _ in Point(r.f64(), r.f64()) })
                 scs.append((0..<k).map { _ in r.f64() })
             }
-            var features: [[Float]?]? = nil, thumb: [Float]? = nil
-            if r.u8() == 1 {
+            var snap: PeopleAnalysis.Snapshot? = nil
+            let flag = r.u8()
+            if flag == 1 || flag == 2 {
                 let slots = r.i32()
-                features = (0..<slots).map { _ in r.u8() == 1 ? r.f32s() : nil }
-                thumb = r.f32s()
+                let features = (0..<slots).map { _ in r.u8() == 1 ? r.f32s() : nil }
+                snap = PeopleAnalysis.Snapshot(features: features, thumb: r.f32s())
+                if flag == 2 {
+                    let rows = r.i32()
+                    snap?.clothes = (0..<rows).map { _ in r.f32s() }
+                    var light = Clothes.Light()
+                    light.done = r.u8() == 1
+                    light.white = r.f64()
+                    if r.u8() == 1 { light.gains = [r.f64(), r.f64(), r.f64()] }
+                    snap?.light = light
+                }
             }
-            people.replay(frameIndex: frame, pose: PoseResult(bboxes: boxes, keypoints: kps, scores: scs), features: features, thumb: thumb)
+            people.replay(frameIndex: frame, pose: PoseResult(bboxes: boxes, keypoints: kps, scores: scs), appearance: snap)
             last = frame
         }
         return last

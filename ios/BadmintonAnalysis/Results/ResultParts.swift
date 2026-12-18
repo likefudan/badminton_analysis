@@ -40,7 +40,7 @@ struct PlayersBox: View {
             if list.isEmpty {
                 WaitingNote(video: video)
             } else {
-                Text("照着上面图里的编号填名字，空着就还叫「球员 N」。名字只属于这一段录像。")
+                Text("照着上面图里的编号填名字，空着就用衣着称呼（比如「白衣黑短裤白鞋」）。名字只属于这一段录像。")
                     .font(.ui(size: 14)).foregroundStyle(Night.secondary).padding(.horizontal, 4)
                 fields
                 Button(saving ? "保存中…" : "保存名字") { Task { await save() } }

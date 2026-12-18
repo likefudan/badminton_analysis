@@ -14,6 +14,11 @@ public struct SkeletonData {
     public var scores: [[[Double]]] = []  // (F, P, 17), 0 when not valid
     public var courtXY: [[Point]] = []  // metres, NaN without calibration
     public var side: [[Int]] = []  // -1 when not valid
+    /// (F, P, 48) what everyone wears (Clothes.frame), NaN where not seen; empty when not recorded
+    public var clothes: [[[Float]]] = []
+
+    /// Clothes for every frame and slot.
+    public var hasClothes: Bool { clothes.count == count && count > 0 && clothes.allSatisfy { $0.count == slots } }
 
     public init(fps: Double, frameSize: (Int, Int), slots: Int) {
         self.fps = fps; self.frameSize = frameSize; self.slots = slots

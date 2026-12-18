@@ -500,6 +500,17 @@ def synthetic(seconds: float = 20.0, fps: float = 15.0) -> dict:
     """Doubles rally - pause - rally, with everything step 1 sees in practice: shuffled order,
     a waiting player behind the baseline, someone on the next court, misses, a jump smash,
     a low-confidence ghost and a short identity glitch."""
+    m = synthetic_match(seconds, fps)
+    return {"calibration": {"image_points": [[n, list(v)] for n, v in m.marker_px.items()], "frame_size": list(m.cam.size)},
+            "fps": 2 * fps, "raw": [{"bboxes": p.bboxes, "keypoints": p.keypoints, "scores": p.scores} for p in m.frames],
+            "box_filter": m.kept_by_filter, **run_steps(m.data, m.calib, 2, m.feats, None, keep_pose=False)}
+
+
+def synthetic_match(seconds: float = 20.0, fps: float = 15.0):
+    """The match of `synthetic`: its raw detections, step 1's record and the torso colours, and where
+    everyone in the picture was (`who`: name -> (F, 2) court position, NaN when not there)."""
+    from types import SimpleNamespace
+
     rng = np.random.default_rng(5)
     cam = Camera()
     names6 = ["near_left_corner", "near_right_corner", "far_right_corner", "far_left_corner",
@@ -567,9 +578,15 @@ def synthetic(seconds: float = 20.0, fps: float = 15.0) -> dict:
             base = colours.setdefault(k, rng.dirichlet(np.ones(D)))
             hist = np.clip(base + rng.normal(0, 0.01, D), 0, None)
             feats[i, p] = np.round(hist / hist.sum() * 256) / 256  # exact in float32, short in JSON
-    return {"calibration": {"image_points": [[n, list(v)] for n, v in marker_px.items()], "frame_size": list(cam.size)},
-            "fps": 2 * fps, "raw": [{"bboxes": p.bboxes, "keypoints": p.keypoints, "scores": p.scores} for p in frames],
-            "box_filter": kept_by_filter, **run_steps(data, calib, 2, feats, None, keep_pose=False)}
+    nan = np.full((F, 2), np.nan)
+    who = {"a": np.where(((t >= 6.0) & (t < 6.4))[:, None] | ((t >= 17.2) & (t < 17.4))[:, None], nan, a), "b": b,
+           "c": np.where(((t >= 13.0) & (t < 14.5))[:, None], nan, c), "d": d,
+           "waiting": np.stack([3.0 + 0.05 * np.sin(t), np.full(F, -2.6)], 1),
+           "next_court": np.stack([np.full(F, 8.2), 4.0 + 0.3 * np.sin(t)], 1),
+           "ghost": np.where((np.arange(F) % 23 == 5)[:, None], [5.5, 8.0], nan),
+           "glitch": np.where(((t >= 17.2) & (t < 17.4))[:, None], [5.9, 0.2], nan)}
+    return SimpleNamespace(marker_px=marker_px, cam=cam, calib=calib, frames=frames, kept_by_filter=kept_by_filter,
+                           data=data, feats=feats, who=who)
 
 
 def singles_edit(seconds: float = 24.0, fps: float = 15.0) -> dict:
