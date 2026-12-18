@@ -559,8 +559,11 @@ test("击球类型：请求、节点准备、读小视频、存标注、下载 C
   const put = (items) => call(`/videos/${v.id}/stroke-labels`, { method: "PUT", headers: json, body: JSON.stringify({ items }) });
   assert.equal((await put([{ frame: 10, type: "大力扣杀" }])).status, 400);
   assert.equal((await put([{ frame: 10, type: "杀球", tags: ["乱写"] }])).status, 400);
+  assert.equal((await put([{ frame: 200, type: "杀球", contact_frame: 400 }])).status, 400);   // 离模型的击球帧太远
+  assert.equal((await put([{ frame: 200, type: "杀球", contact_frame: 2.5 }])).status, 400);
+  assert.equal((await put([{ frame: 200, type: "不是击球", contact_frame: 203 }])).status, 400);
   assert.equal((await put([
-    { frame: 60, player_id: 3, type: "吊球", tags: ["对角", "劈吊"], note: "很快, \"假动作\"" },
+    { frame: 60, player_id: 3, type: "吊球", tags: ["对角", "劈吊"], note: "很快, \"假动作\"", contact_frame: 63 },
     { frame: 10, player_id: null, type: "发短球", tags: [] },
     { frame: 99, type: "未知" },
     { frame: 98, type: "不是击球" },
@@ -568,16 +571,16 @@ test("击球类型：请求、节点准备、读小视频、存标注、下载 C
   const { changedAt } = await (await put([{ frame: 99, delete: true }])).json();
   const labels = await (await call(`/videos/${v.id}/stroke-labels`)).json();
   assert.deepEqual(labels.labels, {
-    10: { player_id: null, type: "发短球", tags: [], note: "" },
-    60: { player_id: 3, type: "吊球", tags: ["劈吊", "对角"], note: "很快, \"假动作\"" },
-    98: { player_id: null, type: "不是击球", tags: [], note: "" },
+    10: { player_id: null, type: "发短球", tags: [], note: "", contact_frame: null },
+    60: { player_id: 3, type: "吊球", tags: ["劈吊", "对角"], note: "很快, \"假动作\"", contact_frame: 63 },
+    98: { player_id: null, type: "不是击球", tags: [], note: "", contact_frame: null },
   });
   const csv = await call(`/videos/${v.id}/stroke-labels?format=csv`);
   assert.match(csv.headers.get("content-disposition"), /game_1\.strokes\.labels\.csv/);
   // 后两列是标注人（这里还没有管理员账号，是空的）和时间
   const stamp = "\\d{4}-\\d\\d-\\d\\dT[\\d:.]+Z";
   assert.match((await csv.text()).replace(/^﻿/, ""), new RegExp(
-    `^frame,player_id,type,tags,note,annotator,updated_at\\r\\n10,,发短球,,,,${stamp}\\r\\n60,3,吊球,劈吊;对角,"很快, ""假动作""",,${stamp}\\r\\n98,,不是击球,,,,${stamp}\\r\\n$`));
+    `^frame,player_id,type,tags,note,contact_frame,annotator,updated_at\\r\\n10,,发短球,,,,,${stamp}\\r\\n60,3,吊球,劈吊;对角,"很快, ""假动作""",63,,${stamp}\\r\\n98,,不是击球,,,,,${stamp}\\r\\n$`));
   st = await (await call(`/videos/${v.id}`)).json();
   assert.equal(st.strokes.labels, 3);
 

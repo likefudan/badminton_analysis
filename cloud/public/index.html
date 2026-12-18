@@ -596,6 +596,8 @@
           <p class="quiet" id="sWhere"></p>
           <p id="sModel"></p>
           <div class="chips" id="sSpeeds"></div>
+          <div class="row" id="sStep"><button class="plain" id="sBack1">‹ 1 帧</button><button class="plain" id="sFwd1">1 帧 ›</button><button class="plain" id="sMark">这一帧击球</button></div>
+          <p class="quiet"><span id="sAt"></span> · <span id="sContact"></span></p>
           <h2>主类型</h2>
           <div class="pickgrid" id="sTypes"></div>
           <h2>附加标记（可多选）</h2>
@@ -611,7 +613,7 @@
           </div>
           <button id="sNotHit" class="plain" style="margin-top:8px">不是击球，下一拍</button>
           <div class="row"><button class="plain" id="sReplay">重播</button><button class="plain" id="sOrder"></button><button class="plain" id="sClear" hidden>清除这拍</button></div>
-          <p class="quiet" style="margin-top:10px">每个人都有框和号码（和「击球人」按钮上的号码一样），黄框是模型认为的击球人，红边那一帧是击球的瞬间。模型认错了人就点对的人。<a id="sCsv">下载已标的 CSV</a></p>
+          <p class="quiet" style="margin-top:10px">每个人都有框和号码（和「击球人」按钮上的号码一样），黄框是模型认为的击球人，红边那一帧是击球的瞬间。模型认错了人就点对的人。击球帧：点「‹ 1 帧」「1 帧 ›」（电脑上也可以按 , 和 . 键）逐帧翻到球拍碰到球的那一帧，点「这一帧击球」，再保存。<a id="sCsv">下载已标的 CSV</a></p>
         </div>
       </div>
     </div>

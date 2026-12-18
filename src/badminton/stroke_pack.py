@@ -13,7 +13,8 @@ and writes to OUT:
                       alternatives, direction and whether it needs checking.
 
 The labels made on the page come back as <video>.strokes.labels.csv with the
-columns frame,player_id,type,tags,note (tags separated by ";").
+columns frame,player_id,type,tags,note,contact_frame (tags separated by ";";
+contact_frame = the video frame the annotator stepped to as the real contact, empty if not marked).
 """
 
 from __future__ import annotations
@@ -37,7 +38,7 @@ TYPES = ["放网", "挡网", "杀球", "点杀", "挑球", "防守挑球", "高�
          "过渡吊球", "推球", "扑球", "防守抽球", "勾对角", "发短球", "发长球", "未知", "不是击球"]
 NOT_A_HIT = "不是击球"  # the model found a hit where there was none
 TAGS = ["劈杀", "劈吊", "收吊", "搓球", "直线", "对角"]
-CSV_COLUMNS = ["frame", "player_id", "type", "tags", "note"]
+CSV_COLUMNS = ["frame", "player_id", "type", "tags", "note", "contact_frame"]
 
 
 def find_inputs(work: Path, analysis_dir: Path | None) -> dict:
@@ -259,7 +260,7 @@ def pack(work: str | Path, out_dir: str | Path, court: str | Path, analysis_dir:
 
 
 def write_labels_csv(path: str | Path, labels: dict) -> int:
-    """labels from the site: {frame: {player_id, type, tags: [...], note}} -> CSV in frame order."""
+    """labels from the site: {frame: {player_id, type, tags: [...], note, contact_frame}} -> CSV in frame order."""
     path = Path(path)
     tmp = path.with_name(path.name + ".tmp")
     with open(tmp, "w", newline="") as f:
@@ -267,9 +268,9 @@ def write_labels_csv(path: str | Path, labels: dict) -> int:
         w.writerow(CSV_COLUMNS)
         for frame in sorted(labels, key=int):
             lab = labels[frame]
-            pid = lab.get("player_id")
+            pid, contact = lab.get("player_id"), lab.get("contact_frame")
             w.writerow([int(frame), "" if pid is None else pid, lab.get("type") or "",
-                        ";".join(lab.get("tags") or []), lab.get("note") or ""])
+                        ";".join(lab.get("tags") or []), lab.get("note") or "", "" if contact is None else int(contact)])
     os.replace(tmp, path)
     return len(labels)
 

@@ -293,9 +293,9 @@ test("Google 登录、白名单、领任务、标注归属、超时放回、重�
   assert.equal((await carol.post(`/tasks/${strokes1.id}/claim`)).status, 200);
   assert.equal((await putStroke(carol, 110)).status, 200);
   const scsv = (await (await alice.get(`/videos/${vid}/stroke-labels?format=csv`)).text()).replace(/^﻿/, "").trim().split("\r\n");
-  assert.equal(scsv[0], "frame,player_id,type,tags,note,annotator,updated_at");
-  assert.match(scsv[1], /^100,1,杀球,,,bob@example\.com,/);
-  assert.match(scsv[2], /^110,1,杀球,,,carol@example\.com,/);
+  assert.equal(scsv[0], "frame,player_id,type,tags,note,contact_frame,annotator,updated_at");
+  assert.match(scsv[1], /^100,1,杀球,,,,bob@example\.com,/);
+  assert.match(scsv[2], /^110,1,杀球,,,,carol@example\.com,/);
 
   // 同时最多领 3 个
   // （carol 手上 1 个；再造不出 3 个任务，所以只检查放弃后可以重新领）
