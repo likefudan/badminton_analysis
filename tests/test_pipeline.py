@@ -77,6 +77,8 @@ def test_run_skeleton_writes_video_and_data(clip, camera, tmp_path):
     np.testing.assert_allclose(d["court_xy"][0][np.argsort(d["court_xy"][0][:, 1])],
                                [[1.5, 2.0], [4.5, 4.0], [1.5, 9.0], [4.5, 11.0]], atol=1e-6)
     np.testing.assert_allclose(d["time_s"][:3], [0, 2 / FPS, 4 / FPS])
+    assert d["clothes"].shape == (N_FRAMES // 2, 4, 4, 12)  # what each kept person wears (clothes.py)
+    assert np.isfinite(d["clothes"][d["valid"]]).any()  # parts seen and named
 
     # overlay was actually drawn: output differs from input somewhere around a player
     cap = cv2.VideoCapture(str(out))

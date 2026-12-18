@@ -626,7 +626,7 @@ def _tracking(a):
     import numpy as np
 
     from .court import CourtCalibration
-    from .tracking import load_npz, track_players, video_features
+    from .tracking import load_npz, player_names, track_players, video_features, write_auto_names
 
     video = Path(a.video)
     data_path = Path(a.data) if a.data else video.with_suffix(".skeleton.npz")
@@ -655,10 +655,15 @@ def _tracking(a):
         print(f"视频里有 {int(cuts.sum())} 处剪辑切换（{', '.join(f'{t:.1f}' for t in data['time_s'][cuts])} 秒），跑动不跨切换点计算")
     tracking = track_players(data, calib, per_side, features, cuts=cuts)
     names_path = Path(a.players) if a.players else video.with_suffix(".players.json")
-    if names_path.exists():
-        names = {int(k): v for k, v in json.loads(names_path.read_text()).items()}
-        for t in tracking.tracks:
-            t.name = names.get(t.id, "")
+    if tracking.identity:
+        write_auto_names(tracking, names_path)
+        for side, rep in tracking.identity.items():
+            how = {"ok": "按衣着认人", "same_dress": "两人衣着太像，只按位置认", "no_clothes": "没看清衣着，只按位置认"}
+            print(f"{'近' if side == 'near' else '远'}端：{how.get(rep['status'], rep['status'])}"
+                  + (f"（{'、'.join(rep['players'])}）" if rep.get("players") else ""))
+    names = player_names(names_path)
+    for t in tracking.tracks:
+        t.name = names.get(str(t.id), "")
     return tracking, data, names_path
 
 
@@ -836,6 +841,7 @@ def cmd_analyze(a) -> int:
             return 1
         if a.no_skeleton_video:
             data.with_suffix(".mp4").unlink(missing_ok=True)
+    _ensure_clothes(video, data, court)
     players = out_dir / f"{video.stem}.players.json"
     common = [str(video), "--court", str(court), "--data", str(data), "--players", str(players)]
     if a.singles:
@@ -870,6 +876,24 @@ def cmd_analyze(a) -> int:
     if not players.exists():
         print(f'看 {players.with_suffix(".png")} 里的编号，用 --names "1=...,2=..." 再运行一次就能带上名字（骨架不会重跑）')
     return 0
+
+
+def _ensure_clothes(video: Path, data: Path, court: Path) -> None:
+    """Older skeleton data has no clothes (what each player wears): look them up once, so that
+    player ids can be fixed over the whole video (identity.py)."""
+    import zipfile
+
+    try:
+        with zipfile.ZipFile(data) as z:
+            if "clothes.npy" in z.namelist():
+                return
+    except (OSError, zipfile.BadZipFile):
+        return
+    from .clothes import add_to_npz
+    from .court import CourtCalibration
+
+    print("骨架数据里还没有衣着颜色，补看一遍视频（每 3 帧一次）")
+    add_to_npz(data, video, CourtCalibration.load(court) if court.exists() else None)
 
 
 def cmd_cut(a) -> int:
@@ -1054,7 +1078,9 @@ def cmd_hits(a) -> int:
         if not path.exists():
             raise SystemExit(f"找不到 {path}：先运行 {how}")
     names_path = Path(a.players) if a.players else video.with_suffix(".players.json")
-    names = json.loads(names_path.read_text()) if names_path.exists() else {}
+    from .tracking import player_names
+
+    names = player_names(names_path)
     per_side = 1 if a.singles else _players_per_side(data_path)
     hits, ctx = H.run(shuttle_path, data_path, CourtCalibration.load(a.court), per_side,
                       H.Options(use_wrist=not a.no_wrist, classifier=a.classifier, refine=not a.no_refine,
@@ -1113,7 +1139,9 @@ def cmd_strokes(a) -> int:
         if not w.exists():
             raise SystemExit(f"找不到 BST 权重 {w}：下载办法见 docs/stroke_types.md")
     names_path = Path(a.players) if a.players else video.with_suffix(".players.json")
-    names = json.loads(names_path.read_text()) if names_path.exists() else {}
+    from .tracking import player_names
+
+    names = player_names(names_path)
     per_side = 1 if a.singles else _players_per_side(data_path)
     doubles = None
     if per_side == 2 and a.doubles_model != "off":
@@ -1210,7 +1238,9 @@ def cmd_points(a) -> int:
         if not path.exists():
             raise SystemExit(f"找不到 {path}：先运行 {how}")
     players = Path(a.players) if a.players else video.with_suffix(".players.json")
-    names = json.loads(players.read_text()) if players.exists() else {}
+    from .tracking import player_names
+
+    names = player_names(players)
     per_side = 1 if a.singles else _players_per_side(data_path)
     labels = Path(a.labels) if a.labels else video.with_suffix(".points.labels.csv")
     doc = PT.run(strokes_path, shuttle_path, data_path, CourtCalibration.load(a.court), per_side, names, labels)

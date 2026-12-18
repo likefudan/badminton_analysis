@@ -57,6 +57,7 @@ class Track:
     airborne: np.ndarray  # (F,) detected but judged off the ground (or implausible jump)
     det_index: np.ndarray  # (F,) row in the step-1 arrays, -1 when not seen
     name: str = ""
+    description: str = ""  # what they wear, e.g. 白衣黑短裤白鞋 (identity.py)
     meas_cov: np.ndarray | None = None  # (F, 2, 2) uncertainty of xy in m^2 (NaN where interpolated / unknown)
 
 
@@ -66,6 +67,7 @@ class Tracking:
     frame: np.ndarray  # (F,)
     tracks: list[Track] = field(default_factory=list)
     cuts: np.ndarray | None = None  # (F,) edit cut before this frame
+    identity: dict | None = None  # identity.relabel's report: per half status + clothes words
 
     def by_id(self, tid: int) -> Track:
         return next(t for t in self.tracks if t.id == tid)
@@ -81,6 +83,38 @@ def position_sources(track: Track) -> np.ndarray:
     have = np.isfinite(track.xy).all(1)
     measured = have & track.seen & ~track.airborne
     return np.where(measured, MEASURED, np.where(have, INTERPOLATED, "")).astype(object)
+
+
+def auto_names_path(names_path: str | Path) -> Path:
+    """<stem>.players.json -> <stem>.players.auto.json: what each player wears, written by the
+    tracking step, used as their name until someone gives a real one."""
+    p = Path(names_path)
+    return p.with_name(p.name.removesuffix(".json") + ".auto.json")
+
+
+def player_names(names_path: str | Path | None) -> dict[str, str]:
+    """{"1": name}: the names given (players.json) over the clothes descriptions (players.auto.json)."""
+    import json
+
+    if names_path is None:
+        return {}
+    out = {}
+    for p in (auto_names_path(names_path), Path(names_path)):
+        if p.exists():
+            out.update({str(k): v for k, v in json.loads(p.read_text()).items() if v})
+    return out
+
+
+def write_auto_names(tracking: "Tracking", names_path: str | Path) -> Path | None:
+    import json
+
+    words = {str(t.id): t.description for t in tracking.tracks if t.description}
+    path = auto_names_path(names_path)
+    if not words:
+        path.unlink(missing_ok=True)
+        return None
+    path.write_text(json.dumps(words, ensure_ascii=False, indent=2))
+    return path
 
 
 def load_npz(path: str | Path) -> dict:
@@ -224,6 +258,8 @@ def track_players(
     features: np.ndarray | None = None,
     appearance_weight: float = 1.5,
     cuts: np.ndarray | None = None,
+    clothes: np.ndarray | None = None,
+    use_clothes: bool = True,
 ) -> Tracking:
     """Stable ids for the players in step 1's output.
 
@@ -233,6 +269,9 @@ def track_players(
     `features` (F, P, D) are optional appearance vectors and `cuts` (F,) marks
     edit cuts (both from video_features). Across a cut, positions are not
     joined: no interpolation, no distance, no speed.
+
+    `clothes` (F, P, 4, C), by default data["clothes"] when the skeleton step recorded it:
+    the ids are then fixed over the whole video by what the players wear (identity.py).
     """
     time_s = np.asarray(data["time_s"], float)
     F = len(time_s)
@@ -301,6 +340,12 @@ def track_players(
     out.tracks.sort(key=lambda t: (t.side, np.nanmean(t.xy[:, 0]) if np.isfinite(t.xy).any() else 0))
     for n, t in enumerate(out.tracks, 1):
         t.id = n
+    if clothes is None and use_clothes:
+        clothes = data.get("clothes")
+    if clothes is not None and out.tracks:
+        from .identity import relabel
+
+        return relabel(out, data, np.asarray(clothes), calib, players_per_side)
     return out
 
 

@@ -34,6 +34,7 @@ class SkeletonOptions:
     encoder: str = "libx264"
     max_persons: int = 4  # rows reserved per frame in the saved arrays
     region: object = None  # region.Region drawn on the web page: people whose feet are outside it are ignored
+    clothes: bool = True  # record what each person wears (clothes.py), used to keep player ids over the video
 
 
 def run_skeleton(
@@ -49,7 +50,8 @@ def run_skeleton(
 
     The .npz holds, for each processed frame f and person slot p:
       frame[f], time_s[f], valid[f, p], bbox[f, p, 4], keypoints[f, p, 17, 2],
-      scores[f, p, 17], court_xy[f, p, 2] (metres, NaN without calibration), side[f, p]
+      scores[f, p, 17], court_xy[f, p, 2] (metres, NaN without calibration), side[f, p],
+      clothes[f, p, 4, C] (clothes.py colour histograms of torso/thigh/shin/shoe, float16)
     """
     opts = opts or SkeletonOptions()
     info = probe(video)
@@ -62,7 +64,12 @@ def run_skeleton(
     roi = detection_roi(calib) if (calib is not None and opts.use_roi) else None
     P = max(opts.max_persons, 2 * opts.players_per_side)
 
+    from .clothes import Light, frame_clothes
+
     rec = {k: [] for k in ("frame", "valid", "bbox", "keypoints", "scores", "court_xy", "side")}
+    if opts.clothes:
+        rec["clothes"] = []
+    light = Light()
     writer = None
     if out_video:
         writer = VideoWriter(out_video, info.width, info.height, fps,
@@ -82,6 +89,9 @@ def run_skeleton(
             if (i - start) % opts.stride == 0:
                 last = select(estimator(frame, roi, box_filter), i / fps)
                 _record(rec, i, last, P)
+                if opts.clothes:
+                    light.update(frame, calib)
+                    _record_clothes(rec, frame, last, P, light, frame_clothes)
             if writer:
                 if opts.draw_court and calib is not None:
                     draw_court(frame, calib, (255, 255, 255), 1)
@@ -125,6 +135,17 @@ def _record(rec: dict, frame_idx: int, players: Players, P: int) -> None:
     for k, v in zip(("frame", "valid", "bbox", "keypoints", "scores", "court_xy", "side"),
                     (frame_idx, valid, bbox, kp, sc, xy, side)):
         rec[k].append(v)
+
+
+def _record_clothes(rec: dict, frame: np.ndarray, players: Players, P: int, light, frame_clothes) -> None:
+    from .clothes import NC, PARTS
+
+    m = min(P, len(players.pose))
+    out = np.full((P, len(PARTS), NC + 1), np.nan, np.float16)
+    if m:
+        p = players.pose
+        out[:m] = frame_clothes(frame, p.bboxes[:m], p.keypoints[:m], p.scores[:m], light)
+    rec["clothes"].append(out)
 
 
 def print_progress(n: int, total: int, elapsed: float) -> None:
